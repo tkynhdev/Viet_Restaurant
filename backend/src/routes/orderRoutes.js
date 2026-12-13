@@ -1,12 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const orderController = require('../controllers/orderController');
-const { optionalVerifyToken, verifyToken, verifyStaff } = require('../middleware/authMiddleware');
+const { optionalVerifyToken, verifyToken, verifyStaff, verifyOperations } = require('../middleware/authMiddleware');
 
+router.post('/pos', verifyStaff, orderController.createPosOrder);
 router.post('/', optionalVerifyToken, orderController.createOrder);
+router.get('/kitchen', verifyStaff, orderController.getKitchenOrders);
 router.get('/mine', verifyToken, orderController.getMyOrders);
 router.get('/', verifyStaff, orderController.getAllOrders); // <-- Dòng gây lỗi nếu thiếu getAllOrders
+router.get('/:id', verifyOperations, orderController.getInvoiceOrder);
 router.put('/:id', verifyStaff, orderController.updateOrderStatus);
-router.put('/:id/assign-table', verifyStaff, orderController.assignTableToOrder);
+router.put('/:id/assign-table', verifyOperations, orderController.assignTableToOrder);
 
 module.exports = router;

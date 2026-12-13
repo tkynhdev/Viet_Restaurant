@@ -1,166 +1,162 @@
-const moment = require('moment');
-const qs = require('qs');
-const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
-
+const { equalHex, guestPaymentToken, signedQuery, sign, readCallback } = require('../utils/vnpay');
 const prisma = new PrismaClient();
 
-// Hàm sắp xếp tham số (Bắt buộc theo chuẩn VNPAY)
-function sortObject(obj) {
-    let sorted = {};
-    let str = [];
-    let key;
-    for (key in obj) {
-        if (obj.hasOwnProperty(key)) {
-            str.push(encodeURIComponent(key));
-        }
-    }
-    str.sort();
-    for (key = 0; key < str.length; key++) {
-        sorted[str[key]] = encodeURIComponent(obj[str[key]]).replace(/%20/g, "+");
-    }
-    return sorted;
+const vnTime = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+});
+const timestamp = date => vnTime.format(date).replace(/\D/g, '');
+
+function readId(value) {
+    const id = /^[1-9]\d{0,9}$/.test(String(value)) ? Number(value) : 0;
+    return id <= 2147483647 ? id : 0;
 }
 
-// 1. TẠO URL THANH TOÁN
 exports.createPaymentUrl = async (req, res) => {
+    const { orderId, paymentToken, bankCode, language } = req.body;
+    const id = readId(orderId);
+    if (!id || (bankCode && !/^[A-Z0-9]{1,20}$/.test(bankCode))) {
+        return res.status(400).json({ message: 'Thông tin thanh toán không hợp lệ.' });
+    }
+    if (!process.env.VNP_URL || !process.env.VNP_RETURN_URL) {
+        return res.status(503).json({ message: 'VNPAY chưa được cấu hình đầy đủ.' });
+    }
     try {
-        const { amount, bankCode, language, orderId } = req.body;
-
-        process.env.TZ = 'Asia/Ho_Chi_Minh';
-        let date = new Date();
-        let createDate = moment(date).format('YYYYMMDDHHmmss');
-
-        // Lấy IP của người dùng
-        let ipAddr = req.headers['x-forwarded-for'] ||
-            req.connection.remoteAddress ||
-            req.socket.remoteAddress ||
-            req.connection.socket.remoteAddress;
-
-        // Lấy config từ .env
-        let tmnCode = process.env.VNP_TMN_CODE;
-        let secretKey = process.env.VNP_HASH_SECRET;
-        let vnpUrl = process.env.VNP_URL;
-        let returnUrl = process.env.VNP_RETURN_URL;
-
-        // Tạo tham số VNPAY
-        let vnp_Params = {};
-        vnp_Params['vnp_Version'] = '2.1.0';
-        vnp_Params['vnp_Command'] = 'pay';
-        vnp_Params['vnp_TmnCode'] = tmnCode;
-        vnp_Params['vnp_Locale'] = language || 'vn';
-        vnp_Params['vnp_CurrCode'] = 'VND';
-        vnp_Params['vnp_TxnRef'] = orderId; // Mã đơn hàng của mình
-        vnp_Params['vnp_OrderInfo'] = 'Thanh toan don hang ' + orderId;
-        vnp_Params['vnp_OrderType'] = 'other';
-        vnp_Params['vnp_Amount'] = amount * 100; // VNPAY tính đơn vị là hào (nhân 100)
-        vnp_Params['vnp_ReturnUrl'] = returnUrl;
-        vnp_Params['vnp_IpAddr'] = ipAddr;
-        vnp_Params['vnp_CreateDate'] = createDate;
-        if (bankCode !== null && bankCode !== '') {
-            vnp_Params['vnp_BankCode'] = bankCode;
+        const order = await prisma.order.findUnique({ where: { id } });
+        const owner = order && (order.userId !== null
+            ? req.user?.id === order.userId
+            : equalHex(paymentToken, guestPaymentToken(id)));
+        if (!owner) return res.status(404).json({ message: 'Không tìm thấy đơn hàng.' });
+        if (order.paymentMethod !== 'VNPAY' || order.paymentStatus === 'PAID' ||
+            order.orderStatus === 'FAILED' || order.totalPrice <= 0) {
+            return res.status(409).json({ message: 'Đơn không còn ở trạng thái thanh toán VNPAY.' });
         }
-
-        // Sắp xếp
-        vnp_Params = sortObject(vnp_Params);
-
-        // Ký số (HMAC SHA512)
-        let signData = qs.stringify(vnp_Params, { encode: false });
-        let hmac = crypto.createHmac("sha512", secretKey);
-        let signed = hmac.update(new Buffer.from(signData, 'utf-8')).digest("hex");
-        vnp_Params['vnp_SecureHash'] = signed;
-
-        // Tạo link cuối cùng
-        vnpUrl += '?' + qs.stringify(vnp_Params, { encode: false });
-
-        res.json({ paymentUrl: vnpUrl });
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ message: 'Lỗi tạo link thanh toán' });
+        const now = new Date();
+        const query = signedQuery({
+            vnp_Version: '2.1.0',
+            vnp_Command: 'pay',
+            vnp_TmnCode: process.env.VNP_TMN_CODE,
+            vnp_Locale: language === 'en' ? 'en' : 'vn',
+            vnp_CurrCode: 'VND',
+            vnp_TxnRef: id,
+            vnp_OrderInfo: 'Thanh toan don hang ' + id,
+            vnp_OrderType: 'other',
+            vnp_Amount: order.totalPrice * 100,
+            vnp_ReturnUrl: process.env.VNP_RETURN_URL,
+            vnp_IpAddr: req.ip?.replace(/^::ffff:/, '') || '127.0.0.1',
+            vnp_CreateDate: timestamp(now),
+            vnp_ExpireDate: timestamp(new Date(now.getTime() + 15 * 60 * 1000)),
+            ...(bankCode && { vnp_BankCode: bankCode })
+        });
+        res.json({ paymentUrl: process.env.VNP_URL + '?' + query + '&vnp_SecureHash=' + sign(query) });
+    } catch {
+        res.status(500).json({ message: 'Không thể tạo liên kết thanh toán.' });
     }
 };
 
-// 2. XỬ LÝ KẾT QUẢ TRẢ VỀ (VNPAY)
+function compareOrder(order, params) {
+    if (!order || order.paymentMethod !== 'VNPAY') return '01';
+    if (order.totalPrice <= 0 || params.vnp_Amount !== String(order.totalPrice * 100)) return '04';
+    return null;
+}
+
+const successful = params => params.vnp_ResponseCode === '00' && params.vnp_TransactionStatus === '00';
+const reference = params => params.vnp_TmnCode + ':' + params.vnp_TransactionNo;
+
+function recordPayment(order, params, status) {
+    return {
+        orderId: order.id, amount: order.totalPrice, status,
+        bankCode: params.vnp_BankCode?.slice(0, 191),
+        transactionNo: params.vnp_TransactionNo,
+        vnpayReference: reference(params),
+        orderInfo: params.vnp_OrderInfo?.slice(0, 191)
+    };
+}
+
 exports.vnpayReturn = async (req, res) => {
     try {
-        let vnp_Params = req.query;
-        let secureHash = vnp_Params['vnp_SecureHash'];
-        delete vnp_Params['vnp_SecureHash'];
-        delete vnp_Params['vnp_SecureHashType'];
-        vnp_Params = sortObject(vnp_Params);
-        let secretKey = process.env.VNP_HASH_SECRET;
-        let signData = qs.stringify(vnp_Params, { encode: false });
-        let hmac = crypto.createHmac("sha512", secretKey);
-        let signed = hmac.update(new Buffer.from(signData, 'utf-8')).digest("hex");
-
-        if (secureHash === signed) {
-            const orderId = vnp_Params['vnp_TxnRef'];
-            const rspCode = vnp_Params['vnp_ResponseCode'];
-
-            let updatedOrder;
-
-            if (rspCode === '00') { // Thành công
-                updatedOrder = await prisma.order.update({
-                    where: { id: parseInt(orderId) },
-                    data: {
-                        paymentStatus: 'PAID',
-                        orderStatus: 'CONFIRMED'
-                    },
-                    include: { user: true, reservation: true, table: true, items: { include: { menu: true } } }
-                });
-
-                await prisma.payment.create({
-                    data: {
-                        orderId: parseInt(orderId),
-                        amount: vnp_Params['vnp_Amount'] / 100,
-                        bankCode: vnp_Params['vnp_BankCode'],
-                        transactionNo: vnp_Params['vnp_TransactionNo'],
-                        orderInfo: vnp_Params['vnp_OrderInfo'],
-                        status: '1'
-                    }
-                });
-
-                res.json({ status: 'success', message: 'Giao dịch thành công' });
-
-            } else { // Thất bại
-                updatedOrder = await prisma.order.update({
-                    where: { id: parseInt(orderId) },
-                    data: {
-                        paymentStatus: 'FAILED',
-                        orderStatus: 'FAILED'
-                    },
-                    include: { user: true, reservation: true, table: true, items: { include: { menu: true } } }
-                });
-                res.json({ status: 'failed', message: 'Giao dịch thất bại' });
-            }
-
-            // Gửi thông báo real-time sau khi xử lý
-            const io = req.app.get('socketio');
-            io.emit('order_updated', updatedOrder);
-            if (updatedOrder.userId) {
-                io.to(updatedOrder.userId.toString()).emit('order_status_updated', updatedOrder);
-            }
-
-        } else {
-            res.status(400).json({ status: 'error', message: 'Chữ ký không hợp lệ' });
+        const params = readCallback(req.query);
+        if (!params) return res.status(400).json({ status: 'error' });
+        const id = readId(params.vnp_TxnRef);
+        const order = id && await prisma.order.findUnique({ where: { id } });
+        if (compareOrder(order, params)) return res.status(400).json({ status: 'error' });
+        const matching = successful(params) && params.vnp_TransactionNo
+            ? await prisma.payment.findUnique({ where: { vnpayReference: reference(params) } })
+            : null;
+        if (matching?.orderId === id && matching.status === 'REFUND_REQUIRED') {
+            return res.json({ status: 'refund_required' });
         }
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ message: 'Lỗi xử lý VNPAY Return' });
+        if (order.orderStatus === 'FAILED') {
+            return res.json({ status: successful(params) && order.paymentStatus === 'PAID' ? 'refund_required' :
+                successful(params) ? 'pending' : 'failed' });
+        }
+        return res.json({ status: order.paymentStatus === 'PAID' ? 'success' : successful(params) ? 'pending' : 'failed' });
+    } catch {
+        return res.status(500).json({ status: 'error' });
     }
 };
-function sortObject(obj) {
-    let sorted = {};
-    let str = [];
-    let key;
-    for (key in obj) {
-        if (obj.hasOwnProperty(key)) {
-            str.push(encodeURIComponent(key));
+
+const messages = {
+    '00': 'Confirm Success', '01': 'Order not found', '02': 'Order already confirmed',
+    '04': 'Invalid amount', '97': 'Invalid signature', '99': 'Unknown error'
+};
+const ipnReply = (res, code) => res.json({ RspCode: code, Message: messages[code] });
+
+exports.vnpayIpn = async (req, res) => {
+    if (!process.env.VNP_TMN_CODE || !process.env.VNP_HASH_SECRET) return ipnReply(res, '99');
+    try {
+        const params = readCallback(req.query);
+        if (!params) return ipnReply(res, '97');
+        const id = readId(params.vnp_TxnRef);
+        if (!id) return ipnReply(res, '01');
+        const success = successful(params);
+        const number = params.vnp_TransactionNo;
+        if (success && (!/^\d{1,22}$/.test(number || '') || /^0+$/.test(number))) return ipnReply(res, '99');
+
+        const result = await prisma.$transaction(async tx => {
+            await tx.$queryRaw`SELECT id FROM \`Order\` WHERE id = ${id} FOR UPDATE`;
+            const order = await tx.order.findUnique({ where: { id } });
+            const mismatch = compareOrder(order, params);
+            if (mismatch) return { code: mismatch };
+            if (success) {
+                const previous = await tx.payment.findUnique({ where: { vnpayReference: reference(params) } });
+                if (previous) return { code: previous.orderId === id ? '02' : '99' };
+                if (order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') {
+                    await tx.payment.create({ data: recordPayment(order, params, 'REFUND_REQUIRED') });
+                    return { code: '00', order };
+                }
+            }
+            if (order.paymentStatus === 'PAID' || (!success && order.paymentStatus === 'FAILED')) return { code: '02' };
+
+            const update = await tx.order.updateMany({
+                where: { id, paymentMethod: 'VNPAY', totalPrice: order.totalPrice,
+                    paymentStatus: order.paymentStatus, orderStatus: order.orderStatus },
+                data: {
+                    paymentStatus: success ? 'PAID' : 'FAILED',
+                    ...(success && order.orderStatus === 'PENDING' && { orderStatus: 'CONFIRMED' })
+                }
+            });
+            if (!update.count) {
+                // VNPAY retries 99. A concurrent payment or staff state change must be reread.
+                return { code: '99' };
+            }
+            if (success) await tx.payment.create({ data: recordPayment(order, params, '1') });
+            return { code: '00', order };
+        });
+
+        if (result.order) {
+            const io = req.app.get('socketio');
+            io.to('staff').emit('order_updated', { id });
+            if (result.order.userId) io.to('user_' + result.order.userId).emit('order_status_updated', { id });
         }
+        return ipnReply(res, result.code);
+    } catch (err) {
+        if (err.code === 'P2002') {
+            const params = readCallback(req.query);
+            const existing = params && await prisma.payment.findUnique({ where: { vnpayReference: reference(params) } }).catch(() => null);
+            if (existing && existing.orderId === readId(params.vnp_TxnRef)) return ipnReply(res, '02');
+        }
+        return ipnReply(res, '99');
     }
-    str.sort();
-    for (key = 0; key < str.length; key++) {
-        sorted[str[key]] = encodeURIComponent(obj[str[key]]).replace(/%20/g, "+");
-    }
-    return sorted;
-}
+};

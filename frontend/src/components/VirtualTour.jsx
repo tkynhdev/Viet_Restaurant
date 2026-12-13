@@ -88,7 +88,7 @@ const VirtualTour = () => {
         // Cleanup
         return () => {
             if (viewerRef.current && typeof viewerRef.current.destroy === 'function') {
-                try { viewerRef.current.destroy(); } catch (e) { }
+                try { viewerRef.current.destroy(); } catch { /* Viewer may already be disposed. */ }
             }
             if (container) container.innerHTML = '';
             viewerRef.current = null;

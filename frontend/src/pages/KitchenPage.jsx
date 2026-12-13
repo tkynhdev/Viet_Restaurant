@@ -1,83 +1,74 @@
-import { useState, useEffect } from 'react';
-import { Container, Row, Col, Card, Button, Badge } from 'react-bootstrap';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Container, Row, Col, Card, Button } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import io from 'socket.io-client';
+import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
 import { useNavigate } from 'react-router-dom';
 
 // Import file CSS tùy chỉnh
+import MyNavbar from '../components/MyNavbar';
 import './KitchenPage.css';
 
-const socket = io(import.meta.env.VITE_API_URL);
-
-const KitchenPage = () => {
+const KitchenPage = ({ role }) => {
     const [orders, setOrders] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState('');
+    const [updating, setUpdating] = useState([]);
+    const request = useRef(null);
     const navigate = useNavigate();
 
-    // 1. Tải danh sách đơn cần nấu
-    const fetchOrders = async () => {
+    const fetchOrders = useCallback(async () => {
+        request.current?.abort();
+        const controller = new AbortController();
+        request.current = controller;
         try {
             const token = localStorage.getItem('token');
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders`, {
-                headers: { Authorization: `Bearer ${token}` }
+            const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/orders/kitchen', {
+                headers: { Authorization: 'Bearer ' + token }, signal: controller.signal
             });
-
-            // LỌC: Chỉ lấy đơn chưa hoàn tất và chưa hủy
-            const kitchenOrders = res.data.filter(o =>
-                ['PENDING', 'CONFIRMED', 'PAID', 'COOKING'].includes(o.orderStatus)
-            );
-
-            // SẮP XẾP: 
-            // 1. Đang nấu (COOKING) lên đầu
-            // 2. Đơn cũ nhất (CreatedAt nhỏ nhất) lên trước (FIFO)
-            kitchenOrders.sort((a, b) => {
-                if (a.orderStatus === 'COOKING' && b.orderStatus !== 'COOKING') return -1;
-                if (a.orderStatus !== 'COOKING' && b.orderStatus === 'COOKING') return 1;
-                return new Date(a.createdAt) - new Date(b.createdAt);
-            });
-
-            setOrders(kitchenOrders);
-        } catch (err) { console.error(err); }
-    };
-
-    // 2. Cập nhật trạng thái (Nấu / Xong)
-    const updateStatus = async (id, status) => {
-        try {
-            const token = localStorage.getItem('token');
-            await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${id}`, { orderStatus: status }, {
-                headers: { Authorization: `Bearer ${token}` }
-            });
-
-            if (status === 'COMPLETED') {
-                toast.success('✅ Đã nấu xong! Món ăn đã ẩn khỏi màn hình.');
-                setOrders(prev => prev.filter(o => o.id !== id));
-            } else {
-                toast.info('🔥 Đang nấu...');
-                fetchOrders();
-            }
+            if (controller.signal.aborted) return;
+            setOrders(data.sort((a, b) => Number(b.orderStatus === 'COOKING') - Number(a.orderStatus === 'COOKING')));
+            setLoadError('');
         } catch (err) {
-            toast.error('Lỗi cập nhật');
+            if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Không tải được danh sách đơn bếp.');
+        } finally {
+            if (!controller.signal.aborted) setLoading(false);
+        }
+    }, []);
+
+    const updateStatus = async (id, status) => {
+        setUpdating(current => [...current, id]);
+        try {
+            const token = localStorage.getItem('token');
+            await axios.put(import.meta.env.VITE_API_URL + '/api/orders/' + id, { orderStatus: status }, {
+                headers: { Authorization: 'Bearer ' + token }
+            });
+            toast.success(status === 'COMPLETED' ? 'Đã hoàn tất chế biến.' : 'Đã bắt đầu nấu.');
+            await fetchOrders();
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Không thể cập nhật đơn.');
+            if (err.response?.status === 409) await fetchOrders();
+        } finally {
+            setUpdating(current => current.filter(key => key !== id));
         }
     };
 
-    // 3. Lắng nghe Socket
     useEffect(() => {
-        fetchOrders();
+        let attached = true;
+        queueMicrotask(() => { if (attached) void fetchOrders(); });
 
-        socket.on('new_order', () => {
-            toast.info("🔔 Ting ting! Có đơn mới!");
-            fetchOrders();
-        });
-
-        socket.on('order_updated', () => {
-            fetchOrders();
-        });
-
+        const socket = createAuthenticatedSocket();
+        socket.on('connect', fetchOrders);
+        socket.on('new_order', fetchOrders);
+        socket.on('force_refetch_orders', fetchOrders);
+        socket.on('order_updated', fetchOrders);
+        socket.connect();
         return () => {
-            socket.off('new_order');
-            socket.off('order_updated');
+            attached = false;
+            socket.disconnect();
+            request.current?.abort();
         };
-    }, []);
+    }, [fetchOrders]);
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -85,117 +76,93 @@ const KitchenPage = () => {
         navigate('/login');
     };
 
-    return (
-        // Sử dụng class .kitchen-layout thay vì style inline
-        <div className="kitchen-layout">
-            {/* Header */}
-            <div className="kitchen-header d-flex justify-content-between align-items-center p-3 sticky-top">
-                <div className="d-flex align-items-center">
-                    <span className="fs-3 me-2">🔥</span>
-                    <h3 className="header-title fw-bold text-warning m-0">KITCHEN DISPLAY</h3>
-                </div>
-                <div className="d-flex align-items-center gap-3">
-                    <Badge bg="secondary" className="p-2">
-                        Đang chờ: {orders.filter(o => o.orderStatus !== 'COOKING').length}
-                    </Badge>
-                    <Badge bg="primary" className="p-2">
-                        Đang nấu: {orders.filter(o => o.orderStatus === 'COOKING').length}
-                    </Badge>
-                    <Button variant="outline-light" size="sm" onClick={handleLogout}>Đăng xuất</Button>
-                </div>
-            </div>
+    const cookingCount = orders.filter(order => order.orderStatus === 'COOKING').length;
 
-            {/* Danh sách đơn */}
-            <Container fluid className="p-4">
-                <Row className="g-3">
-                    {orders.length === 0 ? (
-                        <div className="text-center mt-5 text-secondary">
-                            {/* Class animation icon rỗng */}
-                            <span className="empty-state-icon">👨‍🍳</span>
-                            <h3>Bếp đang rảnh rỗi</h3>
-                            <p>Chưa có đơn hàng mới...</p>
-                        </div>
-                    ) : (
-                        orders.map(order => {
+    return (
+        <div className="kitchen-layout">
+            {role === 'ADMIN' && <MyNavbar />}
+            <Container fluid as="main" className="kitchen-content">
+                <header className="kitchen-heading">
+                    <h1>Màn hình bếp</h1>
+                    {role === 'CHEF' && (
+                        <Button variant="outline-secondary" size="sm" onClick={handleLogout}>Đăng xuất</Button>
+                    )}
+                </header>
+
+                <section className="kitchen-totals" aria-label="Tiến độ bếp">
+                    <div className="kitchen-total">
+                        <span>Đang chờ</span>
+                        <strong>{orders.length - cookingCount}</strong>
+                    </div>
+                    <div className="kitchen-total kitchen-total-cooking">
+                        <span>Đang nấu</span>
+                        <strong>{cookingCount}</strong>
+                    </div>
+                </section>
+
+                {loadError && (
+                    <div className="kitchen-empty" role="alert">
+                        <p>{loadError}</p>
+                        <Button variant="outline-secondary" size="sm" onClick={fetchOrders}>Thử lại</Button>
+                    </div>
+                )}
+                {loading ? (
+                    <p className="kitchen-empty" role="status">Đang tải đơn bếp…</p>
+                 ) : !loadError && orders.length === 0 ? (
+                    <section className="kitchen-empty">
+                        <h2>Chưa có đơn cần nấu</h2>
+                        <p>Đơn mới sẽ xuất hiện tại đây.</p>
+                    </section>
+                ) : (
+                    <Row className="g-3 g-xl-4">
+                        {orders.map(order => {
                             const isCooking = order.orderStatus === 'COOKING';
                             return (
-                                <Col key={order.id} md={6} lg={4} xl={3}>
-                                    {/* Class động dựa trên trạng thái */}
-                                    <Card className={`order-card h-100 shadow-lg ${isCooking ? 'status-cooking' : 'status-pending'}`}>
-
-                                        {/* Card Header */}
-                                        <Card.Header className="card-header-custom fw-bold d-flex justify-content-between align-items-center">
-                                            <div className="d-flex flex-column" style={{ lineHeight: '1.1' }}>
-                                                <span className="fs-5">#{order.id}</span>
-                                                <small style={{ fontSize: '0.75rem', opacity: 0.9 }}>
-                                                    {order.table ? `Bàn: ${order.table.name}` : 'Chưa chọn bàn'}
-                                                </small>
-                                            </div>
-                                            <div className="text-end">
-                                                <div style={{ fontSize: '0.8rem', fontWeight: 'normal' }}>
-                                                    {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                <Col key={order.id} sm={6} lg={4} xxl={3}>
+                                    <Card as="article" className={`kitchen-ticket h-100 ${isCooking ? 'kitchen-ticket-cooking' : ''}`}>
+                                        <Card.Header className="kitchen-ticket-header">
+                                            <div>
+                                                <h2>Đơn #{order.id}</h2>
+                                                <div className="kitchen-ticket-table">
+                                                    {order.table ? `Bàn ${order.table.name}` : 'Chưa chọn bàn'}
                                                 </div>
-                                                <Badge bg="dark" style={{ fontSize: '0.7rem' }}>
-                                                    {Math.floor((new Date() - new Date(order.createdAt)) / 60000)} phút trước
-                                                </Badge>
+                                            </div>
+                                            <div className="kitchen-ticket-meta">
+                                                <span className="kitchen-ticket-state">{isCooking ? 'Đang nấu' : 'Đang chờ'}</span>
+                                                <time dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString('vi-VN')}>
+                                                    {new Date(order.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                </time>
                                             </div>
                                         </Card.Header>
-
-                                        {/* Card Body */}
-                                        <Card.Body>
-                                            <ul className="list-unstyled mb-0 item-list">
-                                                {order.items.map((item, idx) => (
-                                                    <li key={idx} className="item-row mb-2 pb-2 d-flex justify-content-between align-items-start">
-                                                        <span className="fw-bold">{item.menu.name}</span>
-                                                        <span className={`badge rounded-pill qty-badge ${isCooking ? 'bg-light text-dark' : 'bg-dark'}`}>
-                                                            x{item.quantity}
-                                                        </span>
+                                        <Card.Body className="kitchen-ticket-body">
+                                            <ul className="kitchen-items">
+                                                {order.items.map(item => (
+                                                    <li key={item.id}>
+                                                        <span>{item.menu.name}</span>
+                                                        <strong>×{item.quantity}</strong>
                                                     </li>
                                                 ))}
                                             </ul>
-
-                                            {/* Ghi chú */}
-                                            {order.reservation?.note && (
-                                                <div className="mt-3 p-2 bg-danger text-white rounded fw-bold" style={{ fontSize: '0.9rem' }}>
-                                                    ⚠️ Note: {order.reservation.note}
-                                                </div>
-                                            )}
-
-                                            {/* Trạng thái thanh toán */}
-                                            <div className="mt-2 text-end">
-                                                {order.paymentStatus === 'PAID'
-                                                    ? <Badge bg="success">Đã trả tiền</Badge>
-                                                    : <Badge bg="secondary">Chưa trả tiền</Badge>
-                                                }
+                                            {order.reservation?.note && <p className="kitchen-note"><strong>Ghi chú</strong> {order.reservation.note}</p>}
+                                            <div className={`kitchen-payment ${order.paymentStatus === 'PAID' ? 'kitchen-payment-paid' : ''}`}>
+                                                {order.paymentStatus === 'PAID' ? 'Đã thanh toán' : 'Chưa thanh toán'}
                                             </div>
                                         </Card.Body>
-
-                                        {/* Card Footer (Actions) */}
-                                        <Card.Footer className="border-0 bg-transparent pb-3 pt-0">
-                                            {isCooking ? (
-                                                <Button
-                                                    variant="success"
-                                                    className="action-btn w-100 shadow"
-                                                    onClick={() => updateStatus(order.id, 'COMPLETED')}
-                                                >
-                                                    ✅ HOÀN TẤT (XONG)
-                                                </Button>
-                                            ) : (
-                                                <Button
-                                                    variant="primary"
-                                                    className="action-btn w-100 shadow"
-                                                    onClick={() => updateStatus(order.id, 'COOKING')}
-                                                >
-                                                    🔥 BẮT ĐẦU NẤU
-                                                </Button>
-                                            )}
+                                        <Card.Footer className="kitchen-ticket-footer">
+                                            <Button
+                                                className={`kitchen-action ${isCooking ? 'kitchen-action-cooking' : ''}`}
+                                                disabled={updating.includes(order.id)}
+                                                onClick={() => updateStatus(order.id, isCooking ? 'COMPLETED' : 'COOKING')}
+                                            >
+                                                {updating.includes(order.id) ? 'Đang lưu…' : isCooking ? 'Hoàn tất' : 'Bắt đầu nấu'}
+                                            </Button>
                                         </Card.Footer>
                                     </Card>
                                 </Col>
                             );
-                        })
-                    )}
-                </Row>
+                        })}
+                    </Row>
+                )}
             </Container>
         </div>
     );

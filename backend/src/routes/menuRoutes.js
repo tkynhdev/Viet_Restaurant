@@ -13,6 +13,8 @@ router.post('/', verifyAdmin, upload.single('image'), menuController.createMenu)
 // Chỉ Admin mới được Sửa (có upload ảnh)
 router.put('/:id', verifyAdmin, upload.single('image'), menuController.updateMenu);
 
+router.patch('/:id/availability', verifyAdmin, menuController.updateAvailability);
+
 // Chỉ Admin mới được Xóa
 router.delete('/:id', verifyAdmin, menuController.deleteMenu);
 

@@ -1,4 +1,4 @@
-import { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 
 const CartContext = createContext();
 
@@ -39,7 +39,13 @@ export const CartProvider = ({ children }) => {
         setCart((prev) => prev.filter((item) => item.id !== id));
     };
 
-    const clearCart = () => setCart([]);
+    const removeOrderedItems = useCallback(items => {
+        const quantities = new Map(items.map(({ id, quantity }) => [id, quantity]));
+        setCart(current => current.map(item => quantities.has(item.id)
+            ? { ...item, quantity: item.quantity - quantities.get(item.id) }
+            : item
+        ).filter(item => item.quantity > 0));
+    }, []);
 
     // --- HÀM MỚI QUAN TRỌNG: Đảo trạng thái Tick ---
     const toggleCheck = (id) => {
@@ -56,10 +62,12 @@ export const CartProvider = ({ children }) => {
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
     return (
-        <CartContext.Provider value={{ cart, addToCart, decreaseQuantity, removeFromCart, clearCart, toggleCheck, totalPrice, totalItems }}>
+        <CartContext.Provider value={{ cart, addToCart, decreaseQuantity, removeFromCart, removeOrderedItems, toggleCheck, totalPrice, totalItems }}>
             {children}
         </CartContext.Provider>
     );
 };
 
+// Keep the provider and its hook together as the public cart API.
+// eslint-disable-next-line react-refresh/only-export-components
 export const useCart = () => useContext(CartContext);

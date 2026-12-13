@@ -1,34 +1,113 @@
-import { useState, useEffect } from 'react'; // Xóa useRef vì không dùng nữa
-import { Container, Table, Button, Modal, Row, Col, Dropdown, Badge } from 'react-bootstrap';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Container, Table, Button, Modal, Row, Col, Dropdown, Badge, Tabs, Tab, Form, Alert } from 'react-bootstrap';
+import { useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import MyNavbar from '../components/MyNavbar';
-import io from 'socket.io-client';
+import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
 import './AdminOrderPage.css';
-// Xóa import useReactToPrint và Invoice vì không dùng cách cũ nữa
 
-const socket = io(import.meta.env.VITE_API_URL);
+
+const dateTimeInVietnam = new Intl.DateTimeFormat('vi-VN', {
+    dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh'
+});
+
+const needsRefund = order => order.payments?.some(payment => payment.status === 'REFUND_REQUIRED');
+const terminal = order => ['COMPLETED', 'FAILED'].includes(order.orderStatus);
+
+function getOrderActions(order) {
+    const awaitingPayment = order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID';
+    const actions = [];
+    if (!awaitingPayment && order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID') {
+        actions.push({ label: 'Xác nhận đã nhận tiền', updates: {
+            paymentStatus: 'PAID', ...(order.orderStatus === 'PENDING' && { orderStatus: 'CONFIRMED' })
+        } });
+    }
+    if (!awaitingPayment && ['PENDING', 'CONFIRMED'].includes(order.orderStatus)) {
+        actions.push({ label: 'Bắt đầu nấu', updates: { orderStatus: 'COOKING' } });
+    }
+    if (!awaitingPayment && ['CONFIRMED', 'COOKING'].includes(order.orderStatus)) {
+        actions.push({ label: 'Hoàn tất chế biến', updates: { orderStatus: 'COMPLETED' } });
+    }
+    if (['PENDING', 'CONFIRMED'].includes(order.orderStatus) && order.paymentStatus !== 'PAID') {
+        actions.push({ label: 'Hủy đơn', updates: { orderStatus: 'FAILED', paymentStatus: 'FAILED' }, destructive: true });
+    }
+    return actions;
+}
 
 const AdminOrderPage = () => {
+    const [params, setParams] = useSearchParams();
+    const activeTab = params.get('tab') === 'reservations' ? 'reservations' : 'orders';
+    const [page, setPage] = useState(1);
+    const [total, setTotal] = useState(0);
+    const [activeCount, setActiveCount] = useState(0);
+    const [orderDay, setOrderDay] = useState('');
+    const [orderQuery, setOrderQuery] = useState('');
+    const [orderFilter, setOrderFilter] = useState('active');
+    const [reservationQuery, setReservationQuery] = useState('');
+    const reservationFilter = params.get('filter') || 'upcoming';
+    const [ordersState, setOrdersState] = useState('loading');
+    const [reservationsState, setReservationsState] = useState('loading');
+    const [busy, setBusy] = useState(false);
     const [orders, setOrders] = useState([]);
+    const [reservations, setReservations] = useState([]);
     const [tables, setTables] = useState([]);
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showAssignModal, setShowAssignModal] = useState(false);
 
+    const [slot, setSlot] = useState(null);
+    const [bookingPage, setBookingPage] = useState(1);
+    const [bookingTotal, setBookingTotal] = useState(0);
+    const [pendingReservationsCount, setPendingCount] = useState(0);
+    const [available, setAvailable] = useState([]);
+    const [scheduleDay, setScheduleDay] = useState('');
+    const saveSlot = async arriving => {
+        setBusy(true);
+        try {
+            await axios.put(import.meta.env.VITE_API_URL + '/api/reservations/' + slot.booking.id + (arriving ? '/arrival' : '/schedule'),
+                { tableId: Number(slot.tableId), minutes: slot.minutes }, config);
+            setSlot(null);
+            await Promise.all([fetchReservations(), fetchOrders()]);
+            toast.success(arriving ? 'Đã mở lượt phục vụ.' : 'Đã lưu lịch bàn.');
+        } catch (error) { toast.error(error.response?.data?.message || 'Không lưu được lịch.'); }
+        finally { setBusy(false); }
+    };
     const token = localStorage.getItem('token');
     const config = { headers: { Authorization: `Bearer ${token}` } };
 
     // --- CÁC HÀM FETCH ---
-    const fetchOrders = async () => {
+    const ordersRequest = useRef(0);
+    const bookingsRequest = useRef(0);
+    const fetchOrders = useCallback(async () => {
+        const request = ++ordersRequest.current;
         try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders`, config);
-            const sortedOrders = res.data.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders`, { params: { page, q: orderQuery, filter: orderFilter, day: orderDay }, headers: { Authorization: `Bearer ${token}` } });
+            if (request !== ordersRequest.current) return;
+            const sortedOrders = res.data.orders;
+            setTotal(res.data.total);
+            setActiveCount(res.data.activeCount);
             setOrders(sortedOrders);
-        } catch (err) {
-            console.error(err);
+            setSelectedOrder(current => current && (sortedOrders.find(order => order.id === current.id) || current));
+            setOrdersState('ready');
+        } catch {
+            if (request === ordersRequest.current) setOrdersState('error');
         }
-    };
+    }, [token, page, orderQuery, orderFilter, orderDay]);
+
+    const fetchReservations = useCallback(async () => {
+        const request = ++bookingsRequest.current;
+        try {
+            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reservations`, { params: { page: bookingPage, filter: reservationFilter, day: scheduleDay, q: reservationQuery }, headers: { Authorization: `Bearer ${token}` } });
+            if (request !== bookingsRequest.current) return;
+            setReservations(res.data.list);
+            setBookingTotal(res.data.total);
+            setPendingCount(res.data.pending);
+            setReservationsState('ready');
+        } catch {
+            if (request === bookingsRequest.current) setReservationsState('error');
+        }
+    }, [token, bookingPage, reservationFilter, scheduleDay, reservationQuery]);
 
     const fetchTables = async () => {
         try {
@@ -42,23 +121,46 @@ const AdminOrderPage = () => {
 
     // --- LOGIC XỬ LÝ ---
     const updateStatus = async (id, updates) => {
+        if (busy || (updates.orderStatus === 'FAILED' && !window.confirm('Hủy đơn #' + id + '?'))) return;
+        setBusy(true);
         try {
             await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${id}`, updates, config);
             toast.success('Cập nhật thành công');
-            setShowDetailModal(false);
+            await fetchOrders();
         } catch (err) {
-            toast.error('Lỗi cập nhật');
+            toast.error(err.response?.data?.message || 'Lỗi cập nhật');
+            if (err.response?.status === 409) await fetchOrders();
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const updateReservationStatus = async (id, status) => {
+        if (busy || (status === 'REJECTED' && !window.confirm('Từ chối lượt đặt bàn #' + id + '?'))) return;
+        setBusy(true);
+        try {
+            await axios.put(`${import.meta.env.VITE_API_URL}/api/reservations/${id}`, { status }, config);
+            toast.success('Cập nhật trạng thái đặt bàn thành công');
+            await Promise.all([fetchReservations(), fetchOrders()]);
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Lỗi cập nhật đặt bàn');
+        } finally {
+            setBusy(false);
         }
     };
 
     const handleAssignTable = async (tableId) => {
-        if (!selectedOrder) return;
+        if (!selectedOrder || busy) return;
+        setBusy(true);
         try {
             await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${selectedOrder.id}/assign-table`, { tableId }, config);
             toast.success(`Đã xếp đơn #${selectedOrder.id} vào bàn!`);
             setShowAssignModal(false);
+            await fetchOrders();
         } catch (err) {
-            toast.error("Lỗi khi xếp bàn");
+            toast.error(err.response?.data?.message || "Lỗi khi xếp bàn");
+        } finally {
+            setBusy(false);
         }
     };
 
@@ -68,7 +170,7 @@ const AdminOrderPage = () => {
         setShowAssignModal(true);
     };
 
-    // --- HÀM IN HÓA ĐƠN MỚI (Mở Tab Mới) ---
+    // --- HÀM IN HÓA ĐƠN ---
     const handleOpenInvoice = () => {
         if (selectedOrder) {
             window.open(`/print-invoice/${selectedOrder.id}`, '_blank');
@@ -77,145 +179,296 @@ const AdminOrderPage = () => {
 
     // --- USE EFFECT ---
     useEffect(() => {
-        fetchOrders();
+        let attached = true;
+        queueMicrotask(() => { if (attached) { fetchOrders(); fetchReservations(); } });
 
-        const handleOrderUpdate = (updatedOrder) => {
-            setOrders(prevOrders => {
-                const existingOrder = prevOrders.find(o => o.id === updatedOrder.id);
-                if (existingOrder) {
-                    return prevOrders.map(o => o.id === updatedOrder.id ? { ...o, ...updatedOrder } : o);
-                } else {
-                    return [updatedOrder, ...prevOrders];
-                }
-            });
-            if (selectedOrder && selectedOrder.id === updatedOrder.id) {
-                setSelectedOrder(prev => ({ ...prev, ...updatedOrder }));
-            }
-        };
-
-        socket.on('new_order', (newOrderData) => {
-            toast.info(`🔔 Có đơn hàng mới!`);
+        const handleNewOrder = () => {
+            toast.info('🔔 Có đơn hàng mới!');
             fetchOrders();
-        });
-
-        socket.on('order_updated', (updatedOrderData) => {
-            handleOrderUpdate(updatedOrderData);
-        });
-
-        return () => {
-            socket.off('new_order');
-            socket.off('order_updated');
         };
-    }, [selectedOrder]);
+
+        const handleNewReservation = () => {
+            toast.info('📅 Có yêu cầu đặt bàn mới!');
+            fetchReservations();
+        };
+
+        const handleReservationUpdate = () => {
+            fetchReservations();
+        };
+
+        const socket = createAuthenticatedSocket();
+        socket.on('connect', () => { fetchOrders(); fetchReservations(); });
+        socket.on('new_order', handleNewOrder);
+        socket.on('order_updated', fetchOrders);
+        socket.on('force_refetch_orders', fetchOrders);
+        socket.on('new_reservation', handleNewReservation);
+        socket.on('reservation_status_updated', handleReservationUpdate);
+
+        socket.connect();
+        return () => {
+            attached = false;
+            socket.disconnect();
+            socket.off('new_order', handleNewOrder);
+            socket.off('order_updated', fetchOrders);
+            socket.off('force_refetch_orders', fetchOrders);
+            socket.off('new_reservation', handleNewReservation);
+            socket.off('reservation_status_updated', handleReservationUpdate);
+        };
+    }, [fetchOrders, fetchReservations]);
+
+    const slotId = slot?.booking.id;
+    const minutes = slot?.minutes;
+    useEffect(() => {
+        if (!slotId) return;
+        const controller = new AbortController();
+        axios.get(import.meta.env.VITE_API_URL + '/api/reservations/' + slotId + '/available', {
+            params: { minutes }, signal: controller.signal, headers: { Authorization: 'Bearer ' + token }
+        }).then(({ data }) => setAvailable(data)).catch(() => {
+            if (!controller.signal.aborted) { setAvailable([]); toast.error('Không tải được danh sách bàn phù hợp.'); }
+        });
+        return () => controller.abort();
+    }, [slotId, minutes, token]);
+    const ordersToShow = orders;
+    const reservationsToShow = reservations;
+    const selectedActions = selectedOrder ? getOrderActions(selectedOrder) : [];
 
     return (
         <>
             <MyNavbar />
+            <Modal show={Boolean(slot)} onHide={() => !busy && setSlot(null)}>
+                <Modal.Header closeButton><Modal.Title>Xếp bàn cho {slot?.booking.name}</Modal.Title></Modal.Header>
+                {slot && <Modal.Body>
+                    <Form.Label htmlFor="slot-duration">Thời lượng dự kiến</Form.Label>
+                    <Form.Select id="slot-duration" value={slot.minutes} onChange={e => setSlot({ ...slot, minutes: Number(e.target.value), tableId: '' })}>
+                        {[60, 90, 120, 180].map(n => <option key={n} value={n}>{n} phút</option>)}
+                    </Form.Select>
+                    <Form.Label htmlFor="slot-table" className="mt-3">Bàn đủ chỗ cho {slot.booking.people} khách</Form.Label>
+                    <Form.Select id="slot-table" value={slot.tableId} onChange={e => setSlot({ ...slot, tableId: e.target.value })}>
+                        <option value="">Chọn bàn</option>
+                        {available.map(table =>
+                            <option key={table.id} value={table.id}>{table.name} · {table.capacity} ghế{table.status === 'OCCUPIED' ? ' · đang phục vụ' : ''}</option>)}
+                    </Form.Select>
+                </Modal.Body>}
+                <Modal.Footer><Button disabled={busy || !slot?.tableId} onClick={() => saveSlot(false)}>Lưu lịch</Button>
+                    <Button variant="success" disabled={busy || !slot?.tableId} onClick={() => saveSlot(true)}>Khách đã đến</Button></Modal.Footer>
+            </Modal>
             <Container fluid className="admin-page-container">
                 <div className="page-header">
-                    <h2 className="page-title">📡 Trung tâm Vận hành</h2>
-                    <div className="header-meta">Real-time Orders</div>
+                    <h1 className="page-title">Đơn hàng và đặt bàn</h1>
                 </div>
 
-                <div className="table-responsive-custom">
-                    <Table hover className="admin-table align-middle">
-                        <thead>
-                            <tr>
-                                <th>ID Đơn</th>
-                                <th>Thông tin Khách</th>
-                                <th>Chi tiết Đặt bàn</th>
-                                <th>Vị trí</th>
-                                <th className="text-center">Thanh toán</th>
-                                <th className="text-center">Trạng thái Bếp</th>
-                                <th className="text-center">Hành động</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {orders.map((order) => {
-                                const isPending = order.orderStatus === 'PENDING';
-                                return (
-                                    <tr key={order.id} className={isPending ? 'row-pending' : ''}>
-                                        <td><span className="order-id-badge">#{order.id}</span></td>
-                                        <td>
-                                            <div className="customer-name">
-                                                {order.user?.username || order.reservation?.name || 'Khách vãng lai'}
-                                            </div>
-                                            <div className="customer-phone">{order.reservation?.phone}</div>
-                                            <div className="text-muted small mt-1">
-                                                {new Date(order.createdAt).toLocaleTimeString()}
-                                            </div>
-                                        </td>
-                                        <td>
-                                            {order.reservation ? (
-                                                <div className="reservation-info">
-                                                    <span>{new Date(order.reservation.date).toLocaleString()}</span>
-                                                    <span className="reservation-note">
-                                                        {order.reservation.people} người • {order.reservation.note || 'Không ghi chú'}
-                                                    </span>
-                                                </div>
-                                            ) : <span className="text-muted">--</span>}
-                                        </td>
-                                        <td>
-                                            {order.table ?
-                                                <span className="table-badge">{order.table.name}</span>
-                                                : <span className="text-muted">--</span>
-                                            }
-                                        </td>
+                <Tabs activeKey={activeTab} onSelect={tab => setParams(tab === 'reservations' ? { tab } : {})} className="mb-3">
+                    <Tab eventKey="orders" title={<>Đơn hàng <Badge bg="primary" pill>{activeCount}</Badge></>}>
+                        <div className="d-flex flex-wrap gap-2 mb-3">
+                            <Form.Control className="w-auto flex-grow-1" type="search" aria-label="Tìm đơn hàng"
+                                placeholder="Mã đơn, tên khách, số điện thoại hoặc bàn" value={orderQuery} onChange={e => { setPage(1); setOrderQuery(e.target.value); }} />
+                            <Form.Control type="date" className="w-auto" aria-label="Ngày tạo đơn" value={orderDay} onChange={e => { setPage(1); setOrderDay(e.target.value); }} />
+                            <Form.Select className="w-auto" aria-label="Lọc đơn hàng" value={orderFilter} onChange={e => { setPage(1); setOrderFilter(e.target.value); }}>
+                                <option value="active">Cần xử lý</option><option value="all">Tất cả</option>
+                                <option value="PENDING">Chờ xử lý</option><option value="COOKING">Đang nấu</option>
+                                <option value="COMPLETED">Hoàn tất chế biến</option><option value="FAILED">Đã hủy</option>
+                            </Form.Select>
+                        </div>
+                        {ordersState === 'loading' && <p role="status">Đang tải đơn hàng…</p>}
+                        {ordersState === 'error' && <Alert variant="danger">Không tải được đơn hàng. <Button variant="link" onClick={fetchOrders}>Thử lại</Button></Alert>}
+                        {ordersState === 'ready' && ordersToShow.length === 0 && <p role="status">Không có đơn phù hợp.</p>}
+                        <div className="table-responsive-custom">
 
-                                        {/* Cột Thanh toán */}
-                                        <td className="text-center">
-                                            {order.paymentStatus === 'PAID' ?
-                                                <span className="status-badge badge-paid">Đã thanh toán</span> :
-                                                <span className="status-badge badge-unpaid">Chưa thanh toán</span>
-                                            }
-                                        </td>
-
-                                        {/* Cột Trạng thái Bếp */}
-                                        <td className="text-center">
-                                            {order.orderStatus === 'COOKING' && <span className="status-badge badge-cooking">Đang nấu</span>}
-                                            {order.orderStatus === 'COMPLETED' && <span className="status-badge badge-completed">Hoàn tất</span>}
-                                            {order.orderStatus === 'FAILED' && <span className="status-badge badge-failed">Đã hủy</span>}
-                                            {order.orderStatus === 'CONFIRMED' && <span className="status-badge badge-paid">Đã xác nhận</span>}
-                                            {order.orderStatus === 'PENDING' && <span className="status-badge badge-pending">Chờ xử lý</span>}
-                                        </td>
-
-                                        {/* Cột Hành động nhanh */}
-                                        <td className="text-center">
-                                            <div className="action-group">
-                                                <Button size="sm" className="btn-detail" onClick={() => { setSelectedOrder(order); setShowDetailModal(true); }}>
-                                                    Chi tiết
-                                                </Button>
-                                                <Dropdown align="end">
-                                                    <Dropdown.Toggle className="btn-dropdown-toggle" size="sm" />
-                                                    <Dropdown.Menu className="dropdown-menu-custom">
-                                                        {order.paymentStatus !== 'PAID' && (
-                                                            <Dropdown.Item onClick={() => updateStatus(order.id, { paymentStatus: 'PAID', orderStatus: 'CONFIRMED' })}>
-                                                                💰 Xác nhận Thanh toán
-                                                            </Dropdown.Item>
-                                                        )}
-                                                        {order.reservation && !order.table && (
-                                                            <Dropdown.Item onClick={() => openAssignModal(order)}>
-                                                                🍽️ Xếp bàn
-                                                            </Dropdown.Item>
-                                                        )}
-                                                        <Dropdown.Divider />
-                                                        <Dropdown.Item onClick={() => updateStatus(order.id, { orderStatus: 'COOKING' })}>👨‍🍳 Báo bếp nấu</Dropdown.Item>
-                                                        <Dropdown.Item onClick={() => updateStatus(order.id, { orderStatus: 'COMPLETED' })}>✅ Hoàn tất</Dropdown.Item>
-                                                        <Dropdown.Divider />
-                                                        <Dropdown.Item className="text-danger" onClick={() => updateStatus(order.id, { orderStatus: 'FAILED', paymentStatus: 'FAILED' })}>❌ Hủy đơn</Dropdown.Item>
-                                                    </Dropdown.Menu>
-                                                </Dropdown>
-                                            </div>
-                                        </td>
+                            <Table hover responsive className="admin-table align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>ID Đơn</th>
+                                        <th>Thông tin Khách</th>
+                                        <th>Chi tiết Đặt bàn</th>
+                                        <th>Vị trí</th>
+                                        <th className="text-center">Thanh toán</th>
+                                        <th className="text-center">Trạng thái Bếp</th>
+                                        <th className="text-center">Hành động</th>
                                     </tr>
-                                );
-                            })}
-                        </tbody>
-                    </Table>
-                </div>
+                                </thead>
+                                <tbody>
+                                    {ordersToShow.map((order) => {
+                                        const isPending = order.orderStatus === 'PENDING';
+                                        return (
+                                            <tr key={order.id} className={isPending ? 'row-pending' : ''}>
+                                                <td><span className="order-id-badge">#{order.id}</span></td>
+                                                <td>
+                                                    <div className="customer-name">
+                                                        {order.user?.username || order.reservation?.name || 'Khách vãng lai'}
+                                                    </div>
+                                                    <div className="customer-phone">{order.reservation?.phone}</div>
+                                                    <div className="text-muted small mt-1">
+                                                        {dateTimeInVietnam.format(new Date(order.createdAt))}
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    {order.reservation ? (
+                                                        <div className="reservation-info">
+                                                            <span>{dateTimeInVietnam.format(new Date(order.reservation.date))}</span>
+                                                            <span className="reservation-note">
+                                                                {order.reservation.people} người • {order.reservation.note || 'Không ghi chú'}
+                                                            </span>
+                                                        </div>
+                                                    ) : <span className="text-muted">--</span>}
+                                                </td>
+                                                <td>
+                                                    {order.table ?
+                                                        <span className="table-badge">{order.table.name}</span>
+                                                        : <span className="text-muted">--</span>
+                                                    }
+                                                </td>
+
+                                                {/* Cột Thanh toán */}
+                                                <td className="text-center">
+                                                    {needsRefund(order) && <span className="status-badge badge-pending d-block mb-1">Cần đối soát hoàn tiền</span>}
+                                                    {order.paymentStatus === 'PAID' ?
+                                                        <span className="status-badge badge-paid">Đã thanh toán</span> :
+                                                        <span className="status-badge badge-unpaid">Chưa thanh toán</span>
+                                                    }
+                                                </td>
+
+                                                {/* Cột Trạng thái Bếp */}
+                                                <td className="text-center">
+                                                    {order.orderStatus === 'COOKING' && <span className="status-badge badge-cooking">Đang nấu</span>}
+                                                    {order.orderStatus === 'COMPLETED' && <span className="status-badge badge-completed">Hoàn tất</span>}
+                                                    {order.orderStatus === 'FAILED' && <span className="status-badge badge-failed">Đã hủy</span>}
+                                                    {order.orderStatus === 'CONFIRMED' && <span className="status-badge badge-paid">Đã xác nhận</span>}
+                                                    {order.orderStatus === 'PENDING' && <span className="status-badge badge-pending">Chờ xử lý</span>}
+                                                </td>
+
+                                                {/* Cột Hành động nhanh */}
+                                                <td className="text-center">
+                                                    <div className="action-group">
+                                                        <Button size="sm" className="btn-detail" onClick={() => { setSelectedOrder(order); setShowDetailModal(true); }}>
+                                                            Chi tiết
+                                                        </Button>
+                                                        {(getOrderActions(order).length > 0 || (!order.table && !terminal(order))) && (
+                                                            <Dropdown align="end">
+                                                                <Dropdown.Toggle className="btn-dropdown-toggle" size="sm" aria-label={'Thao tác đơn ' + order.id} disabled={busy} />
+                                                                <Dropdown.Menu className="dropdown-menu-custom">
+                                                                    {!order.table && !terminal(order) && <Dropdown.Item onClick={() => openAssignModal(order)}>Xếp bàn</Dropdown.Item>}
+                                                                    {getOrderActions(order).map(action => (
+                                                                        <Dropdown.Item key={action.label} className={action.destructive ? 'text-danger' : undefined}
+                                                                            onClick={() => updateStatus(order.id, action.updates)}>{action.label}</Dropdown.Item>
+                                                                    ))}
+                                                                </Dropdown.Menu>
+                                                            </Dropdown>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </Table>
+                        </div>
+                        <div className="d-flex gap-3 align-items-center">
+                            <Button disabled={page <= 1} onClick={() => setPage(page - 1)}>Trước</Button>
+                            <span>Trang {page} / {Math.max(1, Math.ceil(total / 20))}</span>
+                            <Button disabled={page * 20 >= total} onClick={() => setPage(page + 1)}>Sau</Button>
+                        </div>
+                    </Tab>
+
+                    <Tab
+                        eventKey="reservations"
+                        title={
+                            <>
+                                Đặt bàn <Badge bg={pendingReservationsCount > 0 ? 'danger' : 'secondary'} pill>{pendingReservationsCount}</Badge>
+                            </>
+                        }
+                    >
+                        <div className="d-flex flex-wrap gap-2 mb-3">
+                            <Form.Control className="w-auto flex-grow-1" type="search" aria-label="Tìm lượt đặt bàn"
+                                placeholder="Mã đặt bàn, tên khách hoặc số điện thoại" value={reservationQuery} onChange={e => { setBookingPage(1); setReservationQuery(e.target.value); }} />
+                            <Form.Control className="w-auto" type="date" aria-label="Lịch bàn theo ngày" value={scheduleDay} onChange={e => { setBookingPage(1); setScheduleDay(e.target.value); }} />
+                            <Form.Select disabled={Boolean(scheduleDay)} className="w-auto" aria-label="Lọc đặt bàn" value={reservationFilter} onChange={e => { setBookingPage(1); setParams({ tab: 'reservations', filter: e.target.value }, { replace: true }); }}>
+                                <option value="upcoming">Sắp đến và chờ duyệt</option><option value="today">Khách đến hôm nay</option>
+                                <option value="PENDING">Chờ duyệt</option><option value="all">Tất cả</option>
+                            </Form.Select>
+                        </div>
+                        {reservationsState === 'loading' && <p role="status">Đang tải lượt đặt bàn…</p>}
+                        {reservationsState === 'error' && <Alert variant="danger">Không tải được lượt đặt bàn. <Button variant="link" onClick={fetchReservations}>Thử lại</Button></Alert>}
+                        <div className="table-responsive-custom">
+                            <Table hover responsive className="admin-table align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Khách hàng</th>
+                                        <th>Số điện thoại</th>
+                                        <th>Thời gian đến</th>
+                                        <th className="text-center">Số khách</th>
+                                        <th>Ghi chú</th>
+                                        <th className="text-center">Trạng thái</th>
+                                        <th className="text-center">Hành động</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {reservationsToShow.map((res) => (
+                                        <tr key={res.id} className={res.status === 'PENDING' ? 'row-pending' : ''}>
+                                            <td><span className="order-id-badge">#{res.id}</span></td>
+                                            <td className="fw-medium">
+                                                {res.name}
+                                                {res.orders?.map(linked => <Button key={linked.id} className="d-block p-0" variant="link" onClick={async () => {
+                                                    try {
+                                                        const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/orders/' + linked.id, config);
+                                                        setSelectedOrder(data); setShowDetailModal(true);
+                                                    } catch { toast.error('Không tải được đơn.'); }
+                                                }}>Đơn #{linked.id}</Button>)}
+                                            </td>
+                                            <td>{res.phone}</td>
+                                            <td>{dateTimeInVietnam.format(new Date(res.date))}
+                                                {res.endAt && <div>đến {dateTimeInVietnam.format(new Date(res.endAt))} · {res.scheduledTable?.name}</div>}
+                                            </td>
+                                            <td className="text-center">{res.people} người</td>
+                                            <td>{res.note || <span className="text-muted">--</span>}</td>
+                                            <td className="text-center">
+                                                {res.status === 'PENDING' && <span className="status-badge badge-pending">Chờ duyệt</span>}
+                                                {res.status === 'CONFIRMED' && <span className="status-badge badge-paid">Đã xác nhận</span>}
+                                                {res.status === 'COMPLETED' && <span className="status-badge badge-completed">Hoàn tất</span>}
+                                                {res.status === 'REJECTED' && <span className="status-badge badge-failed">Đã từ chối</span>}
+                                            </td>
+                                            <td className="text-center">
+                                                <div className="d-flex justify-content-center gap-2">
+                                                    {res.status === 'PENDING' && (
+                                                        <>
+                                                            <Button size="sm" variant="success" disabled={busy} onClick={() => updateReservationStatus(res.id, 'CONFIRMED')}>
+                                                                Duyệt
+                                                            </Button>
+                                                            <Button size="sm" variant="danger" disabled={busy} onClick={() => updateReservationStatus(res.id, 'REJECTED')}>
+                                                                Từ chối
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                    {res.status === 'CONFIRMED' && !res.seatedVisitId && <Button size="sm" disabled={busy} onClick={() => {
+                                                        setAvailable([]);
+                                                        setSlot({ booking: res, tableId: res.scheduledTableId || '', minutes: res.endAt ? Math.round((Date.parse(res.endAt) - Date.parse(res.date)) / 60000) : 90 });
+                                                    }}>{res.scheduledTableId ? 'Lịch bàn / Đón khách' : 'Chọn bàn'}</Button>}
+                                                    {res.seatedVisitId && <span>Đã nhận bàn</span>}
+                                                    {res.status === 'CONFIRMED' && (
+                                                        <Button size="sm" variant="dark" disabled={busy} onClick={() => updateReservationStatus(res.id, 'COMPLETED')}>
+                                                            Hoàn tất
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    {reservationsState === 'ready' && reservationsToShow.length === 0 && (
+                                        <tr><td colSpan={8} className="text-center py-4 text-muted">Không có lịch đặt bàn phù hợp.</td></tr>
+                                    )}
+                                </tbody>
+                            </Table>
+                        </div>
+                        <div className="d-flex gap-3 align-items-center">
+                            <Button disabled={bookingPage <= 1} onClick={() => setBookingPage(bookingPage - 1)}>Trước</Button>
+                            <span>Trang {bookingPage} / {Math.max(1, Math.ceil(bookingTotal / 20))}</span>
+                            <Button disabled={bookingPage * 20 >= bookingTotal} onClick={() => setBookingPage(bookingPage + 1)}>Sau</Button>
+                        </div>
+                    </Tab>
+                </Tabs>
 
                 {/* MODAL 1: CHI TIẾT ĐƠN HÀNG */}
-                <Modal show={showDetailModal} onHide={() => setShowDetailModal(false)} size="lg" centered className="modal-custom">
+                <Modal show={showDetailModal && !showAssignModal} onHide={() => setShowDetailModal(false)} size="lg" centered className="modal-custom">
                     <Modal.Header closeButton>
                         <Modal.Title>Chi tiết Đơn hàng #{selectedOrder?.id}</Modal.Title>
                     </Modal.Header>
@@ -259,7 +512,7 @@ const AdminOrderPage = () => {
                                             <h6 className="info-card-title">Yêu cầu Đặt bàn</h6>
                                             <div className="info-item">
                                                 <span className="label">Giờ:</span>
-                                                <span className="value">{new Date(selectedOrder.reservation.date).toLocaleString()}</span>
+                                                <span className="value">{dateTimeInVietnam.format(new Date(selectedOrder.reservation.date))}</span>
                                             </div>
                                             <div className="info-item">
                                                 <span className="label">Khách:</span>
@@ -272,28 +525,38 @@ const AdminOrderPage = () => {
                                         </>}
                                     </div>
 
-                                    {/* --- NÚT IN HÓA ĐƠN MỚI --- */}
+                                    {/* --- NÚT IN HÓA ĐƠN --- */}
                                     <div className="action-buttons-stack mt-3">
                                         <Button
                                             variant="dark"
                                             className="w-100 mb-2"
-                                            onClick={handleOpenInvoice} // Gọi hàm mở tab mới
+                                            onClick={handleOpenInvoice}
                                         >
-                                            🖨️ Xem & In Hóa Đơn
+                                            🖨️ Xem &amp; In Hóa Đơn
                                         </Button>
 
-                                        <Button className="btn-stack btn-payment" onClick={() => updateStatus(selectedOrder.id, { paymentStatus: 'PAID', orderStatus: 'CONFIRMED' })}>
-                                            💰 Đã nhận tiền
-                                        </Button>
-                                        <Button className="btn-stack btn-cooking" onClick={() => updateStatus(selectedOrder.id, { orderStatus: 'COOKING' })}>
-                                            👨‍🍳 Báo bếp nấu
-                                        </Button>
-                                        <Button className="btn-stack btn-complete" onClick={() => updateStatus(selectedOrder.id, { orderStatus: 'COMPLETED' })}>
-                                            ✅ Hoàn tất
-                                        </Button>
-                                        <Button className="btn-stack btn-cancel" onClick={() => updateStatus(selectedOrder.id, { orderStatus: 'FAILED', paymentStatus: 'FAILED' })}>
-                                            ❌ Hủy đơn
-                                        </Button>
+                                        <div className="mb-2">
+                                            <strong>Thanh toán</strong>
+                                            {selectedOrder.payments?.filter(payment => payment.status === 'REFUND_REQUIRED').map(payment => (
+                                                <div className="text-danger" key={payment.id}>Cần đối soát {payment.amount.toLocaleString('vi-VN')} ₫ · VNPAY #{payment.transactionNo}</div>
+                                            ))}
+                                            <div>{selectedOrder.paymentStatus === 'PAID' ? 'Đã thanh toán' :
+                                                selectedOrder.paymentStatus === 'FAILED' ? 'Thanh toán thất bại' :
+                                                selectedOrder.paymentMethod === 'VNPAY' ? 'Chờ VNPAY xác nhận' : 'Chưa thu tiền'}</div>
+                                        </div>
+                                        <div className="mb-2">
+                                            <strong>Chế biến</strong>
+                                            <div>{{ PENDING: 'Chờ xử lý', CONFIRMED: 'Đã xác nhận', COOKING: 'Đang nấu',
+                                                COMPLETED: 'Hoàn tất', FAILED: 'Đã hủy' }[selectedOrder.orderStatus]}</div>
+                                        </div>
+                                        {!selectedOrder.table && !terminal(selectedOrder) &&
+                                            <Button className="w-100 mb-2" variant="outline-secondary" disabled={busy}
+                                                onClick={() => openAssignModal(selectedOrder)}>Xếp bàn</Button>}
+                                        {selectedActions.map(action => (
+                                            <Button key={action.label} className="w-100 mb-2" disabled={busy}
+                                                variant={action.destructive ? 'outline-danger' : 'outline-primary'}
+                                                onClick={() => updateStatus(selectedOrder.id, action.updates)}>{action.label}</Button>
+                                        ))}
                                     </div>
                                 </Col>
                             </Row>
@@ -301,7 +564,7 @@ const AdminOrderPage = () => {
                     </Modal.Body>
                 </Modal>
 
-                {/* MODAL 2: XẾP BÀN (Giữ nguyên) */}
+                {/* MODAL 2: XẾP BÀN */}
                 <Modal show={showAssignModal} onHide={() => setShowAssignModal(false)} size="lg" centered className="modal-custom">
                     <Modal.Header closeButton>
                         <Modal.Title>Xếp bàn đơn #{selectedOrder?.id}</Modal.Title>
@@ -309,20 +572,15 @@ const AdminOrderPage = () => {
                     <Modal.Body>
                         <div className="table-selection-grid">
                             {tables.length > 0 ? tables.map(table => (
-                                <div
-                                    key={table.id}
-                                    className={`table-select-card ${table.status === 'EMPTY' ? 'card-free' : 'card-busy'}`}
-                                    onClick={() => {
-                                        if (table.status === 'EMPTY') handleAssignTable(table.id);
-                                        else toast.warning('Bàn này đang có khách!');
-                                    }}
-                                >
-                                    <div className="select-card-body">
-                                        <div className="select-card-name">{table.name}</div>
-                                        <div className="select-card-info">{table.capacity} ghế</div>
-                                        <div className="select-card-status">{table.status === 'EMPTY' ? 'Sẵn sàng' : 'Đang dùng'}</div>
-                                    </div>
-                                </div>
+                                <button type="button" key={table.id} disabled={busy || table.status !== 'EMPTY'}
+                                    className={`table-select-card text-start ${table.status === 'EMPTY' ? 'card-free' : 'card-busy'}`}
+                                    onClick={() => handleAssignTable(table.id)}>
+                                    <span className="select-card-body d-block">
+                                        <span className="select-card-name d-block">{table.name}</span>
+                                        <span className="select-card-info d-block">{table.capacity} ghế</span>
+                                        <span className="select-card-status d-block">{table.status === 'EMPTY' ? 'Sẵn sàng' : 'Đang dùng'}</span>
+                                    </span>
+                                </button>
                             )) : <p>Chưa có bàn nào trong hệ thống.</p>}
                         </div>
                     </Modal.Body>

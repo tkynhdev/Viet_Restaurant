@@ -2,6 +2,8 @@ const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Joi = require('joi');
+const { randomUUID } = require('node:crypto');
+const { verifyGoogleIdentity } = require('../utils/firebaseAuth');
 
 const prisma = new PrismaClient();
 
@@ -39,16 +41,18 @@ exports.login = async (req, res) => {
         const user = await prisma.user.findUnique({ where: { username } });
         if (!user) return res.status(404).json({ message: 'Tên đăng nhập không tồn tại!' });
 
-        const validPassword = await bcrypt.compare(password, user.password);
+        const validPassword = user.password && await bcrypt.compare(password, user.password);
         if (!validPassword) return res.status(400).json({ message: 'Mật khẩu không chính xác!' });
 
+        if (!user.isActive) return res.status(403).json({ message: 'Tài khoản đã bị khóa.' });
         const token = jwt.sign(
-            { id: user.id, username: user.username, role: user.role },
+            { id: user.id, username: user.username, role: user.role, sessionVersion: user.sessionVersion },
             process.env.JWT_SECRET,
             { expiresIn: '1d' }
         );
 
-        const { password: _, ...userData } = user;
+        const { id, username: accountName, email, role } = user;
+        const userData = { id, username: accountName, email, role };
         res.json({ message: 'Đăng nhập thành công', token, user: userData });
 
     } catch (err) {
@@ -60,46 +64,87 @@ exports.getMe = async (req, res) => {
     try {
         const user = await prisma.user.findUnique({ where: { id: req.user.id } });
         if (!user) return res.status(404).json({ message: 'User not found' });
-        const { password: _, ...userData } = user;
-        res.json(userData);
+        const { id, username, email, role, faceData } = user;
+        res.json({ id, username, email, role, faceData });
     } catch (err) {
         res.status(500).json({ message: 'Lỗi server' });
     }
 };
 
+const googleLoginSchema = Joi.object({
+    idToken: Joi.string().max(8192).required(),
+    password: Joi.string().max(256)
+});
+
 exports.loginGoogle = async (req, res) => {
+    const { error, value } = googleLoginSchema.validate(req.body);
+    if (error) return res.status(400).json({ message: 'Yêu cầu đăng nhập Google không hợp lệ.' });
+    if (!process.env.FIREBASE_PROJECT_ID) {
+        return res.status(503).json({ message: 'Đăng nhập Google chưa được cấu hình.' });
+    }
+
+    let identity;
     try {
-        const { email, username, photo } = req.body;
-        let user = await prisma.user.findUnique({ where: { email: email } });
+        identity = await verifyGoogleIdentity(value.idToken);
+    } catch {
+        return res.status(401).json({ message: 'Phiên Google không hợp lệ hoặc đã hết hạn.' });
+    }
 
+    const { uid } = identity;
+    const email = identity.email.toLowerCase();
+    try {
+        let user = await prisma.user.findUnique({ where: { firebaseUid: uid } });
         if (!user) {
-            const checkUsername = await prisma.user.findUnique({ where: { username } });
-            const finalUsername = checkUsername ? `${username}${Math.floor(Math.random() * 1000)}` : username;
-
-            user = await prisma.user.create({
-                data: {
-                    username: finalUsername,
-                    email: email,
-                    password: null,
-                    role: 'CUSTOMER'
+            const existing = await prisma.user.findUnique({ where: { email } });
+            if (!existing) {
+                const name = (identity.name || email.split('@')[0]).trim().slice(0, 100) || 'Google';
+                user = await prisma.user.create({
+                    data: { firebaseUid: uid, email, username: name + '-' + randomUUID().slice(0, 8) }
+                });
+            } else {
+                if (existing.firebaseUid) {
+                    return res.status(409).json({ message: 'Email này đã được liên kết với một tài khoản Google khác.' });
                 }
-            });
+
+                if (existing.password) {
+                    if (!value.password) {
+                        return res.status(409).json({
+                            code: 'LINK_PASSWORD_REQUIRED',
+                            message: 'Nhập mật khẩu tài khoản hiện tại để xác nhận liên kết.'
+                        });
+                    }
+                    if (!await bcrypt.compare(value.password, existing.password)) {
+                        return res.status(401).json({ message: 'Mật khẩu xác nhận không đúng.' });
+                    }
+                } else if (existing.role !== 'CUSTOMER' || !email.endsWith('@gmail.com')) {
+                    return res.status(409).json({ message: 'Vui lòng liên hệ quản trị viên để xác nhận tài khoản cũ.' });
+                }
+
+                // Migrate legacy Google-only Gmail accounts. For password accounts, guard against
+                // a concurrent password change or another request linking a different identity.
+                await prisma.user.updateMany({
+                    where: {
+                        id: existing.id,
+                        firebaseUid: null,
+                        password: existing.password,
+                        role: existing.role
+                    },
+                    data: { firebaseUid: uid }
+                });
+                user = await prisma.user.findUnique({ where: { firebaseUid: uid } });
+                if (!user) return res.status(409).json({ message: 'Tài khoản vừa thay đổi. Vui lòng thử lại.' });
+            }
         }
 
-        const token = jwt.sign(
-            { id: user.id, username: user.username, role: user.role },
-            process.env.JWT_SECRET,
-            { expiresIn: '1d' }
-        );
-
-        res.json({
-            message: 'Đăng nhập Google thành công',
-            token,
-            user: { id: user.id, username: user.username, role: user.role }
-        });
-
+        const account = { id: user.id, username: user.username, role: user.role };
+        if (!user.isActive) return res.status(403).json({ message: 'Tài khoản đã bị khóa.' });
+        const token = jwt.sign({ ...account, sessionVersion: user.sessionVersion }, process.env.JWT_SECRET, { expiresIn: '1d' });
+        res.json({ message: 'Đăng nhập Google thành công', token, user: { ...account, email: user.email } });
     } catch (err) {
-        console.error(err);
+        if (err.code === 'P2002') {
+            return res.status(409).json({ message: 'Tài khoản vừa thay đổi. Vui lòng thử lại.' });
+        }
+        console.error('Google login failed:', err.code || err.name);
         res.status(500).json({ message: 'Lỗi xử lý Google Login' });
     }
 };
@@ -133,7 +178,10 @@ exports.changePassword = async (req, res) => {
 
 exports.createStaff = async (req, res) => {
     try {
-        const { username, password, role } = req.body;
+        const { staffRoles } = require('../middleware/authMiddleware');
+        const { value, error } = loginSchema.keys({ role: Joi.string().valid(...staffRoles).required() }).validate(req.body);
+        if (error) return res.status(400).json({ message: 'Tên đăng nhập, mật khẩu hoặc chức vụ không hợp lệ.' });
+        const { username, password, role } = value;
         const exist = await prisma.user.findUnique({ where: { username } });
         if (exist) return res.status(400).json({ message: 'Tên đã tồn tại' });
 

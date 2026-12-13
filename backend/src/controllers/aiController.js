@@ -1,10 +1,16 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { GoogleGenerativeAI } = require("@google/generative-ai");
-const Joi = require('joi'); // Thêm import
+const Joi = require('joi');
+const { parseChatBooking, vietnamNow } = require('../utils/chatBooking');
 
 // Khởi tạo Gemini
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const apiKey = process.env.GEMINI_API_KEY?.trim();
+const genAI = apiKey && !/^(zzz|your_gemini_key_here)$/i.test(apiKey) ? new GoogleGenerativeAI(apiKey) : null;
+const unavailableReply = {
+    code: 'CHAT_UNAVAILABLE',
+    reply: 'Trợ lý AI hiện không khả dụng. Bạn vẫn có thể dùng biểu mẫu để đặt bàn.'
+};
 
 // Schema validation cho chat
 const chatSchema = Joi.object({
@@ -20,6 +26,11 @@ exports.chat = async (req, res) => {
         const { error } = chatSchema.validate(req.body);
         if (error) {
             return res.status(400).json({ message: error.details[0].message });
+        }
+
+        if (!genAI) {
+            console.warn('Gemini chat unavailable: API key is missing or a placeholder.');
+            return res.status(503).json(unavailableReply);
         }
 
         const { message, sessionId } = req.body;
@@ -68,7 +79,14 @@ exports.chat = async (req, res) => {
             - Nếu khách thể hiện ý định muốn gọi món (ví dụ: "Cho tôi 1 phở", "Lấy 2 trà đá"), hãy trả lời bằng định dạng JSON thuần túy như sau:
             {"action": "ADD_TO_CART", "items": [{"name": "Tên món chính xác trong menu", "quantity": Số lượng}]}
             
-            - Nếu không phải gọi món, hãy trả lời bằng văn bản bình thường.
+            QUY TẮC ĐẶT BÀN:
+            - Giờ Việt Nam hiện tại là ${vietnamNow()} (UTC+07:00).
+            - Chỉ đề xuất đặt bàn khi khách thể hiện ý định đặt và đã cung cấp tên, số điện thoại, số khách, ngày và giờ.
+            - Nếu thiếu hoặc mơ hồ, hỏi lại. Tuyệt đối không tự đoán tên, số điện thoại hoặc giờ.
+            - Khi đủ dữ liệu, trả về đúng một đối tượng JSON thuần:
+            {"action":"BOOK_TABLE","booking":{"name":"...","phone":"...","people":2,"date":"YYYY-MM-DDTHH:mm:ss+07:00"}}
+            - Phải để khách xác nhận trên giao diện. Không tuyên bố yêu cầu đã được gửi, đã được duyệt hoặc bàn còn trống.
+            - Khi không có hành động đặt bàn hay gọi món, trả lời bằng văn bản bình thường.
         `;
 
         // --- 3. KHỞI TẠO GEMINI ---
@@ -116,10 +134,17 @@ exports.chat = async (req, res) => {
             create: { id: sessionId, history: newHistory }
         });
 
-        res.json({ reply: replyText });
+        res.json(parseChatBooking(replyText) ?? { reply: replyText });
 
     } catch (err) {
-        console.error("Lỗi AI Controller:", err);
-        res.status(500).json({ reply: "Xin lỗi, Bếp trưởng đang bận chút xíu, bạn thử lại sau nhé! 👨‍🍳" });
+        const providerDetails = Array.isArray(err.errorDetails) ? err.errorDetails : [];
+        const invalidKey = providerDetails.some(detail => detail?.reason === 'API_KEY_INVALID') ||
+            /API key not valid/i.test(err.message ?? '');
+        if (invalidKey || err.status === 401 || err.status === 403) {
+            console.warn('Gemini chat unavailable: credential rejected, HTTP status', err.status);
+            return res.status(503).json(unavailableReply);
+        }
+        console.error('Gemini chat failed:', err.name, err.status ?? '');
+        return res.status(502).json(unavailableReply);
     }
 };

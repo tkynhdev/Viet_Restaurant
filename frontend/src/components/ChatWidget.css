@@ -80,8 +80,14 @@
     background: white;
 }
 
+.btn-messenger svg,
+.btn-zalo svg {
+    width: 30px;
+    height: 30px;
+}
+
 .btn-zalo {
-    background: white;
+    background: #0068FF;
 }
 
 .btn-phone {

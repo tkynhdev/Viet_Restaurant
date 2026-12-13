@@ -1,9 +1,22 @@
 const multer = require('multer');
 const path = require('path');
-const { storage } = require('../../config/cloudinary');
+const fs = require('fs');
+const { storage: cloudinaryStorage, isCloudinaryConfigured } = require('../../config/cloudinary');
 
-// CLOUDINARY STORAGE - Upload directly to Cloudinary instead of local storage
-// Storage configuration is now imported from cloudinary.js
+const uploadsDir = path.join(__dirname, '../../uploads');
+
+const localStorage = multer.diskStorage({
+    destination: (req, file, cb) => {
+        if (!fs.existsSync(uploadsDir)) {
+            fs.mkdirSync(uploadsDir, { recursive: true });
+        }
+        cb(null, uploadsDir);
+    },
+    filename: (req, file, cb) => {
+        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+        cb(null, uniqueSuffix + path.extname(file.originalname).toLowerCase());
+    }
+});
 
 // Filter: Chỉ cho phép file ảnh
 const fileFilter = (req, file, cb) => {
@@ -19,7 +32,7 @@ const fileFilter = (req, file, cb) => {
 };
 
 const upload = multer({
-    storage: storage, // Use Cloudinary storage
+    storage: isCloudinaryConfigured && cloudinaryStorage ? cloudinaryStorage : localStorage,
     limits: { fileSize: 5 * 1024 * 1024 }, // Giới hạn 5MB
     fileFilter: fileFilter
 });

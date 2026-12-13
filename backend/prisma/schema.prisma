@@ -13,6 +13,9 @@ model User {
   username     String        @unique
   email        String?       @unique
   password     String?
+  isActive     Boolean       @default(true)
+  sessionVersion Int         @default(0)
+  firebaseUid  String?       @unique
   role         String        @default("CUSTOMER")
   
   // --- THÊM DÒNG NÀY ĐỂ LƯU KHUÔN MẶT ---
@@ -20,6 +23,7 @@ model User {
   
   orders       Order[]
   reservations Reservation[]
+  reviews      Review[]
   timekeepings Timekeeping[] 
 }
 
@@ -27,11 +31,12 @@ model User {
 model Menu {
   id          Int         @id @default(autoincrement())
   name        String
-  price       Float
+  price       Int
   category    String
   image       String?
   isAvailable Boolean     @default(true)
   model3dUrl    String?
+  reviews     Review[]
   orderItems  OrderItem[]
 }
 
@@ -42,10 +47,19 @@ model Table {
   capacity Int
   status String  @default("EMPTY")
   orders Order[]
+  visits TableVisit[]
+  bookings Reservation[]
 }
 
 // 4. Reservation (Đặt bàn)
 model Reservation {
+  scheduledTableId Int?
+  scheduledTable Table? @relation(fields: [scheduledTableId], references: [id])
+  endAt DateTime?
+  seatedVisitId String? @unique
+  seatedVisit TableVisit? @relation(fields: [seatedVisitId], references: [id])
+  @@index([scheduledTableId, date, endAt])
+  bookingRequestId String? @unique @db.VarChar(36)
   id        Int      @id @default(autoincrement())
   name      String
   phone     String
@@ -63,7 +77,10 @@ model Reservation {
 // 5. Order (Đơn hàng)
 model Order {
   id            Int      @id @default(autoincrement()) 
-  totalPrice    Float    @default(0)
+  totalPrice    Int    @default(0)
+  subtotal      Int?
+  discount      Int    @default(0)
+  voucherCode   String?
   
   paymentStatus String   @default("UNPAID")
   orderStatus   String   @default("PENDING")
@@ -80,6 +97,14 @@ model Order {
   reservationId Int?
   reservation   Reservation? @relation(fields: [reservationId], references: [id])
 
+  tableVisitId String?
+  tableVisit TableVisit? @relation(fields: [tableVisitId], references: [id])
+  posRequestId String? @unique
+  checkoutRequestId String? @unique @db.VarChar(36)
+  requestId String?
+  requestHash String?
+  @@unique([tableVisitId, requestId])
+
   items    OrderItem[]
   payments Payment[]
 }
@@ -88,7 +113,7 @@ model Order {
 model OrderItem {
   id       Int   @id @default(autoincrement())
   quantity Int
-  price    Float
+  price    Int
   orderId  Int
   order    Order @relation(fields: [orderId], references: [id])
   menuId   Int
@@ -102,6 +127,7 @@ model Payment {
   amount        Float
   bankCode      String?
   transactionNo String?
+  vnpayReference String? @unique
   cardType      String?
   orderInfo     String?
   status        String   @default("0")
@@ -121,8 +147,52 @@ model Timekeeping {
   id        Int      @id @default(autoincrement())
   userId    Int
   checkIn   DateTime @default(now())
+  workDate  String?  @db.VarChar(10)
+  checkOutTime DateTime?
+
+  @@unique([userId, workDate])
+  @@index([checkIn])
   location  String?  // Lưu vị trí lúc chấm
   status    String   @default("ON_TIME") // ON_TIME (Đúng giờ) hoặc LATE (Đi muộn)
   
   user      User     @relation(fields: [userId], references: [id])
+}
+model TableVisit {
+  booking Reservation?
+  id String @id @default(uuid())
+  tableId Int
+  table Table @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  openedAt DateTime @default(now())
+  closedAt DateTime?
+  orders Order[]
+
+  @@index([tableId, closedAt])
+}
+
+model Voucher {
+  id            Int      @id @default(autoincrement())
+  code          String   @unique @db.VarChar(40)
+  discountType  String
+  discountValue Int
+  minOrderValue Int      @default(0)
+  expiryDate    DateTime
+  usageLimit    Int?
+  usedCount     Int      @default(0)
+  isActive      Boolean  @default(true)
+  isPublic      Boolean  @default(false)
+}
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  rating    Int
+  comment   String   @default("") @db.VarChar(500)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  menuId    Int
+  menu      Menu     @relation(fields: [menuId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, menuId])
+  @@index([menuId])
 }

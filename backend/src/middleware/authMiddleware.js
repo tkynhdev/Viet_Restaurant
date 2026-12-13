@@ -1,13 +1,29 @@
 const jwt = require('jsonwebtoken');
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
+const staffRoles = ['ADMIN', 'CASHIER', 'CHEF', 'STAFF'];
+const operationsRoles = ['ADMIN', 'CASHIER', 'STAFF'];
+const verifySessionToken = token => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
 
-const verifyToken = (req, res, next) => {
+async function resolveSession(token) {
+    const decoded = verifySessionToken(token);
+    if (!Number.isSafeInteger(decoded.id) || decoded.id <= 0) return null;
+    const user = await prisma.user.findUnique({
+        where: { id: decoded.id },
+        select: { id: true, username: true, role: true, isActive: true, sessionVersion: true }
+    });
+    if (!user?.isActive || user.sessionVersion !== (decoded.sessionVersion ?? 0)) return null;
+    return { ...decoded, id: user.id, username: user.username, role: user.role };
+}
+
+const verifyToken = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
     if (!token) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });
 
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded;
+        req.user = await resolveSession(token);
+        if (!req.user) return res.status(403).json({ message: 'Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.' });
         next();
     } catch (err) {
         return res.status(403).json({ message: 'Token không hợp lệ.' });
@@ -24,7 +40,7 @@ const verifyAdmin = (req, res, next) => {
 // --- QUAN TRỌNG: Phải có hàm này ---
 const verifyStaff = (req, res, next) => {
     verifyToken(req, res, () => {
-        if (['ADMIN', 'CASHIER', 'CHEF', 'STAFF'].includes(req.user.role)) {
+        if (staffRoles.includes(req.user.role)) {
             next();
         } else {
             res.status(403).json({ message: 'Bạn không có quyền nhân viên!' });
@@ -32,15 +48,22 @@ const verifyStaff = (req, res, next) => {
     });
 };
 
-const optionalVerifyToken = (req, res, next) => {
+const optionalVerifyToken = async (req, res, next) => {
     const authHeader = req.headers['authorization'];
     const token = authHeader && authHeader.split(' ')[1];
     if (!token) return next();
     try {
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-        req.user = decoded;
+        req.user = await resolveSession(token);
+        if (!req.user) return res.status(403).json({ message: 'Phiên đã hết hiệu lực.' });
         next();
-    } catch (err) { next(); }
+    } catch { return res.status(403).json({ message: 'Phiên không hợp lệ.' }); }
 };
 
-module.exports = { verifyToken, verifyAdmin, verifyStaff, optionalVerifyToken };
+const verifyOperations = (req, res, next) => {
+    verifyToken(req, res, () => {
+        if (operationsRoles.includes(req.user.role)) return next();
+        res.status(403).json({ message: "Bạn không có quyền vận hành bàn hoặc đặt chỗ." });
+    });
+};
+
+module.exports = { resolveSession, staffRoles, operationsRoles, verifyOperations, verifyToken, verifyAdmin, verifyStaff, optionalVerifyToken };

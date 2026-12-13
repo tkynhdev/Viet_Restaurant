@@ -1,18 +1,27 @@
-import { useState, useEffect } from 'react';
-import { Container, Row, Col, Card, Button, Navbar, Nav, Spinner, Form, Modal, InputGroup } from 'react-bootstrap';
+import { useState, useEffect, useRef } from 'react';
+import { Container, Row, Col, Button, Navbar, Nav, Spinner, Modal } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { useCart } from '../context/CartContext';
+import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
 import './HomePage.css';
 // 1. Import model-viewer (Cho AR món ăn)
 import '@google/model-viewer';
 // 2. Import VirtualTour (Cho VR nhà hàng)
 import VirtualTour from '../components/VirtualTour';
+import HomeBookingForm from '../components/HomeBookingForm';
+import HomeHighlights from '../components/HomeHighlights';
+import { v4 as uuid } from 'uuid';
 
 const HomePage = () => {
     const { addToCart, totalItems } = useCart();
     const [menus, setMenus] = useState([]);
+    const [offers, setOffers] = useState([]);
+    const [bookingOpen, setBookingOpen] = useState(false);
+    const [bookingSending, setBookingSending] = useState(false);
+    const bookingAttempt = useRef(null);
+    const submittingBooking = useRef(false);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
@@ -33,20 +42,17 @@ const HomePage = () => {
     });
 
     useEffect(() => {
-        fetchPublicMenu();
+        const controller = new AbortController();
+        const api = import.meta.env.VITE_API_URL;
+        axios.get(api + '/api/menu', { signal: controller.signal })
+            .then(({ data }) => setMenus(data.filter(item => item.isAvailable)))
+            .catch(err => { if (!axios.isCancel(err)) toast.error('Không tải được thực đơn.'); })
+            .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+        axios.get(api + '/api/vouchers/public', { signal: controller.signal })
+            .then(({ data }) => setOffers(data))
+            .catch(err => { if (!axios.isCancel(err)) console.warn('Không tải được ưu đãi công khai.'); });
+        return () => controller.abort();
     }, []);
-
-    const fetchPublicMenu = async () => {
-        try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/menu`);
-            const availableMenus = res.data.filter(item => item.isAvailable);
-            setMenus(availableMenus);
-        } catch (err) {
-            console.error("Lỗi tải menu:", err);
-        } finally {
-            setLoading(false);
-        }
-    };
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -56,20 +62,41 @@ const HomePage = () => {
 
     const handleBookingSubmit = async (e) => {
         e.preventDefault();
+        if (submittingBooking.current) return;
+        submittingBooking.current = true;
+        setBookingSending(true);
         try {
             const token = localStorage.getItem('token');
             const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
 
-            await axios.post(`${import.meta.env.VITE_API_URL}/api/reservations`, {
+            const fields = {
                 ...booking,
-                people: parseInt(booking.people)
-            }, config);
+                date: new Date(booking.date + '+07:00').toISOString(),
+                people: Number(booking.people)
+            };
+            const fingerprint = JSON.stringify(fields);
+            if (bookingAttempt.current?.fingerprint !== fingerprint) {
+                bookingAttempt.current = { fingerprint, id: uuid() };
+            }
+            const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/reservations', {
+                ...fields, requestId: bookingAttempt.current.id
+            }, { ...config, timeout: 15000 });
 
-            toast.success('🎉 Đặt bàn thành công! Vào mục Hồ sơ để kiểm tra.');
+            toast.success('Đã gửi yêu cầu #' + data.data.id + '. Vui lòng chờ nhà hàng duyệt.');
+            bookingAttempt.current = null;
+            setBookingOpen(false);
             setBooking({ name: '', phone: '', date: '', people: 2, note: '' });
         } catch (err) {
-            toast.error('Lỗi đặt bàn: ' + (err.response?.data?.message || 'Thử lại sau'));
+            toast.error(err.response?.data?.message || 'Chưa gửi được yêu cầu. Vui lòng thử lại.');
+        } finally {
+            submittingBooking.current = false;
+            setBookingSending(false);
         }
+    };
+
+    const addDish = item => {
+        addToCart(item);
+        toast.success('Đã thêm: ' + item.name);
     };
 
     const filteredMenus = menus.filter(item => {
@@ -95,6 +122,7 @@ const HomePage = () => {
                         <span>VIET RESTAURANT</span>
                     </Navbar.Brand>
 
+                    <Button type="button" className="client-quick-book d-lg-none ms-auto me-2" onClick={() => setBookingOpen(true)}>Đặt bàn</Button>
                     <Navbar.Toggle aria-controls="basic-navbar-nav" className="toggler-client">
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                     </Navbar.Toggle>
@@ -102,7 +130,8 @@ const HomePage = () => {
                     <Navbar.Collapse id="basic-navbar-nav">
                         <Nav className="ms-auto align-items-center nav-client-items">
                             <Nav.Link href="#menu" className="nav-link-client">Thực đơn</Nav.Link>
-                            <Nav.Link href="#booking" className="nav-link-client">Đặt bàn</Nav.Link>
+                            {offers.length > 0 && <Nav.Link href="#offers" className="nav-link-client">Ưu đãi</Nav.Link>}
+                            <Button type="button" className="client-quick-book d-none d-lg-inline-flex" onClick={() => setBookingOpen(true)}>Đặt bàn</Button>
                             <Nav.Link href="#footer-section" className="nav-link-client">Liên hệ</Nav.Link>
 
                             <Nav.Link as={Link} to="/cart" className="cart-btn-client">
@@ -115,15 +144,21 @@ const HomePage = () => {
 
                             {user ? (
                                 <div className="user-menu-client">
-                                    <Link to="/profile" className="user-name-pill">
+                                    <Link to="/profile" className="user-name-pill" aria-label="Hồ sơ của tôi">
                                         <div className="avatar-circle">
                                             {user.username.charAt(0).toUpperCase()}
                                         </div>
-                                        <span>{user.username}</span>
+                                        <span>Hồ sơ</span>
                                     </Link>
 
-                                    {(user.role === 'ADMIN' || user.role === 'STAFF') && (
-                                        <button className="btn-icon-action" onClick={() => navigate('/admin/orders')} title="Quản lý">
+                                    {['ADMIN', 'CASHIER', 'CHEF', 'STAFF'].includes(user.role) && (
+                                        <button
+                                            className="btn-icon-action"
+                                            onClick={() => navigate(
+                                                user.role === 'CHEF' ? '/kitchen' : (user.role === 'ADMIN' ? '/dashboard' : '/admin/orders')
+                                            )}
+                                            title="Quản lý"
+                                        >
                                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
                                         </button>
                                     )}
@@ -133,9 +168,7 @@ const HomePage = () => {
                                     </button>
                                 </div>
                             ) : (
-                                <Button className="btn-client-login" onClick={() => navigate('/login')}>
-                                    Đăng nhập
-                                </Button>
+                                <Link to="/profile" className="btn-client-login text-decoration-none">Hồ sơ · Đăng nhập</Link>
                             )}
                         </Nav>
                     </Navbar.Collapse>
@@ -150,12 +183,14 @@ const HomePage = () => {
                         <h1 className="hero-title">Hương Vị Việt <br /> Tinh Tế & Đẳng Cấp</h1>
                         <p className="hero-desc">Trải nghiệm ẩm thực tuyệt vời ngay tại không gian sang trọng.</p>
                         <div className="hero-actions">
-                            <Button href="#booking" className="btn-hero-primary">ĐẶT BÀN NGAY</Button>
+                            <Button type="button" onClick={() => setBookingOpen(true)} className="btn-hero-primary">ĐẶT BÀN NGAY</Button>
                             <Button href="#menu" className="btn-hero-secondary">XEM THỰC ĐƠN</Button>
                         </div>
                     </Container>
                 </div>
             </section>
+
+            <HomeHighlights menus={menus} offers={offers} onAdd={addDish} />
 
             {/* 3. MENU SECTION */}
             <section className="menu-section" id="menu">
@@ -189,7 +224,7 @@ const HomePage = () => {
                             {filteredMenus.length > 0 ? filteredMenus.map((item) => (
                                 <div key={item.id} className="menu-card">
                                     <div className="card-img-top">
-                                        <img src={item.imageUrl || 'https://placehold.co/400x300?text=No+Image'} alt={item.name} />
+                                        <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} />
                                         <span className={`category-tag ${item.category === 'DoAn' ? 'tag-food' : 'tag-drink'}`}>
                                             {item.category === 'DoAn' ? 'Đồ ăn' : 'Đồ uống'}
                                         </span>
@@ -207,14 +242,13 @@ const HomePage = () => {
                                     </div>
                                     <div className="card-content">
                                         <h3 className="card-title">{item.name}</h3>
+                                        <small>{item.ratingCount ? `★ ${item.ratingAverage.toFixed(1)} (${item.ratingCount} đánh giá)` : 'Chưa có đánh giá'}</small>
                                         <div className="d-flex justify-content-between align-items-center">
                                             <span className="price-tag">{item.price.toLocaleString()}đ</span>
                                             <button
                                                 className="btn-add-cart"
-                                                onClick={() => {
-                                                    addToCart(item);
-                                                    toast.success(`Đã thêm: ${item.name}`);
-                                                }}
+                                                aria-label={'Thêm ' + item.name + ' vào giỏ'}
+                                                onClick={() => addDish(item)}
                                             >
                                             </button>
                                         </div>
@@ -236,7 +270,7 @@ const HomePage = () => {
                     <div className="booking-card-wrapper">
                         <div className="booking-info">
                             <h3>ĐẶT BÀN TRỰC TUYẾN</h3>
-                            <p>Vui lòng điền thông tin, chúng tôi sẽ giữ chỗ cho bạn.</p>
+                            <p>Gửi yêu cầu và chờ nhà hàng xác nhận giữ chỗ.</p>
                             <ul className="contact-list">
                                 <li><i>📍</i> Hutech Khu Công Nghệ Cao</li>
                                 <li><i>📞</i> 0967877911</li>
@@ -244,36 +278,7 @@ const HomePage = () => {
                         </div>
 
                         <div className="booking-form-area">
-                            <Form onSubmit={handleBookingSubmit}>
-                                <Row>
-                                    <Col md={6} className="mb-3">
-                                        <Form.Label>Họ và Tên</Form.Label>
-                                        <Form.Control type="text" className="form-input-custom" value={booking.name} onChange={e => setBooking({ ...booking, name: e.target.value })} required />
-                                    </Col>
-                                    <Col md={6} className="mb-3">
-                                        <Form.Label>Số điện thoại</Form.Label>
-                                        <Form.Control type="text" className="form-input-custom" value={booking.phone} onChange={e => setBooking({ ...booking, phone: e.target.value })} required />
-                                    </Col>
-                                </Row>
-
-                                <Row>
-                                    <Col md={6} className="mb-3">
-                                        <Form.Label>Ngày giờ ăn</Form.Label>
-                                        <Form.Control type="datetime-local" className="form-input-custom" value={booking.date} onChange={e => setBooking({ ...booking, date: e.target.value })} required />
-                                    </Col>
-                                    <Col md={6} className="mb-3">
-                                        <Form.Label>Số lượng khách</Form.Label>
-                                        <Form.Control type="number" min="1" className="form-input-custom" value={booking.people} onChange={e => setBooking({ ...booking, people: e.target.value })} required />
-                                    </Col>
-                                </Row>
-
-                                <Form.Group className="mb-4">
-                                    <Form.Label>Ghi chú thêm</Form.Label>
-                                    <Form.Control as="textarea" rows={3} className="form-input-custom" value={booking.note} onChange={e => setBooking({ ...booking, note: e.target.value })} />
-                                </Form.Group>
-
-                                <Button type="submit" className="btn-submit-booking">XÁC NHẬN ĐẶT BÀN</Button>
-                            </Form>
+                            <HomeBookingForm booking={booking} onChange={setBooking} onSubmit={handleBookingSubmit} sending={bookingSending} />
                         </div>
                     </div>
                 </Container>
@@ -307,10 +312,12 @@ const HomePage = () => {
                     <Row className="gy-4">
                         {/* Cột 1: Thông tin */}
                         <Col lg={5} md={6} className="text-start">
-                            <h4 className="fw-bold text-white mb-4">VIET RESTAURANT</h4>
-                            <p className="text-muted"><i className="bi bi-geo-alt me-2 text-warning"></i> Hutech Khu Công Nghệ Cao, TP.HCM</p>
-                            <p className="text-muted"><i className="bi bi-telephone me-2 text-warning"></i> 0967.877.911</p>
-                            <p className="text-muted"><i className="bi bi-envelope me-2 text-warning"></i> thinhdev6604@gmail.com</p>
+                            <h2 className="footer-brand mb-3">Liên hệ Viet Restaurant</h2>
+                            <address className="footer-contact mb-0">
+                                <p><i className="bi bi-geo-alt me-2 text-warning" aria-hidden="true"></i> Hutech Khu Công Nghệ Cao, TP.HCM</p>
+                                <p><i className="bi bi-telephone me-2 text-warning" aria-hidden="true"></i> <a href="tel:0967877911">0967.877.911</a></p>
+                                <p><i className="bi bi-envelope me-2 text-warning" aria-hidden="true"></i> <a href="mailto:thinhdev6604@gmail.com">thinhdev6604@gmail.com</a></p>
+                            </address>
                             <div className="d-flex gap-3 mt-3">
                                 <Button variant="outline-light" className="rounded-circle btn-social"><i className="bi bi-facebook"></i></Button>
                                 <Button variant="outline-light" className="rounded-circle btn-social"><i className="bi bi-instagram"></i></Button>
@@ -322,6 +329,7 @@ const HomePage = () => {
                         <Col lg={7} md={6}>
                             <div className="map-container shadow rounded overflow-hidden" style={{ height: '250px' }}>
                                 <iframe
+                                    title="Bản đồ vị trí Viet Restaurant"
                                     src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3918.4206639968345!2d106.78291407469842!3d10.855574757730994!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3175276e7ea103df%3A0xb6cf10bb7d719327!2sHUTECH%20University%20-%20Saigon%20Hi-Tech%20Park%20Campus!5e0!3m2!1sen!2s!4v1715423887500!5m2!1sen!2s"
                                     width="100%"
                                     height="100%"
@@ -334,9 +342,16 @@ const HomePage = () => {
                         </Col>
                     </Row>
                     <hr className="border-secondary my-4" />
-                    <p className="small text-muted mb-0">© 2025 Đồ án Tốt nghiệp CNTT - Viet Restaurant.</p>
+                    <p className="footer-copyright mb-0">© 2025 Đồ án Tốt nghiệp CNTT - Viet Restaurant.</p>
                 </Container>
             </footer>
+
+            <Modal show={bookingOpen} onHide={() => !bookingSending && setBookingOpen(false)} centered scrollable>
+                <Modal.Header closeButton={!bookingSending}><Modal.Title>Đặt bàn trực tuyến</Modal.Title></Modal.Header>
+                <Modal.Body>
+                    <HomeBookingForm booking={booking} onChange={setBooking} onSubmit={handleBookingSubmit} sending={bookingSending} />
+                </Modal.Body>
+            </Modal>
 
             {/* --- MODAL HIỂN THỊ VR360 --- */}
             <Modal

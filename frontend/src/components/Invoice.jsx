@@ -14,7 +14,7 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
 
             <div style={{ marginBottom: '20px', fontSize: '14px' }}>
                 <p style={{ margin: '5px 0' }}><strong>Mã hóa đơn:</strong> #{order.id}</p>
-                <p style={{ margin: '5px 0' }}><strong>Ngày:</strong> {new Date().toLocaleString()}</p>
+                <p style={{ margin: '5px 0' }}><strong>Ngày:</strong> {new Date(order.createdAt).toLocaleString()}</p>
                 <p style={{ margin: '5px 0' }}><strong>Khách hàng:</strong> {order.user?.username || order.reservation?.name || 'Khách lẻ'}</p>
                 <p style={{ margin: '5px 0' }}><strong>Bàn:</strong> {order.table ? order.table.name : 'Mang về'}</p>
             </div>
@@ -41,6 +41,10 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
             </table>
 
             <div style={{ textAlign: 'right', marginTop: '20px' }}>
+                {order.discount > 0 && <>
+                    <p>Tạm tính {order.subtotal.toLocaleString('vi-VN')} VNĐ</p>
+                    <p>Giảm giá ({order.voucherCode}) −{order.discount.toLocaleString('vi-VN')} VNĐ</p>
+                </>}
                 <h3 style={{ margin: 0 }}>TỔNG CỘNG: {order.totalPrice.toLocaleString()} VNĐ</h3>
                 <p style={{ fontStyle: 'italic', fontSize: '12px', marginTop: '5px' }}>(Đã bao gồm VAT)</p>
             </div>

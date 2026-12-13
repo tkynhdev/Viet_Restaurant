@@ -1,5 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const { OrderError } = require('../utils/orderValidation');
+const { lockTable, activeVisit, openVisit, closeVisit, notifyTable } = require('../utils/tableVisits');
 
 // 1. Lấy danh sách bàn
 exports.getTables = async (req, res) => {
@@ -36,7 +38,7 @@ exports.createTable = async (req, res) => {
         });
 
         const io = req.app.get('socketio');
-        io.emit('table_status_updated', newTable);
+        io.to('operations').emit('table_status_updated', newTable);
         res.status(201).json(newTable);
     } catch (err) {
         console.error("Lỗi tạo bàn:", err);
@@ -47,29 +49,23 @@ exports.createTable = async (req, res) => {
 // 3. Cập nhật trạng thái bàn
 exports.updateTableStatus = async (req, res) => {
     try {
-        const tableId = parseInt(req.params.id);
+        const id = Number(req.params.id);
         const { status } = req.body;
-
-        const updatedTable = await prisma.table.update({
-            where: { id: tableId },
-            data: { status }
+        if (!['EMPTY', 'OCCUPIED'].includes(status)) throw new OrderError(400, 'Trạng thái bàn không hợp lệ.');
+        const table = await prisma.$transaction(async tx => {
+            const current = await lockTable(tx, id);
+            const visit = await activeVisit(tx, id);
+            if (status === 'OCCUPIED') {
+                if (!visit) await openVisit(tx, id);
+                return tx.table.findUnique({ where: { id } });
+            }
+            if (visit) throw new OrderError(409, 'Hãy kết thúc lượt từ màn hình thanh toán.');
+            return current.status === 'EMPTY' ? current : closeVisit(tx, id, null);
         });
-
-        if (status === 'EMPTY') {
-            await prisma.order.updateMany({
-                where: { tableId: tableId },
-                data: { tableId: null }
-            });
-        }
-
-        const io = req.app.get('socketio');
-        io.emit('table_status_updated', updatedTable);
-        io.emit('force_refetch_orders');
-
-        res.json({ message: "Cập nhật thành công", data: updatedTable });
+        notifyTable(req.app.get('socketio'), table);
+        res.json({ data: table });
     } catch (err) {
-        console.error("Lỗi cập nhật trạng thái bàn:", err);
-        res.status(500).json({ message: 'Lỗi server khi cập nhật bàn' });
+        res.status(err.status || 500).json({ message: err.status ? err.message : 'Lỗi cập nhật bàn.' });
     }
 };
 
@@ -87,7 +83,7 @@ exports.deleteTable = async (req, res) => {
         await prisma.table.delete({ where: { id: tableId } });
 
         const io = req.app.get('socketio');
-        io.emit('table_deleted', { id: tableId });
+        io.to('operations').emit('table_deleted', { id: tableId });
 
         res.json({ message: 'Đã xóa bàn' });
     } catch (err) {

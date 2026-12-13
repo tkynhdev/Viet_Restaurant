@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 // 1. THÊM IMPORT CẦN THIẾT CHO AI VÀ UI
 import { Container, Row, Col, Form, Spinner, Button, Card, Alert } from 'react-bootstrap';
 import axios from 'axios';
@@ -18,13 +19,20 @@ import {
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
-const getTodayString = () => new Date().toISOString().split('T')[0];
+const timeZone = 'Asia/Ho_Chi_Minh';
+const dayInVietnam = new Intl.DateTimeFormat('sv-SE', { timeZone });
+const getTodayString = () => dayInVietnam.format(new Date());
+const amount = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 
 const DashboardPage = () => {
     // --- STATE CŨ (GIỮ NGUYÊN) ---
     const [report, setReport] = useState({ totalRevenue: 0, totalOrders: 0 });
     const [topDishes, setTopDishes] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [reportError, setReportError] = useState('');
+    const [overview, setOverview] = useState(null);
+    const [overviewError, setOverviewError] = useState('');
+    const [reload, setReload] = useState(0);
     const [dateRange, setDateRange] = useState({
         from: getTodayString(),
         to: getTodayString()
@@ -38,24 +46,41 @@ const DashboardPage = () => {
     const config = { headers: { Authorization: `Bearer ${token}` } };
 
     useEffect(() => {
-        fetchData();
-    }, [dateRange]);
+        const controller = new AbortController();
+        axios.get(import.meta.env.VITE_API_URL + '/api/reports/overview', {
+            headers: { Authorization: 'Bearer ' + token }, signal: controller.signal
+        }).then(({ data }) => {
+            setOverviewError('');
+            setOverview(data);
+        }).catch(err => {
+            if (!controller.signal.aborted) setOverviewError(err.response?.data?.message || 'Không tải được tình hình trong ca.');
+        });
+        return () => controller.abort();
+    }, [token, reload]);
 
-    const fetchData = async () => {
-        setLoading(true);
-        try {
-            const [revenueRes, topDishesRes] = await Promise.all([
-                axios.get(`${import.meta.env.VITE_API_URL}/api/reports/revenue?from=${dateRange.from}&to=${dateRange.to}`, config),
-                axios.get(`${import.meta.env.VITE_API_URL}/api/reports/top-dishes`, config)
-            ]);
-            setReport(revenueRes.data);
-            setTopDishes(topDishesRes.data);
-        } catch (err) {
-            toast.error('Lỗi tải dữ liệu báo cáo');
-        } finally {
-            setLoading(false);
-        }
-    };
+    useEffect(() => {
+        const { from, to } = dateRange;
+        if (!from || !to || from > to) return;
+        const controller = new AbortController();
+        const options = { headers: { Authorization: 'Bearer ' + token }, signal: controller.signal, params: { from, to } };
+        const base = import.meta.env.VITE_API_URL + '/api/reports/';
+        queueMicrotask(async () => {
+            if (controller.signal.aborted) return;
+            setLoading(true);
+            setReportError('');
+            try {
+                const [revenue, dishes] = await Promise.all([axios.get(base + 'revenue', options), axios.get(base + 'top-dishes', options)]);
+                if (controller.signal.aborted) return;
+                setReport(revenue.data);
+                setTopDishes(dishes.data);
+            } catch (err) {
+                if (!controller.signal.aborted) setReportError(err.response?.data?.message || 'Không tải được báo cáo.');
+            } finally {
+                if (!controller.signal.aborted) setLoading(false);
+            }
+        });
+        return () => controller.abort();
+    }, [dateRange, token, reload]);
 
     // --- 3. HÀM GỌI AI DỰ BÁO (MỚI) ---
     const handleGetForecast = async () => {
@@ -63,7 +88,7 @@ const DashboardPage = () => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reports/forecast`, config);
             setAiForecast(res.data);
-            toast.success("AI đã phân tích xong!");
+            if (!res.data.message) toast.success("AI đã phân tích xong!");
         } catch (err) {
             console.error(err);
             toast.error("Lỗi khi gọi AI dự báo: " + (err.response?.data?.message || err.message));
@@ -89,15 +114,36 @@ const DashboardPage = () => {
             <MyNavbar />
             <Container className="dashboard-container">
                 <div className="dashboard-header">
-                    <h2 className="page-title">📊 Dashboard Tổng quan</h2>
-                    <span className="current-date">Hôm nay: {new Date().toLocaleDateString('vi-VN')}</span>
+                    <h1 className="page-title">Tổng quan nhà hàng</h1>
+                    <span className="current-date">{new Date().toLocaleDateString('vi-VN', { timeZone })}</span>
                 </div>
 
+                {overviewError && <Alert variant="danger">{overviewError} <Button variant="link" onClick={() => setReload(value => value + 1)}>Thử lại</Button></Alert>}
+                <Row xs={1} sm={2} lg={4} className="g-3 mb-4" aria-label="Tình hình trong ca">
+                    {[
+                        { label: 'Đơn cần xử lý', value: overview?.orders, href: '/admin/orders' },
+                        { label: 'Đặt bàn hôm nay', value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today' },
+                        { label: 'Bàn đang phục vụ', value: overview?.tables, href: '/tables?status=OCCUPIED' },
+                        { label: 'Doanh thu hôm nay', value: overview && amount.format(overview.revenue), href: '#sales-report' }
+                    ].map(({ label, value, href }) => (
+                        <Col key={label}>
+                            <Card className="h-100 shadow-sm">
+                                <Card.Body>
+                                    <div className="text-body-secondary">{label}</div>
+                                    {href.startsWith('#') ?
+                                        <a href={href} className="fs-4 fw-bold stretched-link" onClick={() => setDateRange({ from: getTodayString(), to: getTodayString() })} aria-label={label}>{value ?? '—'}</a> :
+                                        <Link to={href} className="fs-4 fw-bold stretched-link" aria-label={label}>{value ?? '—'}</Link>}
+                                </Card.Body>
+                            </Card>
+                        </Col>
+                    ))}
+                </Row>
+
                 {/* BỘ LỌC NGÀY (GIỮ NGUYÊN) */}
-                <div className="filter-panel">
-                    <div className="filter-title">Bộ lọc thời gian</div>
+                <div className="filter-panel" id="sales-report">
+                    <h2 className="h5 filter-title">Báo cáo bán hàng</h2>
                     <div className="filter-inputs">
-                        <Form.Group className="date-input-group">
+                        <Form.Group className="date-input-group" controlId="report-from">
                             <Form.Label>Từ ngày</Form.Label>
                             <Form.Control
                                 type="date"
@@ -107,7 +153,7 @@ const DashboardPage = () => {
                             />
                         </Form.Group>
                         <div className="date-arrow">➝</div>
-                        <Form.Group className="date-input-group">
+                        <Form.Group className="date-input-group" controlId="report-to">
                             <Form.Label>Đến ngày</Form.Label>
                             <Form.Control
                                 type="date"
@@ -119,7 +165,11 @@ const DashboardPage = () => {
                     </div>
                 </div>
 
-                {loading ? (
+                {!dateRange.from || !dateRange.to || dateRange.from > dateRange.to ? (
+                    <Alert variant="warning">Chọn ngày bắt đầu và ngày kết thúc theo đúng thứ tự.</Alert>
+                ) : reportError ? (
+                    <Alert variant="danger">{reportError} <Button variant="link" onClick={() => setReload(value => value + 1)}>Thử lại</Button></Alert>
+                ) : loading ? (
                     <div className="loading-container">
                         <Spinner animation="border" className="custom-spinner" />
                         <p>Đang tổng hợp số liệu...</p>
@@ -133,7 +183,7 @@ const DashboardPage = () => {
                                 <div className="stat-content">
                                     <h4 className="stat-title">Tổng Doanh thu</h4>
                                     <h2 className="stat-value">{report.totalRevenue.toLocaleString()} <span className="currency">đ</span></h2>
-                                    <p className="stat-desc">Doanh thu thực tế trong kỳ</p>
+                                    <p className="stat-desc">Tổng tiền các đơn đã thu, theo ngày tạo đơn</p>
                                 </div>
                             </div>
 
@@ -150,9 +200,9 @@ const DashboardPage = () => {
                         {/* BIỂU ĐỒ (GIỮ NGUYÊN) */}
                         <div className="chart-section">
                             <div className="chart-header">
-                                <h5 className="chart-title">🏆 Top Món bán chạy nhất</h5>
+                                <h5 className="chart-title">5 món bán chạy trong khoảng ngày đã chọn</h5>
                             </div>
-                            <div className="chart-body">
+                            {topDishes.length === 0 ? <p className="text-muted p-3">Chưa có món bán trong khoảng ngày đã chọn.</p> : <div className="chart-body">
                                 <Bar
                                     data={chartData}
                                     options={{
@@ -173,10 +223,13 @@ const DashboardPage = () => {
                                         }
                                     }}
                                 />
-                            </div>
+                            </div>}
                         </div>
 
-                        {/* --- 4. PHẦN AI DỰ BÁO (MỚI THÊM VÀO CUỐI) --- */}
+                    </>
+                )}
+
+                        {/* Dự báo dùng dữ liệu bán hàng dài hạn. */}
                         {/* Sử dụng style inline hoặc bootstrap classes để không ảnh hưởng css cũ */}
                         <Card className="ai-card mt-5">
                             <Card.Header className="ai-header d-flex justify-content-between align-items-center">
@@ -201,7 +254,7 @@ const DashboardPage = () => {
                                         <h5>Dữ liệu đã sẵn sàng!</h5>
                                         <p>Nhấn nút <strong>"Phân tích ngay"</strong> để AI đọc dữ liệu 30 ngày qua<br />và đưa ra chiến lược kinh doanh cho ngày mai.</p>
                                     </div>
-                                ) : (
+                                ) : aiForecast.message ? <Alert variant="info">{aiForecast.message}</Alert> : (
                                     <Row className="g-4">
                                         {/* CỘT 1: XU HƯỚNG */}
                                         <Col md={4}>
@@ -274,8 +327,6 @@ const DashboardPage = () => {
                                 )}
                             </Card.Body>
                         </Card>
-                    </>
-                )}
             </Container>
         </>
     );

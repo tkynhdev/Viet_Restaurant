@@ -1,18 +1,46 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Container, Table, Badge, Card, Row, Col, Tab, Tabs, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
-import io from 'socket.io-client';
+import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
+import { checkoutKey, readCheckout, requestVnpayUrl, momoRecipient } from '../utils/checkoutPayment';
 import './ProfilePage.css';
-
-const socket = io(import.meta.env.VITE_API_URL);
 
 const ProfilePage = () => {
     const [myBookings, setMyBookings] = useState([]);
     const [myOrders, setMyOrders] = useState([]);
+    const [waitingVnpay, setWaitingVnpay] = useState(null);
+    const [showMomo, setShowMomo] = useState(null);
+    const [historyError, setHistoryError] = useState('');
     const navigate = useNavigate();
     const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const userId = user?.id;
+
+    const [review, setReview] = useState(null);
+    const [savingReview, setSavingReview] = useState(false);
+    const reviewApi = import.meta.env.VITE_API_URL + '/api/reviews';
+    const reviewAuth = () => ({ headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
+
+    const openReview = async menu => {
+        try {
+            const { data } = await axios.get(reviewApi + '/mine', reviewAuth());
+            const previous = data.find(item => item.menuId === menu.id);
+            setReview({ menu, rating: previous?.rating ?? 5, comment: previous?.comment ?? '' });
+        } catch (err) { toast.error(err.response?.data?.message || 'Không tải được đánh giá.'); }
+    };
+
+    const saveReview = async event => {
+        event.preventDefault();
+        setSavingReview(true);
+        try {
+            await axios.put(reviewApi + '/' + review.menu.id, { rating: review.rating, comment: review.comment }, reviewAuth());
+            setReview(null);
+            toast.success('Đã lưu đánh giá.');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Không lưu được đánh giá.');
+        } finally { setSavingReview(false); }
+    };
 
     // State cho Modal đổi mật khẩu
     const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
@@ -20,40 +48,69 @@ const ProfilePage = () => {
         oldPassword: '', newPassword: '', confirmPassword: ''
     });
 
-    const fetchData = async () => {
+    const fetchData = useCallback(async () => {
         try {
             const token = localStorage.getItem('token');
             if (!token) return navigate('/login');
             const config = { headers: { Authorization: `Bearer ${token}` } };
-            const resBooking = await axios.get(`${import.meta.env.VITE_API_URL}/api/reservations/mine`, config);
-            setMyBookings(resBooking.data);
-            const resOrder = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders/mine`, config);
-            setMyOrders(resOrder.data);
+            const [bookings, orders] = await Promise.all([
+                axios.get(`${import.meta.env.VITE_API_URL}/api/reservations/mine`, config),
+                axios.get(`${import.meta.env.VITE_API_URL}/api/orders/mine`, config)
+            ]);
+            setMyBookings(bookings.data);
+            setMyOrders(orders.data);
+            setHistoryError('');
+            const pending = readCheckout();
+            if (pending && orders.data.some(order => order.id === pending.id &&
+                (order.paymentStatus === 'PAID' || order.orderStatus === 'FAILED'))) {
+                sessionStorage.removeItem(checkoutKey());
+            }
         } catch (err) {
-            console.error(err);
+            if ([401, 403].includes(err.response?.status)) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                navigate('/login', { replace: true, state: { from: '/profile' } });
+                return;
+            }
+            setHistoryError('Không tải được lịch sử đơn hàng và đặt bàn.');
         }
-    };
+    }, [navigate]);
 
     useEffect(() => {
-        fetchData();
+        let active = true;
+        queueMicrotask(() => { if (active) void fetchData(); });
 
-        if (user && user.id) {
-            socket.emit('join_room', user.id);
-
+        if (userId) {
             const handleUpdate = () => {
                 toast.info(`🔔 Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!`);
                 fetchData();
             };
 
+            const socket = createAuthenticatedSocket();
             socket.on('order_status_updated', handleUpdate);
             socket.on('reservation_status_updated', handleUpdate);
 
+            socket.connect();
             return () => {
+                active = false;
+                socket.disconnect();
                 socket.off('order_status_updated', handleUpdate);
                 socket.off('reservation_status_updated', handleUpdate);
             };
         }
-    }, [user.id]);
+        return () => { active = false; };
+    }, [userId, fetchData]);
+
+    const retryVnpay = async order => {
+        setWaitingVnpay(order.id);
+        try {
+            window.location.assign(await requestVnpayUrl(order));
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Không mở được VNPAY. Vui lòng thử lại.');
+        } finally {
+            setWaitingVnpay(null);
+        }
+    };
 
     const handleChangePassword = async (e) => {
         e.preventDefault();
@@ -80,6 +137,30 @@ const ProfilePage = () => {
 
     return (
         <div className="profile-page-wrapper">
+            {review && <Modal show onHide={() => !savingReview && setReview(null)}>
+                <Form onSubmit={saveReview}>
+                    <Modal.Header closeButton={!savingReview}><Modal.Title>Đánh giá {review.menu.name}</Modal.Title></Modal.Header>
+                    <Modal.Body>
+                        <Form.Group controlId="review-rating"><Form.Label>Điểm</Form.Label>
+                            <Form.Select value={review.rating} onChange={e => setReview({ ...review, rating: Number(e.target.value) })}>
+                                {[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value} sao</option>)}
+                            </Form.Select></Form.Group>
+                        <Form.Group controlId="review-comment" className="mt-3"><Form.Label>Nhận xét</Form.Label>
+                            <Form.Control as="textarea" maxLength={500} value={review.comment} onChange={e => setReview({ ...review, comment: e.target.value })} />
+                        </Form.Group>
+                    </Modal.Body>
+                    <Modal.Footer><Button type="submit" disabled={savingReview}>Lưu đánh giá</Button></Modal.Footer>
+                </Form>
+            </Modal>}
+            {showMomo && <Modal show onHide={() => setShowMomo(null)}>
+                <Modal.Header closeButton><Modal.Title>Thanh toán MoMo · Đơn #{showMomo.id}</Modal.Title></Modal.Header>
+                <Modal.Body>
+                    <p>Số nhận <strong>{momoRecipient}</strong></p>
+                    <p>Số tiền <strong>{showMomo.totalPrice.toLocaleString('vi-VN')} ₫</strong></p>
+                    <p>Nội dung <strong>ORDER {showMomo.id}</strong></p>
+                    <p className="mb-0">Nhà hàng sẽ xác nhận sau khi nhận tiền.</p>
+                </Modal.Body>
+            </Modal>}
             {/* Header */}
             <div className="profile-header">
                 <Container className="d-flex justify-content-between align-items-center">
@@ -118,6 +199,8 @@ const ProfilePage = () => {
                     <Col lg={9}>
                         <Card className="history-card">
                             <Card.Body>
+                                {historyError && <p role="alert" className="alert alert-danger">{historyError}
+                                    <Button variant="link" onClick={fetchData}>Thử lại</Button></p>}
                                 <Tabs defaultActiveKey="orders" className="custom-tabs mb-4">
                                     {/* TAB ĐƠN HÀNG */}
                                     <Tab eventKey="orders" title={<>🛒 Đơn hàng <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
@@ -147,6 +230,8 @@ const ProfilePage = () => {
                                                                 <td>
                                                                     <div className="status-stack">
                                                                         {/* Thanh toán */}
+                                                                        {order.payments?.some(payment => payment.status === 'REFUND_REQUIRED') &&
+                                                                            <span className="status-pill status-warning">VNPAY cần đối soát hoàn tiền</span>}
                                                                         {order.paymentStatus === 'PAID' ?
                                                                             <span className="status-pill status-success"><i className="bi bi-check-circle-fill"></i> Đã thanh toán</span> :
                                                                             (order.paymentStatus === 'FAILED' ?
@@ -160,12 +245,23 @@ const ProfilePage = () => {
                                                                         {order.orderStatus === 'COMPLETED' && <span className="status-pill status-dark"><i className="bi bi-check2-all"></i> Hoàn tất</span>}
                                                                         {order.orderStatus === 'FAILED' && <span className="status-pill status-danger">Đã hủy</span>}
                                                                     </div>
+                                                                    {order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID' && order.totalPrice > 0 && <>
+                                                                        {order.paymentMethod === 'VNPAY' && <Button size="sm" variant="outline-primary" className="mt-2"
+                                                                            disabled={waitingVnpay !== null} onClick={() => retryVnpay(order)}>
+                                                                            {waitingVnpay === order.id ? 'Đang mở…' : 'Thanh toán VNPAY'}
+                                                                        </Button>}
+                                                                        {order.paymentMethod === 'MOMO' && <Button size="sm" variant="outline-secondary" className="mt-2"
+                                                                            onClick={() => setShowMomo(order)}>Xem thông tin MoMo</Button>}
+                                                                    </>}
                                                                 </td>
                                                                 <td>
                                                                     <ul className="item-list">
                                                                         {order.items.map((item, idx) => (
                                                                             <li key={idx}>
                                                                                 <span className="item-qty">{item.quantity}x</span> {item.menu.name}
+                                                                                {user.role === 'CUSTOMER' && order.orderStatus === 'COMPLETED' && (
+                                                                                    <Button variant="link" size="sm" onClick={() => openReview(item.menu)}>Đánh giá</Button>
+                                                                                )}
                                                                             </li>
                                                                         ))}
                                                                     </ul>

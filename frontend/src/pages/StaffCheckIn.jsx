@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Container, Card, Button, Spinner, Badge, Alert } from 'react-bootstrap';
 import Webcam from 'react-webcam';
 import * as faceapi from 'face-api.js';
@@ -10,6 +10,14 @@ import { useNavigate } from 'react-router-dom';
 // Import file CSS tùy chỉnh
 import './StaffCheckIn.css';
 
+// --- CẤU HÌNH TỌA ĐỘ QUÁN ---
+const SHOP_LOCATION = {
+    lat: 10.855022,
+    lng: 106.785327
+};
+const MAX_DISTANCE_METERS = 7000; // 7km
+
+
 const StaffCheckIn = () => {
     const webcamRef = useRef(null);
     const navigate = useNavigate();
@@ -17,19 +25,51 @@ const StaffCheckIn = () => {
     // --- STATE HỆ THỐNG ---
     const [modelsLoaded, setModelsLoaded] = useState(false);
     const [userFaceData, setUserFaceData] = useState(null); // Dữ liệu mặt gốc từ DB
-    const [isRegistering, setIsRegistering] = useState(false); // Chế độ đăng ký
     const [processing, setProcessing] = useState(false);
 
     // --- STATE KIỂM TRA ---
     const [gpsValid, setGpsValid] = useState(null);
     const [locationName, setLocationName] = useState('Đang định vị...');
 
-    // --- CẤU HÌNH TỌA ĐỘ QUÁN ---
-    const SHOP_LOCATION = {
-        lat: 10.855022,
-        lng: 106.785327
-    };
-    const MAX_DISTANCE_METERS = 7000; // 2km
+    // 2. HÀM KIỂM TRA GPS
+    const checkGPS = useCallback(() => {
+        if (!navigator.geolocation) {
+            toast.error("Trình duyệt không hỗ trợ GPS");
+            return;
+        }
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const { latitude, longitude } = position.coords;
+                const distance = getDistanceFromLatLonInKm(latitude, longitude, SHOP_LOCATION.lat, SHOP_LOCATION.lng) * 1000;
+
+                console.log(`Khoảng cách: ${distance.toFixed(0)}m`);
+
+                if (distance <= MAX_DISTANCE_METERS) {
+                    setGpsValid(true);
+                    setLocationName(`Hợp lệ (${distance.toFixed(0)}m)`);
+                } else {
+                    setGpsValid(false);
+                    setLocationName(`Quá xa quán (${distance.toFixed(0)}m)`);
+                }
+            },
+            (err) => {
+                console.error(err);
+                setGpsValid(false);
+                setLocationName("Không thể lấy vị trí (Bật GPS lên)");
+            }
+        );
+    }, []);
+
+    function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
+        var R = 6371;
+        var dLat = (lat2 - lat1) * (Math.PI / 180);
+        var dLon = (lon2 - lon1) * (Math.PI / 180);
+        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
 
     // 1. KHỞI TẠO: Load Model & Lấy thông tin User
     useEffect(() => {
@@ -64,47 +104,7 @@ const StaffCheckIn = () => {
             }
         };
         loadResources();
-    }, []);
-
-    // 2. HÀM KIỂM TRA GPS
-    const checkGPS = () => {
-        if (!navigator.geolocation) {
-            toast.error("Trình duyệt không hỗ trợ GPS");
-            return;
-        }
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                const { latitude, longitude } = position.coords;
-                const distance = getDistanceFromLatLonInKm(latitude, longitude, SHOP_LOCATION.lat, SHOP_LOCATION.lng) * 1000;
-
-                console.log(`Khoảng cách: ${distance.toFixed(0)}m`);
-
-                if (distance <= MAX_DISTANCE_METERS) {
-                    setGpsValid(true);
-                    setLocationName(`Hợp lệ (${distance.toFixed(0)}m)`);
-                } else {
-                    setGpsValid(false);
-                    setLocationName(`Quá xa quán (${distance.toFixed(0)}m)`);
-                }
-            },
-            (err) => {
-                console.error(err);
-                setGpsValid(false);
-                setLocationName("Không thể lấy vị trí (Bật GPS lên)");
-            }
-        );
-    };
-
-    function getDistanceFromLatLonInKm(lat1, lon1, lat2, lon2) {
-        var R = 6371;
-        var dLat = (lat2 - lat1) * (Math.PI / 180);
-        var dLon = (lon2 - lon1) * (Math.PI / 180);
-        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * (Math.PI / 180)) * Math.cos(lat2 * (Math.PI / 180)) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return R * c;
-    }
+    }, [checkGPS, navigate]);
 
     // 3. HÀM PHÁT HIỆN KHUÔN MẶT
     const detectFace = async () => {
@@ -140,17 +140,28 @@ const StaffCheckIn = () => {
 
             toast.success("✅ Đăng ký khuôn mặt thành công!");
             setUserFaceData(detection.descriptor);
-            setIsRegistering(false);
         } catch (err) {
-            toast.error("Lỗi khi lưu dữ liệu");
+            toast.error(err.response?.data?.message || "Lỗi khi lưu dữ liệu");
         } finally {
             setProcessing(false);
         }
     };
 
+    const [attendance, setAttendance] = useState(null);
+    useEffect(() => {
+        const signal = new AbortController();
+        axios.get(import.meta.env.VITE_API_URL + '/api/timekeeping/today', {
+            headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, signal: signal.signal
+        }).then(({ data }) => setAttendance(data)).catch(err => {
+            if (!axios.isCancel(err)) toast.error(err.response?.data?.message || 'Không tải được ngày công.');
+        });
+        return () => signal.abort();
+    }, []);
+
     // 5. XỬ LÝ: CHẤM CÔNG
     const handleCheckIn = async () => {
         if (!gpsValid) return toast.error("❌ Bạn đang ở quá xa vị trí quán!");
+        if (!userFaceData) return toast.warning("⚠️ Vui lòng đăng ký khuôn mặt trước!");
         setProcessing(true);
 
         const detection = await detectFace();
@@ -167,26 +178,33 @@ const StaffCheckIn = () => {
             return;
         }
 
-        if (userFaceData) {
-            const distance = faceapi.euclideanDistance(detection.descriptor, userFaceData);
+        const distance = faceapi.euclideanDistance(detection.descriptor, userFaceData);
 
-            if (distance < 0.5) {
-                try {
+        if (distance < 0.5) {
+            try {
+                const token = localStorage.getItem('token');
+                const action = attendance.record ? 'OUT' : 'IN';
+                const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/timekeeping`, {
+                    location: locationName,
+                    action,
+                    workDate: attendance.workDate
+                }, {
+                    headers: { Authorization: `Bearer ${token}` }
+                });
+
+                setAttendance(data);
+                toast.success(action === 'IN' ? 'Đã chấm vào.' : 'Đã chấm ra.');
+            } catch (err) {
+                toast.error(err.response?.data?.message || 'Không lưu được chấm công.');
+                if (err.response?.status === 409) {
                     const token = localStorage.getItem('token');
-                    await axios.post(`${import.meta.env.VITE_API_URL}/api/timekeeping`, {
-                        location: locationName,
-                        distance: locationName.match(/\d+/)[0]
-                    }, {
-                        headers: { Authorization: `Bearer ${token}` }
-                    });
-
-                    toast.success(`🎉 CHẤM CÔNG THÀNH CÔNG! Admin đã nhận được thông tin.`);
-                } catch (err) {
-                    toast.error("Lỗi server khi lưu chấm công");
+                    await axios.get(import.meta.env.VITE_API_URL + '/api/timekeeping/today', {
+                        headers: { Authorization: 'Bearer ' + token }
+                    }).then(({ data }) => setAttendance(data)).catch(() => setAttendance(null));
                 }
-            } else {
-                toast.error("⛔ Khuôn mặt không khớp! Vui lòng thử lại.");
             }
+        } else {
+            toast.error("⛔ Khuôn mặt không khớp! Vui lòng thử lại.");
         }
         setProcessing(false);
     };
@@ -258,10 +276,10 @@ const StaffCheckIn = () => {
                                         variant={gpsValid ? "success" : "secondary"}
                                         size="lg"
                                         onClick={handleCheckIn}
-                                        disabled={!gpsValid || processing}
+                                        disabled={!gpsValid || processing || !attendance || Boolean(attendance.record?.checkOutTime)}
                                         className="btn-checkin-action w-100 fw-bold shadow-sm"
                                     >
-                                        {processing ? <Spinner size="sm" /> : "📍 CƯỜI LÊN ĐỂ CHẤM CÔNG 😄"}
+                                        {processing ? <Spinner size="sm" /> : !attendance ? 'Đang tải ngày công…' : attendance.record?.checkOutTime ? 'Đã hoàn tất ngày công' : attendance.record ? 'Chấm ra' : 'Chấm vào'}
                                     </Button>
 
                                     <div className="mt-3">

@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState } from 'react';
+import { Button, Form, Modal } from 'react-bootstrap';
+import axios from 'axios';
+import { v4 as uuid } from 'uuid';
+import { toast } from 'react-toastify';
+import { formatVnd } from '../utils/tableOrder';
+import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
+
+const searchText = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
+
+export default function PosModal({ tables, initialTableId, close }) {
+    const [menu, setMenu] = useState([]);
+    const [counts, setCounts] = useState({});
+    const [tableId, setTable] = useState(initialTableId ? String(initialTableId) : '');
+    const [paid, setPaid] = useState(!initialTableId);
+    const [query, setQuery] = useState('');
+    const [category, setCategory] = useState('');
+    const [method, setMethod] = useState('CASH');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const storageKey = 'pos-pending:' + JSON.parse(localStorage.getItem('user') || '{}').id;
+    const [pending, setPending] = useState(() => JSON.parse(sessionStorage.getItem(storageKey) || 'null'));
+    const sending = useRef(false);
+    const base = import.meta.env.VITE_API_URL;
+    useEffect(() => {
+        const abort = new AbortController();
+        axios.get(base + '/api/menu', { signal: abort.signal }).then(res => setMenu(res.data.filter(m => m.isAvailable)))
+            .catch(err => { if (!axios.isCancel(err)) setError('Không tải được thực đơn.'); });
+        return () => abort.abort();
+    }, [base]);
+    const items = menu.filter(m => counts[m.id] > 0).map(m => ({ id: m.id, quantity: counts[m.id] }));
+    const total = menu.reduce((sum, m) => sum + (counts[m.id] || 0) * m.price, 0);
+    const categories = [...new Set(menu.map(dish => dish.category))].sort((a, b) => a.localeCompare(b, 'vi'));
+    const visibleMenu = menu.filter(dish => (!category || dish.category === category) &&
+        searchText(dish.name).includes(searchText(query.trim())));
+    const itemCount = items.reduce((sum, dish) => sum + dish.quantity, 0);
+    function changeQuantity(id, amount) {
+        setCounts(previous => ({ ...previous, [id]: Math.min(99, Math.max(0, (previous[id] || 0) + amount)) }));
+    }
+
+    async function submit(event) {
+        event.preventDefault();
+        if (sending.current || (!pending && !items.length)) return;
+        sending.current = true;
+        setBusy(true);
+        setError('');
+        const body = pending || { items, tableId: tableId ? Number(tableId) : null, isPaid: paid, paymentMethod: method, requestId: uuid() };
+        try {
+            sessionStorage.setItem(storageKey, JSON.stringify(body));
+            setPending(body);
+            const res = await axios.post(base + '/api/orders/pos', body, {
+                headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, timeout: 15000
+            });
+            sessionStorage.removeItem(storageKey);
+            toast.success('Đã tạo đơn #' + res.data.id + ' · ' + formatVnd(res.data.totalPrice));
+            close(true);
+        } catch (err) {
+            if ([400, 403, 409].includes(err.response?.status)) {
+                sessionStorage.removeItem(storageKey);
+                setPending(null);
+            }
+            setError(err.response?.data?.message || 'Chưa xác nhận được đơn. Hãy gửi lại.');
+        } finally {
+            sending.current = false;
+            setBusy(false);
+        }
+    }
+    return <Modal show onHide={busy ? undefined : () => close(false)} size="lg" scrollable>
+        <Modal.Header closeButton={!busy}><Modal.Title>{initialTableId ? 'Thêm món vào bàn' : 'Tạo đơn tại quầy'}</Modal.Title></Modal.Header>
+        <Modal.Body><Form id="pos-form" onSubmit={submit}>
+            {error && <p role="alert" className="alert alert-danger">{error}</p>}
+            {pending ? <p>Đang chờ xác nhận đơn {pending.tableId ? tables.find(t => t.id === pending.tableId)?.name : 'mang về'} gồm {pending.items.reduce((n, i) => n + i.quantity, 0)} phần.</p> : <>
+                <Form.Label htmlFor="pos-table">Nơi phục vụ</Form.Label>
+                <Form.Select id="pos-table" className="mb-3" value={tableId} disabled={Boolean(initialTableId)}
+                    onChange={e => { setTable(e.target.value); setPaid(!e.target.value); }}>
+                    <option value="">Mang về</option>{tables.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
+                </Form.Select>
+                <div className="d-flex flex-wrap gap-2 mb-2">
+                    <Form.Control type="search" className="w-auto flex-grow-1" value={query} placeholder="Tìm tên món"
+                        aria-label="Tìm món POS" onChange={e => setQuery(e.target.value)} />
+                    <Form.Select className="w-auto" value={category} aria-label="Danh mục món" onChange={e => setCategory(e.target.value)}>
+                        <option value="">Tất cả danh mục</option>
+                        {categories.map(value => <option key={value} value={value}>{value}</option>)}
+                    </Form.Select>
+                </div>
+                {visibleMenu.length === 0 && !error && <p role="status" className="text-muted">Không có món phù hợp.</p>}
+                {visibleMenu.map(dish => {
+                    const quantity = counts[dish.id] || 0;
+                    return <div key={dish.id} className="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
+                        <div className="d-flex align-items-center gap-2">
+                            <img src={dish.imageUrl || FALLBACK_FOOD_IMAGE} alt="" width={48} height={44}
+                                loading="lazy" className="rounded object-fit-cover flex-shrink-0" onError={handleImageError} />
+                            <div><strong>{dish.name}</strong><div>{formatVnd(dish.price)}</div></div>
+                        </div>
+                        <div className="d-flex align-items-center gap-2">
+                            <Button type="button" variant="outline-secondary" aria-label={'Giảm ' + dish.name}
+                                disabled={!quantity} onClick={() => changeQuantity(dish.id, -1)}>−</Button>
+                            <output aria-label={'Số lượng ' + dish.name} className="text-center" style={{ minWidth: '2ch' }}>{quantity}</output>
+                            <Button type="button" variant="outline-primary" aria-label={'Thêm ' + dish.name}
+                                disabled={quantity >= 99} onClick={() => changeQuantity(dish.id, 1)}>+</Button>
+                        </div>
+                    </div>;
+                })}
+                {tableId && <Form.Check className="my-3" label="Đã thu tiền (bỏ chọn để ghi nợ vào bàn)" checked={paid} onChange={e => setPaid(e.target.checked)}/>}
+                {paid && <Form.Select aria-label="Phương thức thanh toán" value={method} onChange={e => setMethod(e.target.value)}>
+                    <option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản đã nhận</option>
+                </Form.Select>}
+            </>}
+        </Form></Modal.Body>
+        <Modal.Footer className="justify-content-between">
+            {!pending && <strong role="status">{itemCount} phần · {formatVnd(total)}</strong>}
+            <Button form="pos-form" type="submit" disabled={busy || (!pending && !items.length)}>
+                {busy ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Xác nhận tạo đơn'}
+            </Button>
+        </Modal.Footer>
+    </Modal>;
+}

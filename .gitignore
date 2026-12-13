@@ -36,3 +36,9 @@ backend/.env
 .env.test
 .env.docker
 **/.env.docker
+
+# Local secrets and Firebase service-account exports
+.env.*
+!.env.example
+!.env.docker.example
+*firebase-adminsdk*.json

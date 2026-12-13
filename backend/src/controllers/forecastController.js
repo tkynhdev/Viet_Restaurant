@@ -10,7 +10,7 @@ exports.getForecast = async (req, res) => {
     // 1. CHUẨN BỊ DỮ LIỆU TỪ DB (30 ngày qua)
     const today = new Date();
     const thirtyDaysAgo = subDays(today, 30);
-    let totalRevenue30Days = 0;
+
 
     // Dữ liệu dùng để Fallback nếu AI lỗi
     const dailyStats = {};
@@ -31,7 +31,7 @@ exports.getForecast = async (req, res) => {
 
             dailyStats[dateStr].revenue += order.totalPrice;
             dailyStats[dateStr].count += 1;
-            totalRevenue30Days += order.totalPrice;
+
 
             order.items.forEach(item => {
                 const n = item.menu ? item.menu.name : 'Món xóa';
@@ -46,7 +46,7 @@ exports.getForecast = async (req, res) => {
             dataString += `[${date}]: ${d.revenue}đ. Top: ${top}\n`;
         });
 
-        if (!dataString) dataString = "Chưa có dữ liệu bán hàng.";
+        if (!dataString) return res.json({ message: 'Chưa đủ dữ liệu bán hàng để dự báo.' });
 
         // 2. CẤU HÌNH AI (Theo phong cách aiController của bạn)
         const systemInstruction = `
@@ -95,28 +95,7 @@ exports.getForecast = async (req, res) => {
         return res.json(jsonResult);
 
     } catch (err) {
-        console.error("⚠️ AI Error (Switching to Fallback):", err.message);
-
-        // --- 5. CHẾ ĐỘ FALLBACK (GIẢ LẬP KHI AI LỖI/HẾT QUOTA) ---
-        // Đảm bảo không bao giờ bị lỗi 500 khi Demo
-        const avgRevenue = totalRevenue30Days / (Object.keys(dailyStats).length || 1);
-        const isWeekend = [0, 6].includes(today.getDay());
-        const predictedRevenue = isWeekend ? avgRevenue * 1.2 : avgRevenue * 0.9;
-
-        const fallbackResult = {
-            trend_analysis: "Doanh thu đang duy trì mức ổn định. Có dấu hiệu tăng nhẹ do xu hướng cuối tuần.",
-            forecast: {
-                revenue_tomorrow: Math.round(predictedRevenue) || 1500000,
-                order_count_tomorrow: Math.round(predictedRevenue / 50000) || 30,
-                reasoning: "Dự báo dựa trên mức trung bình 30 ngày qua và yếu tố ngày trong tuần."
-            },
-            inventory_advice: {
-                action: "Nhập thêm thực phẩm tươi sống (Bò, Hải sản)",
-                details: "Cần đảm bảo nguồn cung cho các món Best Seller như Phở Bò."
-            },
-            alert: null
-        };
-
-        res.json(fallbackResult);
+        console.error('Forecast:', err.message);
+        res.json({ message: 'Tạm thời chưa lấy được dự báo. Vui lòng thử lại sau.' });
     }
 };

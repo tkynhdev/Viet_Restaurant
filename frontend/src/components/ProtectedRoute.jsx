@@ -1,15 +1,38 @@
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 
-const ProtectedRoute = ({ children }) => {
-    // Kiểm tra xem có token trong kho lưu trữ không
+const getFallbackPath = (role) => {
+    switch (role) {
+        case 'CHEF':
+            return '/kitchen';
+        case 'ADMIN':
+            return '/dashboard';
+        case 'CASHIER':
+        case 'STAFF':
+            return '/admin/orders';
+        default:
+            return '/';
+    }
+};
+
+const ProtectedRoute = ({ children, allowedRoles }) => {
+    const location = useLocation();
     const token = localStorage.getItem('token');
+    let user = null;
 
-    // Nếu không có token -> Đá về trang Login
-    if (!token) {
-        return <Navigate to="/login" replace />;
+    try {
+        user = JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+        user = null;
     }
 
-    // Nếu có token -> Cho phép vào trang
+    if (!token || !user) {
+        return <Navigate to="/login" replace state={location.pathname === '/profile' ? { from: '/profile' } : undefined} />;
+    }
+
+    if (allowedRoles && !allowedRoles.includes(user.role)) {
+        return <Navigate to={getFallbackPath(user.role)} replace />;
+    }
+
     return children;
 };
 

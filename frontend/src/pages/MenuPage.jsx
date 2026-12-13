@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Container, Button, Modal, Form, Badge, Row, Col } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -6,8 +6,17 @@ import MyNavbar from '../components/MyNavbar';
 import './MenuPage.css';
 // --- 1. Import model-viewer (Bắt buộc) ---
 import '@google/model-viewer';
+import { handleImageError } from '../utils/imageFallback';
+
+const categoryLabels = { DoAn: 'Đồ ăn', DoUong: 'Đồ uống' };
+const searchText = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
 
 const MenuPage = () => {
+    const [query, setQuery] = useState('');
+    const [categoryFilter, setCategoryFilter] = useState('');
+    const [availability, setAvailability] = useState('all');
+    const [changing, setChanging] = useState(null);
+    const [loadState, setLoadState] = useState('loading');
     const [menus, setMenus] = useState([]);
     const [showModal, setShowModal] = useState(false);
     const [editingItem, setEditingItem] = useState(null);
@@ -26,18 +35,22 @@ const MenuPage = () => {
     const token = localStorage.getItem('token');
     const config = { headers: { Authorization: `Bearer ${token}` } };
 
-    useEffect(() => {
-        fetchMenus();
-    }, []);
-
-    const fetchMenus = async () => {
+    const fetchMenus = useCallback(async () => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/menu`);
             setMenus(res.data);
+            setLoadState('ready');
         } catch (err) {
-            toast.error('Lỗi kết nối server!');
+            setLoadState('error');
+            toast.error(err.response?.data?.message || 'Lỗi kết nối server!');
         }
-    };
+    }, []);
+
+    useEffect(() => {
+        let active = true;
+        queueMicrotask(() => { if (active) void fetchMenus(); });
+        return () => { active = false; };
+    }, [fetchMenus]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -69,6 +82,21 @@ const MenuPage = () => {
         }
     };
 
+    const toggleAvailability = async item => {
+        setChanging(item.id);
+        try {
+            const { data } = await axios.patch(import.meta.env.VITE_API_URL + '/api/menu/' + item.id + '/availability', {
+                isAvailable: !item.isAvailable
+            }, config);
+            setMenus(current => current.map(menu => menu.id === data.id ? { ...menu, isAvailable: data.isAvailable } : menu));
+            toast.success(data.isAvailable ? 'Đã bán lại món.' : 'Đã tạm ngừng bán món.');
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Không thể cập nhật trạng thái món.');
+        } finally {
+            setChanging(null);
+        }
+    };
+
     const handleDelete = async (id) => {
         if (window.confirm('Bạn có chắc chắn muốn xóa món này không?')) {
             try {
@@ -76,7 +104,7 @@ const MenuPage = () => {
                 toast.success('Đã xóa món ăn!');
                 fetchMenus();
             } catch (err) {
-                toast.error('Không thể xóa món này!');
+                toast.error(err.response?.data?.message || 'Không thể xóa món này!');
             }
         }
     };
@@ -104,26 +132,44 @@ const MenuPage = () => {
     };
 
     const handleClose = () => setShowModal(false);
+    const categories = [...new Set(menus.map(item => item.category))];
+    const filteredMenus = menus.filter(item => searchText(item.name).includes(searchText(query.trim())) &&
+        (!categoryFilter || item.category === categoryFilter) &&
+        (availability === 'all' || item.isAvailable === (availability === 'available')));
 
     return (
         <>
             <MyNavbar />
             <Container className="page-container">
                 <div className="page-header">
-                    <h2 className="page-title">🍽️ Quản lý Thực đơn</h2>
+                    <h1 className="page-title">Quản lý thực đơn</h1>
                     <Button className="btn-add-new" onClick={() => handleShow(null)}>
                         + Thêm món mới
                     </Button>
                 </div>
 
+                <div className="d-flex flex-wrap gap-2 mb-3">
+                    <Form.Control type="search" className="w-auto flex-grow-1" placeholder="Tìm tên món" aria-label="Tìm tên món"
+                        value={query} onChange={e => setQuery(e.target.value)} />
+                    <Form.Select className="w-auto" aria-label="Lọc danh mục món" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
+                        <option value="">Tất cả danh mục</option>
+                        {categories.map(value => <option key={value} value={value}>{categoryLabels[value] || value}</option>)}
+                    </Form.Select>
+                    <Form.Select className="w-auto" aria-label="Lọc trạng thái bán" value={availability} onChange={e => setAvailability(e.target.value)}>
+                        <option value="all">Mọi trạng thái</option><option value="available">Đang bán</option><option value="paused">Tạm ngừng bán</option>
+                    </Form.Select>
+                </div>
+                {loadState === 'loading' && <p role="status">Đang tải thực đơn…</p>}
+                {loadState === 'error' && <p role="alert">Không tải được thực đơn. <Button variant="link" onClick={fetchMenus}>Thử lại</Button></p>}
+                {loadState === 'ready' && filteredMenus.length === 0 && <p role="status">Không có món phù hợp.</p>}
                 <div className="menu-grid">
-                    {menus.map((item) => (
+                    {filteredMenus.map((item) => (
                         <div className="food-card" key={item.id}>
                             <div className="card-image-wrapper">
                                 {item.imageUrl ? (
-                                    <img src={item.imageUrl} alt={item.name} className="food-image" />
+                                    <img src={item.imageUrl} alt={item.name} className="food-image" loading="lazy" onError={handleImageError} />
                                 ) : (
-                                    <div className="no-image-placeholder">No Image</div>
+                                    <div className="no-image-placeholder">Chưa có ảnh</div>
                                 )}
                                 <div className="card-badges">
                                     {item.category === 'DoAn'
@@ -131,7 +177,7 @@ const MenuPage = () => {
                                         : <span className="badge-custom badge-drink">Đồ uống</span>}
 
                                     {!item.isAvailable &&
-                                        <span className="badge-custom badge-out">Hết hàng</span>
+                                        <span className="badge-custom badge-out">Tạm ngừng bán</span>
                                     }
 
                                     {/* --- Badge AR (Mới) --- */}
@@ -157,7 +203,12 @@ const MenuPage = () => {
                                     <p className="food-price">{item.price.toLocaleString()} đ</p>
                                 </div>
 
-                                <div className="card-actions">
+                                <div className="card-actions flex-wrap">
+                                    <Button size="sm" variant="outline-secondary" disabled={changing !== null}
+                                        aria-label={(item.isAvailable ? 'Tạm ngừng bán ' : 'Bán lại ') + item.name}
+                                        onClick={() => toggleAvailability(item)}>
+                                        {changing === item.id ? 'Đang lưu…' : item.isAvailable ? 'Tạm ngừng bán' : 'Bán lại'}
+                                    </Button>
                                     <Button className="btn-action-edit" onClick={() => handleShow(item)}>
                                         Sửa
                                     </Button>

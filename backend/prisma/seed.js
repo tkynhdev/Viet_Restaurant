@@ -5,32 +5,35 @@ const prisma = new PrismaClient();
 
 async function main() {
     console.log('--- SEED DATABASE VIET RESTAURANT ---');
-    
-    // 1. XÓA DÛ LIÊU CÙ
-    console.log('1. Xóa dþ liêu cu...');
-    
+
+    // 1. XÓA DỮ LIỆU CŨ (theo đúng thứ tự khóa ngoại)
+    console.log('1. Xóa dữ liệu cũ...');
+
     try {
         await prisma.payment.deleteMany();
         await prisma.orderItem.deleteMany();
         await prisma.order.deleteMany();
         await prisma.reservation.deleteMany();
+        await prisma.timekeeping.deleteMany();
         await prisma.chatSession.deleteMany();
+        await prisma.review.deleteMany();
+        await prisma.voucher.deleteMany();
         await prisma.menu.deleteMany();
+        await prisma.tableVisit.deleteMany();
         await prisma.table.deleteMany();
         await prisma.user.deleteMany();
-        console.log('   - Xóa dþ liêu cu thành công');
+        console.log('   - Xóa dữ liệu cũ thành công');
     } catch (e) {
-        console.log('   - Løi xóa (có thå bø qua):', e.message);
+        console.log('   - Lỗi xóa (có thể bỏ qua):', e.message);
     }
 
-    // 2. TÀO TÀI KHOAN ADMIN
-    console.log('2. Tào tài khoan Admin...');
-    
+    // 2. TẠO TÀI KHOẢN MẪU
+    console.log('2. Tạo tài khoản mẫu...');
+
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash('123456', salt);
-    
-    // Tào admin vøi email admin@gmail.com theo yêu câu
-    const adminUser = await prisma.user.create({
+
+    await prisma.user.create({
         data: {
             username: 'admin',
             email: 'admin@gmail.com',
@@ -38,9 +41,8 @@ async function main() {
             role: 'ADMIN'
         }
     });
-    console.log('   - Admin: admin@gmail.com (password: 123456)');
+    console.log('   - Admin: admin / 123456');
 
-    // Tào thêm các tài khoan khác cho test
     await prisma.user.createMany({
         data: [
             { username: 'staff', email: 'staff@gmail.com', password: hashedPassword, role: 'STAFF' },
@@ -49,12 +51,12 @@ async function main() {
             { username: 'khachhang', email: 'khach@gmail.com', password: hashedPassword, role: 'CUSTOMER' }
         ]
     });
-    console.log('   - Tào thêm 4 tài khoan test (staff, bep, thungan, khachhang)');
+    console.log('   - Đã tạo thêm 4 tài khoản test (staff, bep1, thungan1, khachhang / 123456)');
 
-    // 3. TÀO BÀN ÅN
-    console.log('3. Tào bàn ån...');
-    
-    const tables = await prisma.table.createMany({
+    // 3. TẠO BÀN ĂN
+    console.log('3. Tạo bàn ăn...');
+
+    await prisma.table.createMany({
         data: [
             { name: 'Bàn 01', capacity: 2, status: 'EMPTY' },
             { name: 'Bàn 02', capacity: 2, status: 'EMPTY' },
@@ -63,198 +65,148 @@ async function main() {
             { name: 'Bàn 05', capacity: 6, status: 'EMPTY' },
             { name: 'Bàn 06', capacity: 6, status: 'EMPTY' },
             { name: 'Bàn VIP 01', capacity: 8, status: 'EMPTY' },
-            { name: 'Bàn VIP 02', capacity: 10, status: 'EMPTY' },
+            { name: 'Bàn VIP 02', capacity: 10, status: 'EMPTY' }
         ]
     });
-    console.log('   - Tào 8 bàn ån (2,4,6,8,10 chø)');
+    console.log('   - Đã tạo 8 bàn ăn (2, 4, 6, 8, 10 chỗ)');
 
-    // 4. TÀO MENU MÓN ÅN
-    console.log('4. Tào menu món ån...');
-    
-    // Khai ví
-    const khaiViItems = [
+    // 4. TẠO MENU MÓN ĂN (Dùng category 'DoAn' và 'DoUong' đồng bộ với Frontend & AI)
+    console.log('4. Tạo menu món ăn...');
+
+    const foodItems = [
         {
-            name: 'Gå Nim Tôm Chù',
-            category: 'Khai Vý',
+            name: 'Gỏi Ngó Sen Tôm Thịt',
+            category: 'DoAn',
             price: 85000,
-            image: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=300&h=200&fit=crop',
+            image: '/uploads/seed/goi-ngo-sen.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Chå Giø',
-            category: 'Khai Vý',
+            name: 'Chả Giò Hải Sản',
+            category: 'DoAn',
             price: 45000,
-            image: 'https://images.unsplash.com/photo-1565958011703-44f9829ba187?w=300&h=200&fit=crop',
+            image: '/uploads/seed/cha-gio.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Salad Nông Dân',
-            category: 'Khai Vý',
+            name: 'Salad Rau Củ Tươi',
+            category: 'DoAn',
             price: 55000,
-            image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=300&h=200&fit=crop',
+            image: '/uploads/seed/salad.jpg',
             isAvailable: true,
-            model3dUrl: ''
-        }
-    ];
-
-    // Món chính
-    const monChinhItems = [
+            model3dUrl: null
+        },
         {
-            name: 'Phø Bø Spécial',
-            category: 'Món Chính',
+            name: 'Phở Bò Đặc Biệt',
+            category: 'DoAn',
             price: 75000,
-            image: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=300&h=200&fit=crop',
+            image: '/uploads/seed/pho-bo.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Bún Bø Huý',
-            category: 'Món Chính',
+            name: 'Bún Bò Huế',
+            category: 'DoAn',
             price: 65000,
-            image: 'https://images.unsplash.com/photo-1588166524942-2bec1acdd862?w=300&h=200&fit=crop',
+            image: '/uploads/seed/bun-bo-hue.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: '/models/bun_bo_hue_soup.glb'
         },
         {
-            name: 'Cøm Rang Dùa Bø',
-            category: 'Món Chính',
+            name: 'Cơm Rang Dưa Bò',
+            category: 'DoAn',
             price: 55000,
-            image: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=300&h=200&fit=crop',
+            image: '/uploads/seed/com-rang.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Bún Chå Hà Nøi',
-            category: 'Món Chính',
+            name: 'Bún Chả Hà Nội',
+            category: 'DoAn',
             price: 60000,
-            image: 'https://images.unsplash.com/photo-1559847844-5a8d4a6d3e0c?w=300&h=200&fit=crop',
+            image: '/uploads/seed/bun-cha.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Mì Quång',
-            category: 'Món Chính',
-            price: 58000,
-            image: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=300&h=200&fit=crop',
+            name: 'Gà Nướng Mật Ong',
+            category: 'DoAn',
+            price: 165000,
+            image: '/uploads/seed/ga-nuong.jpg',
             isAvailable: true,
-            model3dUrl: ''
-        }
-    ];
-
-    // Món chay
-    const monChayItems = [
+            model3dUrl: '/models/a_roast_chickenpoultry_meshy.glb'
+        },
         {
-            name: 'Phø Chay Nåm Hø',
-            category: 'Món Chay',
+            name: 'Sashimi Cá Ngừ',
+            category: 'DoAn',
+            price: 145000,
+            image: '/uploads/seed/sashimi-ca-ngu.jpg',
+            isAvailable: true,
+            model3dUrl: '/models/sashimi_of_bonito.glb'
+        },
+        {
+            name: 'Phở Chay Nấm Hương',
+            category: 'DoAn',
             price: 45000,
-            image: 'https://images.unsplash.com/photo-1540420773420-3366772dcbba?w=300&h=200&fit=crop',
+            image: '/uploads/seed/pho-chay.jpg',
             isAvailable: true,
-            model3dUrl: ''
-        },
-        {
-            name: 'Cøm Chay Rau Cåi',
-            category: 'Món Chay',
-            price: 40000,
-            image: 'https://images.unsplash.com/photo-1512058424492-5a1b9b2b5b1c?w=300&h=200&fit=crop',
-            isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         }
     ];
 
-    // Dø uông
-    const doUongItems = [
+    const drinkItems = [
         {
-            name: 'Trà Lành Mãn',
-            category: 'Dø Uông',
-            price: 8000,
-            image: 'https://images.unsplash.com/photo-1544787219-7f47ccb76574?w=300&h=200&fit=crop',
+            name: 'Trà Đá Chanh Mát Lạnh',
+            category: 'DoUong',
+            price: 10000,
+            image: '/uploads/seed/tra-da.jpg',
             isAvailable: true,
-            model3dUrl: ''
-        },
-        {
-            name: 'Nøp Søi Dùa',
-            category: 'Dø Uông',
-            price: 12000,
-            image: 'https://images.unsplash.com/photo-1575503577386-7575165f1e8d?w=300&h=200&fit=crop',
-            isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
             name: 'Bia Sài Gòn',
-            category: 'Dø Uông',
-            price: 18000,
-            image: 'https://images.unsplash.com/photo-1607305357290-d4d184825852?w=300&h=200&fit=crop',
+            category: 'DoUong',
+            price: 20000,
+            image: '/uploads/seed/bia-sai-gon.png',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: '/models/beer_can.glb'
         },
         {
-            name: 'Cà Phê Sùa Dá',
-            category: 'Dø Uông',
+            name: 'Pepsi Lon',
+            category: 'DoUong',
             price: 15000,
-            image: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=300&h=200&fit=crop',
+            image: '/uploads/seed/pepsi.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: '/models/pepsi_can.glb'
         },
         {
-            name: 'Nøc Ép Cam',
-            category: 'Dø Uông',
+            name: 'Cà Phê Sữa Đá',
+            category: 'DoUong',
             price: 25000,
-            image: 'https://images.unsplash.com/photo-1600271886742-f049cd451bba?w=300&h=200&fit=crop',
+            image: '/uploads/seed/ca-phe-sua-da.jpg',
             isAvailable: true,
-            model3dUrl: ''
-        }
-    ];
-
-    // Tráng miäng
-    const trangMiengItems = [
-        {
-            name: 'Chè Ba Màu',
-            category: 'Tráng Miäng',
-            price: 22000,
-            image: 'https://images.unsplash.com/photo-1568907345365-4e7a4b6c6f1c?w=300&h=200&fit=crop',
-            isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         },
         {
-            name: 'Bánh Flan',
-            category: 'Tráng Miäng',
-            price: 18000,
-            image: 'https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?w=300&h=200&fit=crop',
+            name: 'Nước Ép Cam Tươi',
+            category: 'DoUong',
+            price: 30000,
+            image: '/uploads/seed/nuoc-ep-cam.jpg',
             isAvailable: true,
-            model3dUrl: ''
+            model3dUrl: null
         }
     ];
 
-    // Tào tât cå món ån
-    const allMenuItems = [
-        ...khaiViItems,
-        ...monChinhItems, 
-        ...monChayItems,
-        ...doUongItems,
-        ...trangMiengItems
-    ];
+    const allMenuItems = [...foodItems, ...drinkItems];
 
     await prisma.menu.createMany({
         data: allMenuItems
     });
 
-    console.log(`   - Tào ${allMenuItems.length} món ån:`);
-    console.log(`     * ${khaiViItems.length} món khai ví`);
-    console.log(`     * ${monChinhItems.length} món chính`);
-    console.log(`     * ${monChayItems.length} món chay`);
-    console.log(`     * ${doUongItems.length} món dø uông`);
-    console.log(`     * ${trangMiengItems.length} món tráng miäng`);
-
-    // 5. THÓNG KÊ
-    console.log('\n--- THÓNG KÊ DÞ LIÊU TÀO ---');
-    console.log(`- Users: ${5} tài khoan`);
-    console.log(`- Tables: ${8} bàn ån`);
-    console.log(`- Menu: ${allMenuItems.length} món ån`);
-    console.log(`- Admin login: admin@gmail.com / 123456`);
-    
-    console.log('\n--- SEED HOÀN TÁT ---');
+    console.log(`   - Đã tạo ${allMenuItems.length} món (${foodItems.length} đồ ăn, ${drinkItems.length} đồ uống)`);
+    console.log('\n--- SEED HOÀN TẤT ---');
 }
 
 main()

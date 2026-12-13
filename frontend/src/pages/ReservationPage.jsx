@@ -1,12 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 // 1. Import thêm Modal và Form
 import { Container, Table, Badge, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import MyNavbar from '../components/MyNavbar';
-import io from 'socket.io-client';
-
-const socket = io(import.meta.env.VITE_API_URL);
+import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
 
 const ReservationPage = () => {
     const [bookings, setBookings] = useState([]);
@@ -18,25 +16,30 @@ const ReservationPage = () => {
     const [tables, setTables] = useState([]); // Danh sách bàn trống
     const [selectedReservation, setSelectedReservation] = useState(null); // Đơn đang được xếp
 
-    useEffect(() => {
-        fetchBookings();
-        socket.on('new_reservation', (newBookingData) => {
-            toast.info(`🔔 Có lịch đặt bàn mới từ ${newBookingData.name}!`);
-            fetchBookings();
-        });
-        return () => {
-            socket.off('new_reservation');
-        };
-    }, []);
-
-    const fetchBookings = async () => {
+    const fetchBookings = useCallback(async () => {
         try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reservations`, config);
+            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reservations`, { headers: { Authorization: `Bearer ${token}` } });
             setBookings(res.data);
         } catch (err) {
-            toast.error('Lỗi tải danh sách đặt bàn');
+            toast.error(err.response?.data?.message || 'Lỗi tải danh sách đặt bàn');
         }
-    };
+    }, [token]);
+
+    useEffect(() => {
+        let active = true;
+        queueMicrotask(() => { if (active) void fetchBookings(); });
+        const socket = createAuthenticatedSocket();
+        socket.on('new_reservation', () => {
+            toast.info('Có lịch đặt bàn mới!');
+            fetchBookings();
+        });
+        socket.connect();
+        return () => {
+            active = false;
+            socket.disconnect();
+            socket.off('new_reservation');
+        };
+    }, [fetchBookings]);
 
     const updateStatus = async (id, status) => {
         try {
@@ -44,7 +47,7 @@ const ReservationPage = () => {
             toast.success('Đã cập nhật trạng thái');
             fetchBookings();
         } catch (err) {
-            toast.error('Lỗi cập nhật');
+            toast.error(err.response?.data?.message || 'Lỗi cập nhật');
         }
     };
 
@@ -58,7 +61,7 @@ const ReservationPage = () => {
             setTables(res.data.filter(t => t.status === 'EMPTY'));
             setShowAssignModal(true);
         } catch (err) {
-            toast.error("Lỗi tải danh sách bàn");
+            toast.error(err.response?.data?.message || "Lỗi tải danh sách bàn");
         }
     };
 

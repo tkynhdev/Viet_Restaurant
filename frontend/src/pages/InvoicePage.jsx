@@ -8,30 +8,22 @@ const InvoicePage = () => {
     const { id } = useParams();
     const [order, setOrder] = useState(null);
 
+    const [error, setError] = useState('');
     useEffect(() => {
-        const fetchOrder = async () => {
-            try {
-                const token = localStorage.getItem('token');
-                const config = token ? { headers: { Authorization: `Bearer ${token}` } } : {};
-                // Gọi API lấy chi tiết đơn hàng (Chúng ta tận dụng API lấy danh sách rồi lọc, hoặc gọi API chi tiết nếu có)
-                // Ở đây ta gọi API lấy danh sách rồi tìm (để đỡ phải viết thêm API backend mới)
-                const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders`, config);
-                const foundOrder = res.data.find(o => o.id === parseInt(id));
-                setOrder(foundOrder);
-
-                // Tự động in sau khi dữ liệu load xong
-                if (foundOrder) {
-                    setTimeout(() => {
-                        window.print();
-                    }, 500);
-                }
-            } catch (err) {
-                console.error("Lỗi tải đơn hàng:", err);
-            }
-        };
-        fetchOrder();
+        const controller = new AbortController();
+        let timer;
+        axios.get(import.meta.env.VITE_API_URL + '/api/orders/' + id, {
+            signal: controller.signal, headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+        }).then(({ data }) => {
+            setOrder(data);
+            timer = setTimeout(() => window.print(), 500);
+        }).catch(err => {
+            if (!controller.signal.aborted) setError(err.response?.data?.message || 'Không tải được hóa đơn.');
+        });
+        return () => { controller.abort(); clearTimeout(timer); };
     }, [id]);
 
+    if (error) return <div role="alert" className="text-center mt-5">{error} <button onClick={() => location.reload()}>Thử lại</button></div>;
     if (!order) return <div className="text-center mt-5"><Spinner animation="border" /> Đang tạo hóa đơn...</div>;
 
     return (

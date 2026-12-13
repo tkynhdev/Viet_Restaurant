@@ -9,6 +9,17 @@ const { Server } = require("socket.io");
 const rateLimit = require('express-rate-limit'); // Thêm import
 
 dotenv.config();
+const { resolveSession, staffRoles, operationsRoles } = require('./middleware/authMiddleware');
+
+const production = process.env.NODE_ENV === 'production';
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret || (production && jwtSecret.length < 32)) {
+    throw new Error('Set JWT_SECRET (at least 32 characters in production).');
+}
+if (production && !process.env.FRONTEND_URL) {
+    throw new Error('Set FRONTEND_URL to the public frontend origin.');
+}
+const frontendOrigin = process.env.FRONTEND_URL || 'http://localhost:5173';
 
 // --- IMPORT ROUTES ---
 const authRoutes = require('./routes/authRoutes');
@@ -50,11 +61,7 @@ const paymentLimiter = rateLimit({
 const server = http.createServer(app);
 const io = new Server(server, {
     cors: {
-        origin: [
-            process.env.NODE_ENV === 'production' ? process.env.FRONTEND_URL : "http://localhost:5173",
-            "https://dthynh.shop",
-            "https://www.dthynh.shop"
-        ], // Include production domains
+        origin: frontendOrigin,
         methods: ["GET", "POST", "PUT", "DELETE"], // Thêm PUT, DELETE
         credentials: true // Cho phép cookie jika perlu
     }
@@ -64,25 +71,24 @@ app.set('socketio', io);
 
 // --- MIDDLEWARES ---
 app.use(cors({
-    origin: [
-        process.env.NODE_ENV === 'production' ? process.env.FRONTEND_URL : "http://localhost:5173",
-        "https://dthynh.shop",
-        "https://www.dthynh.shop"
-    ],
+    origin: frontendOrigin,
     credentials: true
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+morgan.token('url', req => (req.originalUrl || req.url).replace(/(\/api\/tables\/\d+\/qr\/)[^/?]+/, '$1[hidden]'));
 app.use(morgan('dev'));
-app.use(limiter); // Áp dụng rate limit chung
+app.get('/api/payment/vnpay_ipn', require('./controllers/paymentController').vnpayIpn);
+app.use('/api', limiter); // Áp dụng rate limit chung cho API
 
 // --- STATIC FILES ---
-// Note: No longer serving local uploads folder as we now use Cloudinary
-// app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // --- ROUTES ---
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
+app.use('/api/vouchers', require('./routes/voucherRoutes'));
+app.use('/api/reviews', require('./routes/reviewRoutes'));
 app.use('/api/reservations', reservationRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/tables', tableRoutes);
@@ -92,26 +98,36 @@ app.use('/api/payment', paymentLimiter, paymentRoutes); // Thêm paymentLimiter 
 app.use('/api/timekeeping', timekeepingRoutes);
 
 // --- XỬ LÝ KẾT NỐI SOCKET.IO ---
-io.on('connection', (socket) => {
-    console.log(' Một client Admin đã kết nối vào Socket.IO:', socket.id);
-
-    socket.on('disconnect', () => {
-        console.log(' Client Admin đã ngắt kết nối:', socket.id);
-    });
-});
-io.on('connection', (socket) => {
-    console.log(' Một client đã kết nối:', socket.id);
-
-    socket.on('join_room', (userId) => {
-        socket.join(`user_${userId}`);
-    });
-
-    socket.on('disconnect', () => {
-        console.log(' Client đã ngắt kết nối:', socket.id);
-    });
+io.use(async (socket, next) => {
+    try {
+        const user = await resolveSession(socket.handshake.auth.token);
+        if (!user || !Number.isSafeInteger(user.id) || user.id <= 0 || !Number.isFinite(user.exp)) {
+            return next(new Error('Unauthorized'));
+        }
+        socket.data.user = user;
+        next();
+    } catch {
+        next(new Error('Unauthorized'));
+    }
 });
 
-// --- CHẠY SERVER ---
+io.on('connection', async socket => {
+    const { id, role, exp } = socket.data.user;
+    const remaining = exp * 1000 - Date.now();
+    if (remaining <= 0) return socket.disconnect(true);
+
+    socket.join('user_' + id);
+    try {
+        if (!await resolveSession(socket.handshake.auth.token) || !socket.connected) return socket.disconnect(true);
+    } catch { return socket.disconnect(true); }
+    if (staffRoles.includes(role)) socket.join('staff');
+    if (operationsRoles.includes(role)) socket.join('operations');
+    if (role === 'ADMIN') socket.join('admins');
+
+    const expiry = setTimeout(() => socket.disconnect(true), remaining);
+    socket.once('disconnect', () => clearTimeout(expiry));
+});
+
 server.listen(PORT, () => {
     console.log(`-----------------------------------------------`);
     console.log(` Server đang chạy tại: http://localhost:${PORT}`);

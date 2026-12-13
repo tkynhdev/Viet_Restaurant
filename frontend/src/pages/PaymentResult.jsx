@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Container, Card, Button, Spinner } from 'react-bootstrap';
 import axios from 'axios';
-import { useCart } from '../context/CartContext';
+import { checkoutKey, readCheckout } from '../utils/checkoutPayment';
 import './PaymentResult.css'; // Import CSS
 
 const PaymentResult = () => {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { clearCart } = useCart();
+    const signedIn = Boolean(localStorage.getItem('token'));
+    const [checkNumber, setCheckNumber] = useState(0);
     const [status, setStatus] = useState('loading'); // loading, success, failed
 
     useEffect(() => {
@@ -26,11 +27,14 @@ const PaymentResult = () => {
                 // Gọi Backend kiểm tra chữ ký bảo mật
                 const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/payment/vnpay_return`, { params });
 
-                if (res.data.status === 'success') {
-                    setStatus('success');
-                    clearCart(); // Xóa giỏ hàng vì đã mua xong
+                if (['success', 'refund_required'].includes(res.data.status)) {
+                    setStatus(res.data.status);
+                    const pending = readCheckout();
+                    if (pending && String(pending.id) === params.vnp_TxnRef) {
+                        sessionStorage.removeItem(checkoutKey());
+                    }
                 } else {
-                    setStatus('failed');
+                    setStatus(res.data.status === 'pending' ? 'pending' : 'failed');
                 }
             } catch (err) {
                 console.error(err);
@@ -40,7 +44,7 @@ const PaymentResult = () => {
 
         // Chạy hàm check ngay khi vào trang
         verifyPayment();
-    }, []);
+    }, [checkNumber, navigate, searchParams]);
 
     return (
         <div className="payment-result-wrapper">
@@ -70,9 +74,9 @@ const PaymentResult = () => {
                                 </p>
 
                                 <div className="action-buttons">
-                                    <Button className="btn-primary-action" onClick={() => navigate('/profile')}>
+                                    {signedIn && <Button className="btn-primary-action" onClick={() => navigate('/profile')}>
                                         Xem đơn hàng của tôi
-                                    </Button>
+                                    </Button>}
                                     <Button className="btn-secondary-action" onClick={() => navigate('/')}>
                                         Quay về trang chủ
                                     </Button>
@@ -80,6 +84,23 @@ const PaymentResult = () => {
                             </div>
                         )}
 
+                        {status === 'refund_required' && (
+                            <div className="status-content failed-state">
+                                <h3>Giao dịch cần đối soát</h3>
+                                <p>VNPAY đã ghi nhận giao dịch. Nhà hàng cần kiểm tra khoản tiền này để xử lý hoàn tiền.</p>
+                                <Button onClick={() => navigate(signedIn ? '/profile' : '/#footer-section')}>
+                                    {signedIn ? 'Xem đơn hàng của tôi' : 'Liên hệ nhà hàng'}
+                                </Button>
+                            </div>
+                        )}
+
+                        {status === 'pending' && (
+                            <div className="status-content loading-state">
+                                <h3>Đang chờ VNPAY xác nhận</h3>
+                                <p>Hệ thống sẽ cập nhật đơn khi nhận đối soát từ VNPAY.</p>
+                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>Kiểm tra lại</Button>
+                            </div>
+                        )}
                         {/* TRẠNG THÁI: THẤT BẠI */}
                         {status === 'failed' && (
                             <div className="status-content failed-state">
@@ -93,8 +114,8 @@ const PaymentResult = () => {
                                 </p>
 
                                 <div className="action-buttons">
-                                    <Button className="btn-primary-action btn-retry" onClick={() => navigate('/cart')}>
-                                        Quay lại giỏ hàng
+                                    <Button className="btn-primary-action btn-retry" onClick={() => navigate(signedIn ? '/profile' : '/cart')}>
+                                        {signedIn ? 'Xem đơn để thanh toán lại' : 'Quay lại giỏ hàng'}
                                     </Button>
                                     <Button className="btn-secondary-action" onClick={() => navigate('/')}>
                                         Về trang chủ

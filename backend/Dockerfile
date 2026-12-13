@@ -32,4 +32,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://localhost:5000/api/menu || exit 1
 
 # Sinh Prisma Client + Chạy migrations + Start server
-CMD ["sh", "-c", "npx prisma generate && npx prisma db push --skip-generate && npm run dev"]
+CMD ["sh", "-c", "npx prisma generate && npx prisma migrate deploy && npm run dev"]

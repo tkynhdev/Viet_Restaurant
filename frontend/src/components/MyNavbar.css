@@ -83,7 +83,54 @@
     /* Tránh xuống dòng chữ */
 }
 
+.navbar-admin .nav-group-toggle {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+}
+
+.navbar-admin .nav-group-toggle:hover,
+.navbar-admin .nav-group-toggle.show:not(.active) {
+    color: #fff;
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.navbar-admin .nav-group-toggle.active {
+    color: #fff;
+    background-color: #ea580c;
+}
+
+.navbar-admin .nav-group-toggle::after {
+    margin-inline-start: auto;
+}
+
+.navbar-admin .nav-item-custom:focus-visible,
+.navbar-admin .nav-group-menu .dropdown-item:focus-visible {
+    outline: 2px solid #fdba74;
+    outline-offset: -2px;
+}
+
+.navbar-admin .nav-group-menu {
+    --bs-dropdown-bg: #1f2937;
+    --bs-dropdown-border-color: #374151;
+    --bs-dropdown-link-color: #e5e7eb;
+    --bs-dropdown-link-hover-color: #fff;
+    --bs-dropdown-link-hover-bg: #374151;
+    --bs-dropdown-link-active-color: #ffedd5;
+    --bs-dropdown-link-active-bg: #7c2d12;
+    min-width: 12rem;
+    padding: 4px;
+    border-radius: 10px;
+}
+
+.navbar-admin .nav-group-menu .dropdown-item {
+    padding: 9px 12px;
+    border-radius: 6px;
+}
+
 .nav-icon {
+    flex-shrink: 0;
     width: 18px;
     height: 18px;
     opacity: 0.7;
@@ -217,7 +264,7 @@
 }
 
 /* Responsive */
-@media (max-width: 991px) {
+@media (max-width: 1199.98px) {
     .nav-links-group {
         flex-direction: column;
         background: transparent;
@@ -226,7 +273,22 @@
         margin-top: 15px;
         border-radius: 0;
         padding: 0;
-        align-items: flex-start;
+        align-items: stretch;
+    }
+
+    .navbar-admin .navbar-collapse.show {
+        max-height: calc(100dvh - 76px);
+        overflow-y: auto;
+    }
+
+    .navbar-admin .nav-group-menu {
+        min-width: 0;
+        margin: 4px 0 5px 34px;
+        padding: 2px 0 2px 8px;
+        border: 0;
+        border-inline-start: 1px solid #475569;
+        background: transparent;
+        border-radius: 0;
     }
 
     .nav-item-custom {

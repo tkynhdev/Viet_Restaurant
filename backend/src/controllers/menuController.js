@@ -1,17 +1,51 @@
+const fs = require('fs');
+const path = require('path');
 const { PrismaClient } = require('@prisma/client');
 const Joi = require('joi');
-const { cloudinary } = require('../../config/cloudinary');
+const { cloudinary, isCloudinaryConfigured } = require('../../config/cloudinary');
 
 const prisma = new PrismaClient();
+const uploadsDir = path.join(__dirname, '../../uploads');
 
 // Validate dữ liệu đầu vào (Cập nhật thêm model3dUrl)
 const menuSchema = Joi.object({
     name: Joi.string().required().messages({ 'string.empty': 'Tên món không được để trống' }),
-    price: Joi.number().min(0).required().messages({ 'number.min': 'Giá phải lớn hơn 0' }),
+    price: Joi.number().integer().min(0).max(2147483647).required().messages({ 'number.min': 'Giá phải lớn hơn 0' }),
     category: Joi.string().required(),
-    isAvailable: Joi.alternatives().try(Joi.boolean(), Joi.string()).optional(), // Chấp nhận cả boolean hoặc string "true"/"false"
-    model3dUrl: Joi.string().allow('', null).optional() // Chấp nhận chuỗi rỗng hoặc null
+    isAvailable: Joi.alternatives().try(Joi.boolean(), Joi.string()).optional(),
+    model3dUrl: Joi.string().allow('', null).optional()
 });
+
+const resolveImageUrl = (req, imagePath) => {
+    if (!imagePath) return null;
+    if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
+        return imagePath;
+    }
+    return `${req.protocol}://${req.get('host')}${imagePath.startsWith('/') ? '' : '/'}${imagePath}`;
+};
+
+const extractUploadedPath = (file) => {
+    if (!file) return null;
+    if (isCloudinaryConfigured) {
+        return file.path; // Cloudinary full URL
+    }
+    return `/uploads/${file.filename}`;
+};
+
+const cleanupImage = async (imagePath) => {
+    if (!imagePath) return;
+    if (isCloudinaryConfigured && imagePath.includes('res.cloudinary.com')) {
+        try {
+            const publicId = imagePath.split('/').pop().split('.')[0];
+            await cloudinary.uploader.destroy(`viet-restaurant/${publicId}`);
+        } catch (err) {
+            console.log('Failed to delete old image from Cloudinary:', err.message);
+        }
+    } else if (imagePath.startsWith('/uploads/')) {
+        const localFile = path.join(uploadsDir, path.basename(imagePath));
+        fs.unlink(localFile, () => {});
+    }
+};
 
 // 1. Lấy danh sách món
 exports.getAllMenus = async (req, res) => {
@@ -20,11 +54,13 @@ exports.getAllMenus = async (req, res) => {
             orderBy: { id: 'desc' }
         });
 
-        // For Cloudinary, image field already contains the full URL
-        // No need to construct URL prefix
+        const ratings = await prisma.review.groupBy({ by: ['menuId'], _avg: { rating: true }, _count: { rating: true } });
+        const byMenu = new Map(ratings.map(row => [row.menuId, row]));
         const menusWithImage = menus.map(item => ({
             ...item,
-            imageUrl: item.image || null // Cloudinary URL is already complete
+            imageUrl: resolveImageUrl(req, item.image),
+            ratingAverage: byMenu.get(item.id)?._avg.rating ?? null,
+            ratingCount: byMenu.get(item.id)?._count.rating ?? 0
         }));
 
         res.json(menusWithImage);
@@ -36,34 +72,32 @@ exports.getAllMenus = async (req, res) => {
 // 2. Thêm món mới (Có model3dUrl)
 exports.createMenu = async (req, res) => {
     try {
-        // Validate text trước
         const { error } = menuSchema.validate(req.body);
         if (error) {
-            // Delete uploaded file from Cloudinary if validation fails
             if (req.file) {
-                await cloudinary.uploader.destroy(req.file.filename);
+                await cleanupImage(extractUploadedPath(req.file));
             }
             return res.status(400).json({ message: error.details[0].message });
         }
 
-        // Lấy dữ liệu từ form
         const { name, price, category, isAvailable, model3dUrl } = req.body;
-
-        // Lấy Cloudinary URL nếu có upload
-        const imageUrl = req.file ? req.file.path : null; // Cloudinary provides full URL in req.file.path
+        const imagePath = extractUploadedPath(req.file);
 
         const newMenu = await prisma.menu.create({
             data: {
                 name,
                 price: parseFloat(price),
                 category,
-                isAvailable: isAvailable === 'true' || isAvailable === true,
-                image: imageUrl, // Save Cloudinary URL directly
-                model3dUrl: model3dUrl || null // Lưu link 3D
+                isAvailable: isAvailable === undefined ? true : (isAvailable === 'true' || isAvailable === true),
+                image: imagePath,
+                model3dUrl: model3dUrl || null
             }
         });
 
-        res.status(201).json({ message: 'Thêm món thành công', data: newMenu });
+        res.status(201).json({
+            message: 'Thêm món thành công',
+            data: { ...newMenu, imageUrl: resolveImageUrl(req, newMenu.image) }
+        });
 
     } catch (err) {
         console.error(err);
@@ -72,30 +106,41 @@ exports.createMenu = async (req, res) => {
 };
 
 // 3. Sửa món (Có model3dUrl)
+exports.updateAvailability = async (req, res) => {
+    const id = Number(req.params.id);
+    const { isAvailable } = req.body;
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647 || typeof isAvailable !== 'boolean') {
+        return res.status(400).json({ message: 'Mã món hoặc trạng thái bán không hợp lệ.' });
+    }
+    try {
+        const menu = await prisma.menu.update({ where: { id }, data: { isAvailable }, select: { id: true, isAvailable: true } });
+        res.json(menu);
+    } catch (err) {
+        if (err.code === 'P2025') return res.status(404).json({ message: 'Không tìm thấy món ăn.' });
+        console.error(err);
+        res.status(500).json({ message: 'Không thể cập nhật trạng thái món ăn.' });
+    }
+};
+
 exports.updateMenu = async (req, res) => {
     try {
         const { id } = req.params;
-        const { name, price, category, isAvailable, model3dUrl } = req.body;
+        const { error } = menuSchema.validate(req.body);
+        if (error) {
+            if (req.file) {
+                await cleanupImage(extractUploadedPath(req.file));
+            }
+            return res.status(400).json({ message: error.details[0].message });
+        }
 
+        const { name, price, category, isAvailable, model3dUrl } = req.body;
         const existingMenu = await prisma.menu.findUnique({ where: { id: parseInt(id) } });
         if (!existingMenu) return res.status(404).json({ message: 'Món không tồn tại' });
 
-        let imageUrl = existingMenu.image;
-
-        // Nếu có upload ảnh mới
+        let imagePath = existingMenu.image;
         if (req.file) {
-            imageUrl = req.file.path; // Cloudinary URL
-            
-            // Delete old image from Cloudinary if exists
-            if (existingMenu.image) {
-                try {
-                    // Extract public_id from Cloudinary URL
-                    const publicId = existingMenu.image.split('/').pop().split('.')[0];
-                    await cloudinary.uploader.destroy(`viet-restaurant/${publicId}`);
-                } catch (deleteError) {
-                    console.log('Failed to delete old image from Cloudinary:', deleteError);
-                }
-            }
+            imagePath = extractUploadedPath(req.file);
+            await cleanupImage(existingMenu.image);
         }
 
         const updatedMenu = await prisma.menu.update({
@@ -105,12 +150,15 @@ exports.updateMenu = async (req, res) => {
                 price: parseFloat(price),
                 category,
                 isAvailable: isAvailable === 'true' || isAvailable === true,
-                image: imageUrl, // Save Cloudinary URL directly
-                model3dUrl: model3dUrl || null // Cập nhật link 3D
+                image: imagePath,
+                model3dUrl: model3dUrl || null
             }
         });
 
-        res.json({ message: 'Cập nhật thành công', data: updatedMenu });
+        res.json({
+            message: 'Cập nhật thành công',
+            data: { ...updatedMenu, imageUrl: resolveImageUrl(req, updatedMenu.image) }
+        });
 
     } catch (err) {
         console.error(err);
@@ -126,18 +174,8 @@ exports.deleteMenu = async (req, res) => {
 
         if (!menu) return res.status(404).json({ message: 'Món không tồn tại' });
 
-        // Delete image from Cloudinary if exists
-        if (menu.image) {
-            try {
-                // Extract public_id from Cloudinary URL
-                const publicId = menu.image.split('/').pop().split('.')[0];
-                await cloudinary.uploader.destroy(`viet-restaurant/${publicId}`);
-            } catch (deleteError) {
-                console.log('Failed to delete image from Cloudinary:', deleteError);
-            }
-        }
-
         await prisma.menu.delete({ where: { id: parseInt(id) } });
+        await cleanupImage(menu.image);
 
         res.json({ message: 'Xóa món thành công' });
     } catch (err) {

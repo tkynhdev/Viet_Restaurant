@@ -564,7 +564,34 @@
     letter-spacing: 1px;
 }
 
+.footer-contact {
+    color: #e5e7eb;
+}
+
+.footer-contact p {
+    margin-bottom: 0.65rem;
+}
+
+.footer-contact a {
+    color: #e5e7eb;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    overflow-wrap: anywhere;
+}
+
+.footer-contact a:hover,
+.footer-contact a:focus-visible {
+    color: #fcd34d;
+}
+
+.footer-contact a:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+    border-radius: 2px;
+}
+
 .footer-copyright {
+    color: #cbd5e1;
     font-size: 0.9rem;
     margin-top: 10px;
 }
@@ -639,4 +666,187 @@
     transform: scale(1.1);
     background: white;
     color: #0284c7;
+}
+
+.client-navbar .client-quick-book {
+    --bs-btn-bg: #c2410c;
+    --bs-btn-border-color: #c2410c;
+    --bs-btn-hover-bg: #9a3412;
+    --bs-btn-hover-border-color: #9a3412;
+    --bs-btn-active-bg: #9a3412;
+    --bs-btn-active-border-color: #9a3412;
+    min-height: 40px;
+    padding: 7px 14px;
+    border-radius: 10px;
+    align-items: center;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+#menu, #offers, #booking {
+    scroll-margin-top: 76px;
+}
+
+.client-highlights {
+    padding: clamp(28px, 6vw, 64px) 0;
+}
+
+.client-featured {
+    background: #fff9f3;
+}
+
+.client-offers {
+    background: #fff;
+}
+
+.client-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-bottom: 20px;
+}
+
+.client-section-heading h2 {
+    margin: 0;
+    color: #1f2937;
+    font-weight: 800;
+    font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+}
+
+.client-section-heading a {
+    color: #9a3412;
+    font-weight: 700;
+    text-underline-offset: 3px;
+}
+
+.client-feature-grid, .client-offer-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(10px, 2vw, 20px);
+}
+
+.client-feature-card, .client-offer-card {
+    min-width: 0;
+    border: 1px solid #f0e1d5;
+    border-radius: 14px;
+    background: #fff;
+}
+
+.client-feature-card {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.client-feature-card img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+}
+
+.client-feature-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: clamp(10px, 2vw, 16px);
+}
+
+.client-feature-info h3, .client-offer-card h3 {
+    color: #1f2937;
+    font-weight: 750;
+    font-size: 1.06rem;
+    margin: 0 0 8px;
+}
+
+.client-feature-actions, .client-offer-code {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    justify-content: space-between;
+}
+
+.client-feature-actions strong,
+.client-offer-card h3 {
+    color: #9a3412;
+}
+
+.client-feature-actions button, .client-offer-code button {
+    padding: 6px 9px;
+    border: 1px solid #f0c9b3;
+    border-radius: 8px;
+    background: #fff4eb;
+    color: #8c2d0b;
+    font-weight: 700;
+    min-height: 36px;
+    white-space: nowrap;
+}
+
+.client-feature-actions button:hover, .client-offer-code button:hover {
+    background: #ffe1cf;
+}
+
+.client-offer-card {
+    padding: clamp(10px, 2vw, 18px);
+    background: #fff9f3;
+}
+
+.client-offer-card p {
+    margin-bottom: 5px;
+}
+
+.client-offer-date {
+    font-size: .83rem;
+    color: #626670;
+}
+
+.client-offer-code {
+    margin-top: 12px;
+}
+
+.client-offer-code input {
+    width: 100%;
+    min-width: 0;
+    border-radius: 7px;
+    padding: 5px 7px;
+    border: 1px dashed #ceae9d;
+    background: #fff;
+    color: #713216;
+    font-family: ui-monospace, monospace;
+    font-size: .88rem;
+    font-weight: 700;
+}
+
+@media (max-width: 991px) {
+    .client-navbar .brand-logo-client {
+        margin-right: 0;
+        font-size: clamp(.82rem, 3.8vw, 1.2rem);
+        gap: 6px;
+    }
+
+    .client-navbar .logo-icon {
+        width: 30px;
+        height: 30px;
+        flex: 0 0 30px;
+    }
+
+    .client-feature-grid, .client-offer-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .homepage-wrapper .hero-banner {
+        height: min(60svh, 490px);
+        min-height: 380px;
+        margin-top: 60px;
+        background-attachment: scroll;
+    }
+}
+
+@media (max-width: 380px) {
+    .client-navbar .client-quick-book {
+        padding-inline: 9px;
+    }
 }

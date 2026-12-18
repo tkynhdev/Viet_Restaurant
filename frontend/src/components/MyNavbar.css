@@ -1,309 +1,48 @@
-/* MyNavbar.css */
-
-/* 1. Navbar Container */
-.navbar-admin {
-    background: linear-gradient(90deg, #111827 0%, #1f2937 100%);
-    padding: 10px 0;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-    position: sticky;
-    top: 0;
-    z-index: 1020;
-    /* Tăng z-index để đè lên các thành phần khác */
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+#root:has(.admin-top15) { min-height:100dvh; background:var(--color-background); color:var(--color-text-ops); }
+.admin-sidebar15,.admin-drawer15 { background:var(--color-moss); color:#ffffff; }
+.admin-sidebar15 { position:fixed; inset:0 auto 0 0; width:235px; display:flex; flex-direction:column; gap:10px; padding:16px 12px; overflow-y:auto; z-index:1031; border-right:1px solid rgba(201, 147, 59, 0.28); }
+.admin-brand15 { color:#ffffff; text-decoration:none; display:flex; align-items:center; gap:10px; padding:8px; font-size:1.06rem; font-weight:800; white-space:nowrap; }
+.admin-brand15:hover { color:var(--color-brass-light); }
+.admin-section-label { margin:12px 10px 4px; color:#b8cec5; font-size:.73rem; font-weight:750; text-transform:uppercase; letter-spacing:.08em; }
+.admin-side-link { display:flex; align-items:center; text-align:left; gap:10px; width:100%; min-height:44px; padding:8px 10px; color:#e4eee9; border:0; background:transparent; border-radius:10px; text-decoration:none; font-size:.91rem; }
+.admin-side-link:hover { background:var(--color-moss-soft); color:#ffffff; }
+.admin-side-link[aria-current=page] { background:var(--color-brass-pill); color:var(--color-moss); font-weight:750; }
+.admin-link-icon { width:21px; flex:none; display:inline-flex; align-items:center; justify-content:center; }
+.admin-side-link .badge { margin-left:auto; }
+.admin-collapse15 { margin-top:auto; }
+.admin-top15 { position:sticky; top:0; z-index:1025; padding:9px clamp(12px,2.2vw,30px); min-height:62px; background:var(--color-surface); border-bottom:1px solid var(--color-border); display:flex; align-items:center; gap:10px; }
+.admin-top15 .dropdown { margin-left:auto; min-width:0; }
+.admin-top15 .admin-account15 { display:flex; align-items:center; gap:8px; padding:4px 8px; text-align:left; max-width:100%; }
+.admin-account15 > span:nth-child(2) { max-width:110px; overflow:hidden; text-overflow:ellipsis; }
+.admin-account15 small { display:block; color:var(--color-text-muted); font-size:.72rem; }
+.admin-avatar15 { background:var(--color-brass-pill); color:var(--color-moss); display:grid; place-items:center; width:32px; height:32px; border-radius:50%; flex:none; font-weight:700; }
+.admin-location15 { font-weight:700; color:var(--color-moss); }
+.admin-menu15 { display:none; background:var(--color-moss-tint); border:none; border-radius:9px; min-width:44px; min-height:44px; color:var(--color-moss); }
+.admin-drawer15 { --bs-offcanvas-width:min(315px,90vw); }
+@media(min-width:992px) {
+ #root:has(.admin-sidebar15) { padding-inline-start:235px; }
+ #root:has(.admin-sidebar15.compact) { padding-inline-start:76px; }
+ .admin-sidebar15.compact { width:76px; padding-inline:8px; }
+ .compact :is(.admin-brand15 span,.admin-link-text,.admin-section-label) { display:none; }
+ .compact :is(.admin-side-link,.admin-brand15) { justify-content:center; }
+ .compact .admin-side-link:has(.badge) { position:relative; }
+ .compact .admin-side-link .badge { position:absolute; top:1px; right:1px; }
+}
+@media(max-width:991.98px) {
+ .admin-sidebar15 { display:none; }
+ .admin-menu15 { display:inline-flex; align-items:center; justify-content:center; }
+}
+@media(max-width:420px) {
+ .admin-account15 > span:nth-child(2) { display:none; }
 }
 
-/* 2. Brand Logo */
-.nav-brand-wrapper {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    text-decoration: none;
-    transition: opacity 0.2s;
+.admin-requests15 { margin-left:auto; display:flex; gap:6px; align-items:center; padding:8px 10px; border-radius:8px; background:var(--color-moss-tint); color:var(--color-moss); font-size:.82rem; font-weight:600; text-decoration:none; }
+.admin-requests15:hover { background:#dfeae4; color:var(--color-moss); }
+.admin-requests15 + .dropdown { margin-left:0; }
+@media(max-width:450px) {
+ .admin-requests15 { font-size:.68rem; padding:6px; text-align:center; }
+ .admin-location15 { font-size:.85rem; }
 }
 
-.nav-brand-wrapper:hover {
-    opacity: 0.9;
-}
-
-.brand-icon {
-    width: 40px;
-    height: 40px;
-    background: linear-gradient(135deg, #ea580c, #fb923c);
-    border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    box-shadow: 0 0 15px rgba(234, 88, 12, 0.4);
-}
-
-.brand-text {
-    display: flex;
-    flex-direction: column;
-}
-
-.brand-name {
-    font-weight: 800;
-    font-size: 1.1rem;
-    color: white;
-    letter-spacing: 0.5px;
-    line-height: 1.2;
-}
-
-.brand-role {
-    font-size: 0.7rem;
-    color: #9ca3af;
-    letter-spacing: 2px;
-    font-weight: 600;
-}
-
-/* 3. Navigation Links (Menu giữa) */
-.nav-links-group {
-    display: flex;
-    gap: 5px;
-    /* Giảm gap một chút để chứa nhiều menu hơn */
-    background: rgba(255, 255, 255, 0.03);
-    padding: 5px;
-    border-radius: 50px;
-    border: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.nav-item-custom {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 18px;
-    color: #d1d5db;
-    text-decoration: none;
-    font-weight: 500;
-    font-size: 0.9rem;
-    border-radius: 30px;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    white-space: nowrap;
-    /* Tránh xuống dòng chữ */
-}
-
-.navbar-admin .nav-group-toggle {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    text-align: left;
-}
-
-.navbar-admin .nav-group-toggle:hover,
-.navbar-admin .nav-group-toggle.show:not(.active) {
-    color: #fff;
-    background-color: rgba(255, 255, 255, 0.08);
-}
-
-.navbar-admin .nav-group-toggle.active {
-    color: #fff;
-    background-color: #ea580c;
-}
-
-.navbar-admin .nav-group-toggle::after {
-    margin-inline-start: auto;
-}
-
-.navbar-admin .nav-item-custom:focus-visible,
-.navbar-admin .nav-group-menu .dropdown-item:focus-visible {
-    outline: 2px solid #fdba74;
-    outline-offset: -2px;
-}
-
-.navbar-admin .nav-group-menu {
-    --bs-dropdown-bg: #1f2937;
-    --bs-dropdown-border-color: #374151;
-    --bs-dropdown-link-color: #e5e7eb;
-    --bs-dropdown-link-hover-color: #fff;
-    --bs-dropdown-link-hover-bg: #374151;
-    --bs-dropdown-link-active-color: #ffedd5;
-    --bs-dropdown-link-active-bg: #7c2d12;
-    min-width: 12rem;
-    padding: 4px;
-    border-radius: 10px;
-}
-
-.navbar-admin .nav-group-menu .dropdown-item {
-    padding: 9px 12px;
-    border-radius: 6px;
-}
-
-.nav-icon {
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    opacity: 0.7;
-    transition: all 0.3s;
-}
-
-/* Hover Effect */
-.nav-item-custom:hover {
-    color: white;
-    background-color: rgba(255, 255, 255, 0.08);
-}
-
-/* Active State */
-.nav-item-custom.active {
-    background-color: #ea580c;
-    color: white;
-    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.4);
-    font-weight: 600;
-}
-
-.nav-item-custom.active .nav-icon {
-    opacity: 1;
-}
-
-/* 4. User Profile Section (Bên phải) */
-.user-profile-wrapper {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding-left: 20px;
-    border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.user-info {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.user-avatar {
-    width: 36px;
-    height: 36px;
-    background-color: #374151;
-    color: #e5e7eb;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    border: 2px solid rgba(255, 255, 255, 0.1);
-    text-transform: uppercase;
-}
-
-.user-details {
-    display: flex;
-    flex-direction: column;
-}
-
-.user-name {
-    color: white;
-    font-weight: 600;
-    font-size: 0.9rem;
-    line-height: 1.2;
-}
-
-.user-role {
-    color: #ea580c;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
-}
-
-/* Logout Button */
-.btn-logout-icon {
-    width: 36px;
-    height: 36px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: transparent;
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    color: #ef4444;
-    border-radius: 50%;
-    cursor: pointer;
-    transition: all 0.2s;
-}
-
-.btn-logout-icon:hover {
-    background-color: #ef4444;
-    color: white;
-    transform: rotate(90deg);
-    border-color: #ef4444;
-}
-
-/* 5. Mobile Toggle */
-.nav-toggler-custom {
-    border: none !important;
-    padding: 0;
-}
-
-.nav-toggler-custom:focus {
-    box-shadow: none !important;
-}
-
-.toggler-icon {
-    display: block;
-    width: 30px;
-    height: 3px;
-    background-color: white;
-    position: relative;
-    border-radius: 2px;
-}
-
-.toggler-icon::before,
-.toggler-icon::after {
-    content: '';
-    position: absolute;
-    width: 30px;
-    height: 3px;
-    background-color: white;
-    border-radius: 2px;
-    left: 0;
-}
-
-.toggler-icon::before {
-    top: -8px;
-}
-
-.toggler-icon::after {
-    top: 8px;
-}
-
-/* Responsive */
-@media (max-width: 1199.98px) {
-    .nav-links-group {
-        flex-direction: column;
-        background: transparent;
-        border: none;
-        width: 100%;
-        margin-top: 15px;
-        border-radius: 0;
-        padding: 0;
-        align-items: stretch;
-    }
-
-    .navbar-admin .navbar-collapse.show {
-        max-height: calc(100dvh - 76px);
-        overflow-y: auto;
-    }
-
-    .navbar-admin .nav-group-menu {
-        min-width: 0;
-        margin: 4px 0 5px 34px;
-        padding: 2px 0 2px 8px;
-        border: 0;
-        border-inline-start: 1px solid #475569;
-        background: transparent;
-        border-radius: 0;
-    }
-
-    .nav-item-custom {
-        width: 100%;
-        border-radius: 8px;
-        justify-content: flex-start;
-    }
-
-    .user-profile-wrapper {
-        margin-top: 20px;
-        padding-top: 20px;
-        padding-left: 0;
-        border-left: none;
-        border-top: 1px solid rgba(255, 255, 255, 0.1);
-        justify-content: space-between;
-        width: 100%;
-    }
-}
+body:has(.admin-top15) .modal-header { background:var(--color-surface-muted); border-radius:18px 18px 0 0; }
+body:has(.admin-top15) .modal-footer { background:#f9fbfa; border-radius:0 0 18px 18px; }

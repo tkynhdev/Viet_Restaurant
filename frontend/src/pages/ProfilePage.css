@@ -17,7 +17,7 @@
 
 .profile-title {
     font-weight: 800;
-    color: var(--color-primary, #ea580c);
+    color: var(--color-primary);
     margin: 0;
 }
 
@@ -47,8 +47,8 @@
 .user-avatar {
     width: 80px;
     height: 80px;
-    background: linear-gradient(135deg, #ea580c 0%, #fed7aa 100%);
-    color: white;
+    background: var(--color-moss);
+    color: var(--color-brass-light);
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -162,17 +162,28 @@
 /* Status Pills */
 .status-stack {
     display: flex;
-    flex-direction: column;
+    flex-direction: row;
+    flex-wrap: wrap;
     gap: 6px;
-    align-items: flex-start;
+    align-items: center;
+}
+
+.status-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
 }
 
 .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     padding: 4px 10px;
-    border-radius: 6px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-transform: uppercase;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.3;
     white-space: nowrap;
 }
 
@@ -197,9 +208,9 @@
 }
 
 .status-primary {
-    background-color: #fff7ed;
-    color: #ea580c;
-    border: 1px solid #fed7aa;
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-hover);
+    border: 1px solid var(--color-primary-border);
 }
 
 .status-dark {
@@ -247,7 +258,61 @@
 }
 
 .btn-save-pass {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none !important;
     font-weight: 600;
+}
+
+.profile-page-wrapper { background:var(--color-cream); }
+.profile-page-wrapper .profile-header { background:linear-gradient(135deg, var(--color-moss), var(--color-moss-deep)); color:var(--color-cream); padding:32px 0 72px; margin:0; border-bottom:3px solid var(--color-brass); }
+.profile-header small { color:var(--color-brass-light); letter-spacing:.16em; font-weight:750; font-size:.75rem; }
+.profile-header .profile-title { color:var(--color-cream); margin:6px 0 0; font: 700 clamp(1.8rem,4vw,2.85rem)/1.15 var(--font-display); }
+.profile-header .btn-back-home { color:var(--color-cream); border-color:rgba(250, 246, 239, 0.45); background:none; text-decoration:none; display:inline-flex; align-items:center; gap:8px; min-height:44px; }
+.profile-header .btn-back-home:hover { background:rgba(250, 246, 239, 0.14); color:var(--color-cream); }
+.profile-content { margin-top:-42px; }
+.profile-content .card { border:1px solid var(--color-border-warm); border-radius:18px; box-shadow:0 6px 20px rgba(20, 53, 42, 0.06); }
+.profile-content .user-info-card .card-body { padding:28px 16px; }
+.profile-content .user-avatar { background:var(--color-moss); color:var(--color-brass-light); }
+.profile-content .user-name,.profile-content .user-email { overflow-wrap:anywhere; max-width:100%; }
+.profile-content .user-name { color:var(--color-moss); }
+.profile-content .user-email { color:var(--color-text-muted); }
+.profile-shortcuts { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:18px; }
+.profile-shortcuts a { display:flex; justify-content:space-between; align-items:center; gap:6px; color:var(--color-moss); font-weight:700; padding:20px; background:var(--color-surface); border-radius:16px; border:1px solid var(--color-border-warm); text-decoration:none; }
+.profile-shortcuts a:hover { background:var(--color-primary-soft); border-color:var(--color-primary-border); }
+.profile-shortcuts span { color:var(--color-primary); font-size:1.4rem; }
+.profile-content .empty-state a { color:var(--color-primary-hover); font-weight:650; }
+@media(max-width:991px){
+ .profile-content .user-info-card .card-body { display:grid; grid-template-columns:auto minmax(0,1fr); column-gap:16px; text-align:left!important; padding:18px; }
+ .profile-content .user-avatar { grid-row:1/4; width:62px; height:62px; font-size:1.7rem; margin:0; }
+ .profile-content .user-actions { grid-column:1/-1; margin-top:12px; padding-top:10px; }
+ .profile-content .user-role-badge { justify-self:start; }
+ .profile-shortcuts { gap:6px; }
+ .profile-shortcuts a { padding:12px 5px; font-size:.85rem; flex-direction:column-reverse; text-align:center; }
+ .profile-content .custom-tabs .nav-link { padding:10px 6px; font-size:.82rem; }
+}
+
+.profile-content .empty-state img { width:110px; height:110px; border-radius:50%; object-fit:cover; margin-bottom:14px; border:2px solid var(--color-brass); }
+.profile-content .empty-state { padding:28px 10px; color:var(--color-text-muted); }
+.profile-content .btn-change-pass { color:var(--color-primary-hover)!important; border-color:var(--color-primary-border)!important; box-shadow:none; display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; }
+.profile-content .btn-change-pass:hover { background:var(--color-primary-soft)!important; }
+
+@media(max-width:767px) {
+ .profile-content .history-table,.profile-content .history-table tbody { display:block; width:100%; }
+ .profile-content .history-table thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
+ .profile-content .history-table tr { display:block; padding:8px 12px; border:1px solid var(--color-border-warm); border-radius:14px; margin-bottom:10px; }
+ .profile-content .history-table td { display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:10px 0; font-size:.88rem; }
+ .history-table td::before { font-weight:500; color:var(--color-text-muted); }
+ .order-history td:nth-child(1)::before { content:"Mã đơn"; }
+ .order-history td:nth-child(2)::before { content:"Ngày đặt"; }
+ .order-history td:nth-child(3)::before { content:"Tổng tiền"; }
+ .order-history td:nth-child(4)::before { content:"Trạng thái"; }
+ .order-history td:nth-child(5) { flex-direction:column; align-items:flex-start; gap:6px; }
+ .order-history td:nth-child(5)::before { content:"Chi tiết món"; }
+ .booking-history td:nth-child(1)::before { content:"Giờ đến"; }
+ .booking-history td:nth-child(2)::before { content:"Số khách"; }
+ .booking-history td:nth-child(3)::before { content:"Trạng thái"; }
+ .history-table td .btn { margin:0!important; min-height:40px; }
+ .profile-content .status-stack { justify-content:flex-end; }
+ .profile-content .status-actions { width:100%; justify-content:flex-end; }
+ .profile-content .status-pill { white-space:normal; }
 }

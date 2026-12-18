@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -5,22 +6,22 @@ import './App.css';
 
 import { CartProvider } from './context/CartContext';
 
-import LoginPage from './pages/LoginPage';
-import MenuPage from './pages/MenuPage';
-import HomePage from './pages/HomePage';
-import AdminVoucherPage from './pages/AdminVoucherPage';
-import TableOrderPage from './pages/TableOrderPage';
-import ProfilePage from './pages/ProfilePage';
-import CartPage from './pages/CartPage';
-import AdminOrderPage from './pages/AdminOrderPage';
-import TableManagerPage from './pages/TableManagerPage';
-import PaymentResult from './pages/PaymentResult';
-import DashboardPage from './pages/DashboardPage';
-import StaffPage from './pages/StaffPage';
-import KitchenPage from './pages/KitchenPage';
-import InvoicePage from './pages/InvoicePage';
-import StaffCheckIn from './pages/StaffCheckIn';
-import AdminTimekeepingPage from './pages/AdminTimekeepingPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const MenuPage = lazy(() => import('./pages/MenuPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const AdminVoucherPage = lazy(() => import('./pages/AdminVoucherPage'));
+const TableOrderPage = lazy(() => import('./pages/TableOrderPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const CartPage = lazy(() => import('./pages/CartPage'));
+const AdminOrderPage = lazy(() => import('./pages/AdminOrderPage'));
+const TableManagerPage = lazy(() => import('./pages/TableManagerPage'));
+const PaymentResult = lazy(() => import('./pages/PaymentResult'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const StaffPage = lazy(() => import('./pages/StaffPage'));
+const KitchenPage = lazy(() => import('./pages/KitchenPage'));
+const InvoicePage = lazy(() => import('./pages/InvoicePage'));
+const StaffCheckIn = lazy(() => import('./pages/StaffCheckIn'));
+const AdminTimekeepingPage = lazy(() => import('./pages/AdminTimekeepingPage'));
 
 import ProtectedRoute from './components/ProtectedRoute';
 import ChatWidget from './components/ChatWidget';
@@ -52,7 +53,7 @@ const ChefGuard = ({ children }) => {
 };
 
 const AppContent = () => {
-  useLocation(); // Re-render khi đổi route để đồng bộ user/role mới nhất sau khi login/logout
+  const { pathname } = useLocation();
   const user = getCurrentUser();
   const role = user ? user.role : null;
 
@@ -67,10 +68,10 @@ const AppContent = () => {
 
   return (
     <>
-      {/* Chatbot hiển thị trên mọi trang (Trừ trang bếp cho đỡ rối) */}
-      {role !== 'CHEF' && <ChatWidget />}
+      {pathname === '/' && role !== 'CHEF' && <ChatWidget />}
 
       <ChefGuard>
+        <Suspense fallback={<p role="status" className="p-4">Đang tải…</p>}>
         <Routes>
           {/* --- KHU VỰC CÔNG KHAI --- */}
           <Route path="/" element={<HomePage />} />
@@ -175,6 +176,7 @@ const AppContent = () => {
           {/* Fallback thông minh: Điều hướng về trang phù hợp với Role */}
           <Route path="*" element={<Navigate to={fallbackRoute} replace />} />
         </Routes>
+        </Suspense>
       </ChefGuard>
     </>
   );

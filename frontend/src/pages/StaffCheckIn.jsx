@@ -4,8 +4,9 @@ import Webcam from 'react-webcam';
 import * as faceapi from 'face-api.js';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { ArrowLeft, Camera, CheckCircle2, LogOut, MapPin, RefreshCw, ScanFace, XCircle } from 'lucide-react';
 import MyNavbar from '../components/MyNavbar';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 // Import file CSS tùy chỉnh
 import './StaffCheckIn.css';
@@ -21,6 +22,14 @@ const MAX_DISTANCE_METERS = 7000; // 7km
 const StaffCheckIn = () => {
     const webcamRef = useRef(null);
     const navigate = useNavigate();
+    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const isChef = currentUser?.role === 'CHEF';
+
+    const handleLogout = () => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        navigate('/login');
+    };
 
     // --- STATE HỆ THỐNG ---
     const [modelsLoaded, setModelsLoaded] = useState(false);
@@ -125,7 +134,7 @@ const StaffCheckIn = () => {
         const detection = await detectFace();
 
         if (!detection) {
-            toast.warning("⚠️ Không tìm thấy khuôn mặt! Giữ yên đầu.");
+            toast.warning('Không tìm thấy khuôn mặt! Vui lòng giữ yên đầu.');
             setProcessing(false);
             return;
         }
@@ -138,7 +147,7 @@ const StaffCheckIn = () => {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            toast.success("✅ Đăng ký khuôn mặt thành công!");
+            toast.success('Đăng ký khuôn mặt thành công!');
             setUserFaceData(detection.descriptor);
         } catch (err) {
             toast.error(err.response?.data?.message || "Lỗi khi lưu dữ liệu");
@@ -160,20 +169,20 @@ const StaffCheckIn = () => {
 
     // 5. XỬ LÝ: CHẤM CÔNG
     const handleCheckIn = async () => {
-        if (!gpsValid) return toast.error("❌ Bạn đang ở quá xa vị trí quán!");
-        if (!userFaceData) return toast.warning("⚠️ Vui lòng đăng ký khuôn mặt trước!");
+        if (!gpsValid) return toast.error('Bạn đang ở quá xa vị trí quán!');
+        if (!userFaceData) return toast.warning('Vui lòng đăng ký khuôn mặt trước!');
         setProcessing(true);
 
         const detection = await detectFace();
 
         if (!detection) {
-            toast.warning("⚠️ Không thấy mặt! Vui lòng nhìn thẳng camera.");
+            toast.warning('Không thấy mặt! Vui lòng nhìn thẳng camera.');
             setProcessing(false);
             return;
         }
 
         if (detection.expressions.happy < 0.5) {
-            toast.warning("😐 Hãy cười lên để xác thực người thật!");
+            toast.warning('Hãy mỉm cười nhẹ để xác thực người thật!');
             setProcessing(false);
             return;
         }
@@ -204,7 +213,7 @@ const StaffCheckIn = () => {
                 }
             }
         } else {
-            toast.error("⛔ Khuôn mặt không khớp! Vui lòng thử lại.");
+            toast.error('Khuôn mặt không khớp! Vui lòng thử lại.');
         }
         setProcessing(false);
     };
@@ -212,14 +221,26 @@ const StaffCheckIn = () => {
     return (
         <>
             <MyNavbar />
+            {isChef && (
+                <header className="checkin-chef-bar">
+                    <Link to="/kitchen" className="checkin-chef-back">
+                        <ArrowLeft size={18} aria-hidden="true" />
+                        <span>Quay lại Màn hình bếp</span>
+                    </Link>
+                    <Button variant="outline-secondary" size="sm" onClick={handleLogout} className="d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }}>
+                        <LogOut size={16} aria-hidden="true" />
+                        <span>Đăng xuất</span>
+                    </Button>
+                </header>
+            )}
             {/* Class checkin-container cho nền */}
-            <div className="checkin-container d-flex justify-content-center align-items-center py-5">
+            <div className="checkin-container d-flex justify-content-center align-items-center py-5 px-3">
                 {/* Class checkin-card cho khung */}
                 <Card className="checkin-card shadow-lg border-0">
 
                     {/* Header */}
                     <Card.Header className="checkin-header text-center py-3">
-                        <h4 className="mb-0 fw-bold"><i className="bi bi-person-bounding-box me-2"></i>Smart Check-in AI</h4>
+                        <h1 className="mb-0 fw-bold"><ScanFace size={22} aria-hidden="true" /><span>Chấm công khuôn mặt</span></h1>
                     </Card.Header>
 
                     <Card.Body className="text-center p-4">
@@ -227,9 +248,9 @@ const StaffCheckIn = () => {
                         {/* 1. TRẠNG THÁI GPS */}
                         <div className="mb-4">
                             <h6 className="text-muted text-uppercase small fw-bold mb-2">1. Vị trí làm việc</h6>
-                            {gpsValid === null && <Badge bg="warning" className="gps-status">📍 Đang định vị...</Badge>}
-                            {gpsValid === true && <Badge bg="success" className="gps-status">✅ GPS Hợp lệ: {locationName}</Badge>}
-                            {gpsValid === false && <Badge bg="danger" className="gps-status">❌ GPS Sai: {locationName}</Badge>}
+                            {gpsValid === null && <Badge bg="warning" text="dark" className="gps-status"><MapPin size={15} aria-hidden="true" /> Đang định vị...</Badge>}
+                            {gpsValid === true && <Badge bg="success" className="gps-status"><CheckCircle2 size={15} aria-hidden="true" /> GPS Hợp lệ: {locationName}</Badge>}
+                            {gpsValid === false && <Badge bg="danger" className="gps-status"><XCircle size={15} aria-hidden="true" /> GPS Sai: {locationName}</Badge>}
                         </div>
 
                         {/* 2. CAMERA - Sử dụng class .camera-wrapper và .face-guide-overlay */}
@@ -264,7 +285,7 @@ const StaffCheckIn = () => {
                                             disabled={processing}
                                             className="btn-checkin-action w-100 fw-bold"
                                         >
-                                            {processing ? <Spinner size="sm" /> : "📸 Chụp ảnh & Lưu Dữ Liệu"}
+                                            {processing ? <Spinner size="sm" /> : <><Camera size={19} aria-hidden="true" /><span>Chụp ảnh &amp; Lưu dữ liệu</span></>}
                                         </Button>
                                     </div>
                                 </div>
@@ -283,8 +304,8 @@ const StaffCheckIn = () => {
                                     </Button>
 
                                     <div className="mt-3">
-                                        <Button variant="link" className="text-muted small text-decoration-none" onClick={() => { if (window.confirm('Bạn muốn xóa dữ liệu cũ để đăng ký lại?')) { setUserFaceData(null); } }}>
-                                            🔄 Đăng ký lại khuôn mặt
+                                        <Button variant="link" className="text-muted small text-decoration-none d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }} onClick={() => { if (window.confirm('Bạn muốn xóa dữ liệu cũ để đăng ký lại?')) { setUserFaceData(null); } }}>
+                                            <RefreshCw size={15} aria-hidden="true" /><span>Đăng ký lại khuôn mặt</span>
                                         </Button>
                                     </div>
                                 </div>

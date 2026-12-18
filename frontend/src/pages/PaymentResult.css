@@ -103,7 +103,7 @@
 .custom-spinner {
     width: 3rem;
     height: 3rem;
-    color: var(--color-primary, #ea580c);
+    color: var(--color-primary);
 }
 
 /* 5. Buttons */
@@ -115,7 +115,7 @@
 }
 
 .btn-primary-action {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none !important;
     padding: 12px !important;
     font-weight: 700 !important;
@@ -126,23 +126,22 @@
 }
 
 .btn-primary-action:hover {
-    background-color: #c2410c !important;
+    background-color: var(--color-primary-hover) !important;
     transform: translateY(-2px);
 }
 
 .btn-retry {
-    background-color: #ef4444 !important;
-    /* Red for retry */
+    background-color: #b91c1c !important;
 }
 
 .btn-retry:hover {
-    background-color: #dc2626 !important;
+    background-color: #991b1b !important;
 }
 
 .btn-secondary-action {
     background-color: white !important;
-    border: 1px solid #d1d5db !important;
-    color: #374151 !important;
+    border: 1px solid var(--color-border-warm) !important;
+    color: var(--color-moss) !important;
     padding: 12px !important;
     font-weight: 600 !important;
     border-radius: 8px !important;
@@ -150,6 +149,9 @@
 }
 
 .btn-secondary-action:hover {
-    background-color: #f9fafb !important;
-    color: #111827 !important;
+    background-color: var(--color-cream) !important;
+    color: var(--color-moss) !important;
 }
+
+.payment-result-wrapper { min-height:100dvh; background:linear-gradient(var(--color-moss) 0 34%, var(--color-cream) 34%); }
+.payment-brand { text-align:center; padding:18px; letter-spacing:.16em; font-weight:800; font-size:.78rem; color:var(--color-primary-hover); border-bottom:1px solid var(--color-border-warm); }

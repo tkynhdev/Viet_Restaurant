@@ -1,157 +1,270 @@
-# PROJECT CONTEXT - Viet Restaurant
+# Viet Restaurant — tài liệu bàn giao
 
-> Tài liệu này lưu lại toàn bộ kiến trúc, luồng hoạt động, các lỗi đã sửa, cấu hình chạy local (XAMPP) và kế hoạch phát triển tiếp để có thể tiếp tục làm việc ngay trong các phiên sau mà không cần quét lại toàn bộ dự án từ đầu.
+Cập nhật 16/12/2026 · Bản local trên nhánh `dev` · [README](README.md) · [Docker](README.docker.md)
 
----
+## Trạng thái hiện tại
 
-## 1. Tổng quan & Tech Stack
-- **Backend**: `Viet_Restaurant/backend` — Node.js (v22.15.1), Express, Prisma (`@prisma/client` + MySQL/MariaDB), Socket.IO, JWT, Bcryptjs, Multer (Cloudinary + fallback local `uploads/`), `@google/generative-ai` (Gemini), VNPAY Sandbox.
-- **Frontend**: `Viet_Restaurant/frontend` — React 19, Vite 7, React Bootstrap, React Router DOM v7, Axios, Socket.IO Client, Chart.js, `@google/model-viewer` (AR/3D), Pannellum (VR 360°), `face-api.js` (FaceID chấm công), Firebase Auth (Google Login).
-- **Database Models** (`backend/prisma/schema.prisma`):
-  - `User` (`id`, `username`, `email`, `password`, `role`: `CUSTOMER`/`STAFF`/`CASHIER`/`CHEF`/`ADMIN`, `faceData` Json)
-  - `Menu` (`id`, `name`, `price`, `category`: `DoAn`/`DoUong`, `image`, `isAvailable`, `model3dUrl`)
-  - `Table` (`id`, `name`, `capacity`, `status`: `EMPTY`/`OCCUPIED`)
-  - `Reservation` (`id`, `name`, `phone`, `date`, `people`, `status`: `PENDING`/`CONFIRMED`/`REJECTED`/`COMPLETED`, `note`, `userId`)
-  - `Order` (`id`, `totalPrice`, `paymentStatus`: `UNPAID`/`PAID`/`FAILED`, `orderStatus`: `PENDING`/`CONFIRMED`/`COOKING`/`COMPLETED`/`FAILED`, `paymentMethod`, `userId`, `tableId`, `reservationId`)
-  - `OrderItem`, `Payment`, `ChatSession`, `Timekeeping`.
+- Làm việc trên `dev`. Các đợt nâng cấp QR, vận hành và giao diện đang ở máy local. Chờ chủ dự án kiểm thử và duyệt trước khi push. Không push vào `main`.
+- Tạm hoãn triển khai. Tên miền dự kiến giữ là `dthynh.shop`. Cấu hình online cũ dùng Vercel, Render và Aiven. Lần kiểm tra trước ghi nhận 404 khi mở đường dẫn trực tiếp và 500 ở API. Cần kiểm tra lại bản triển khai và log trước khi kết luận nguyên nhân. Quyền GitHub đã được xác nhận, quyền quản lý các dịch vụ còn chờ xác minh.
+- Ưu tiên tiếp theo là thử QR trên điện thoại, kiểm tra VNPAY Sandbox và thống nhất chữ tiếng Việt. Xem [các mục còn mở](#con-mo).
 
----
+## Kiến trúc và nơi sửa
 
-## 2. Trạng thái môi trường & Cách chạy với XAMPP
+| Phần | Công nghệ và điểm vào |
+| --- | --- |
+| Giao diện | React 19, Vite 7, React Router, React Bootstrap, Lucide React, Axios, Socket.IO Client. [App.jsx](frontend/src/App.jsx) khai báo route, phân quyền và tải từng trang khi cần. |
+| Máy chủ | Node.js, Express, Socket.IO. [app.js](backend/src/app.js) cấu hình middleware, giới hạn API, route và kết nối thời gian thực. Xem [routes](backend/src/routes), [controllers](backend/src/controllers), [utils](backend/src/utils). |
+| Dữ liệu | Prisma với MySQL hoặc MariaDB. [Schema](backend/prisma/schema.prisma) là nguồn đối chiếu model, quan hệ và khóa duy nhất. Tiền tính theo số nguyên VND. |
+| Xác thực | JWT, bcryptjs, Firebase Auth. Backend xác minh Firebase ID token và liên kết UID. [authMiddleware.js](backend/src/middleware/authMiddleware.js) kiểm tra phiên và quyền. Socket nhân viên được gán phòng theo tài khoản và vai trò ở máy chủ. |
+| Tài nguyên | Ảnh dùng Cloudinary hoặc [uploads](backend/uploads) khi chạy local. Mô hình 3D và nhận diện khuôn mặt ở [models](frontend/public/models). Trang chủ dùng Pannellum cho ảnh 360° và tải model-viewer khi khách chọn xem 3D. |
 
-### Đã cài đặt / cấu hình sẵn
-- `backend/node_modules` (196 packages) và `frontend/node_modules` (332 packages) đã được cài.
-- `backend/.env` đã tạo với cấu hình XAMPP mặc định (`DATABASE_URL="mysql://root:@127.0.0.1:3306/restaurant_db"`), `PORT=5000`, `FRONTEND_URL=http://localhost:5173`, `VNP_RETURN_URL=http://localhost:5173/payment-result`.
-  - Lưu ý: điền `GEMINI_API_KEY` thật trong `backend/.env` nếu muốn test Chatbot AI & Dự báo AI không qua fallback.
-  - Cloudinary chưa cấu hình sẽ tự fallback lưu ảnh vào `backend/uploads/`.
-- `frontend/.env` đã tạo với `VITE_API_URL=http://localhost:5000`.
-- Máy có sẵn XAMPP (`C:\xampp\mysql\bin\mysql.exe` — MariaDB 10.4.32).
+## Chạy local
 
-### Các bước chạy mỗi lần mở máy
-1. Mở **XAMPP Control Panel** -> bấm **Start** cho **MySQL** (và **Apache** nếu cần vào phpMyAdmin).
-2. *(Chỉ cần chạy lần đầu hoặc khi đổi `schema.prisma`)* Tại `Viet_Restaurant/backend`:
-   ```powershell
-   npx prisma db push
-   npx prisma db seed
-   ```
-3. Mở 2 terminal:
-   - **Backend** (`Viet_Restaurant/backend`): `npm run dev` (chạy ở `http://localhost:5000`)
-   - **Frontend** (`Viet_Restaurant/frontend`): `npm run dev` (chạy ở `http://localhost:5173`)
+1. Bật MySQL trong XAMPP. Database demo là `restaurant_db` tại `127.0.0.1:3306`. Chỉ cần Apache khi dùng phpMyAdmin.
+2. Khi cài mới, chạy `npm ci` trong từng thư mục `backend` và `frontend`. Đối chiếu các file `.env.example` với cấu hình riêng của từng môi trường. Giữ khóa và chuỗi kết nối trong `.env`.
+3. Kiểm tra `DATABASE_URL` trước khi áp dụng [migration](#migration). Đặt `JWT_SECRET`, giữ `TABLE_QR_SECRET` ổn định để mã QR đã in còn dùng được. Khi thiếu khóa QR, máy chủ dùng khóa JWT.
+4. Mở hai terminal, chạy `npm run dev` trong từng thư mục. Backend dùng [cổng 5000](http://localhost:5000/api/menu), frontend dùng [cổng 5173](http://localhost:5173). Đặt `FRONTEND_URL` và `VITE_API_URL` tương ứng.
+5. Thử QR trên điện thoại cùng WiFi với máy chạy Vite. [vite.config.js](frontend/vite.config.js) chuyển tiếp API, ảnh và Socket.IO. Nếu máy có nhiều IP, kiểm tra URL hiển thị trước khi in QR. Có thể đặt `VITE_QR_PUBLIC_ORIGIN` thành địa chỉ frontend mà điện thoại truy cập được. Quét bằng 4G cần địa chỉ công khai.
 
-### Tài khoản seed (`backend/prisma/seed.js`, mật khẩu chung: `123456`)
-- `admin` (`ADMIN`)
-- `thungan1` (`CASHIER`)
-- `bep1` (`CHEF`)
-- `staff` (`STAFF`)
-- `khachhang` (`CUSTOMER`)
+## Migration
 
----
+XAMPP đã áp dụng 6 migration tính đến `20261216120000_table_service_requests`. Lịch sử gồm baseline, mã chống lặp đặt bàn, hiển thị voucher, chống lặp thanh toán, lịch bàn và yêu cầu phục vụ. Xem [thư mục migration](backend/prisma/migrations).
 
-## 3. Luồng hệ thống theo vai trò & Socket.IO
+Với database mới hoặc đã quản lý bằng Prisma Migrate, chạy trong `backend` khi nhận thay đổi schema.
 
-- **Khách hàng (`HomePage`, `CartPage`, `PaymentResult`, `ProfilePage`, `ChatWidget`)**:
-  - Xem menu (`DoAn` / `DoUong`), xem 3D/AR món ăn, xem không gian VR 360° (`VirtualTour`), đặt bàn trực tiếp (`POST /api/reservations`).
-  - Chat với Bếp trưởng AI (`/api/ai/chat`), tự động nhận JSON `ADD_TO_CART` để thêm món vào `CartContext`.
-  - Đặt hàng & thanh toán (`VietQR`, `VNPAY`, `MOMO`, `CASH`), theo dõi trạng thái đơn và lịch đặt bàn real-time tại `/profile` (máy chủ gán phòng theo JWT).
-- **Thu ngân / Quản lý vận hành (`AdminOrderPage`, `TableManagerPage`, `InvoicePage`)**:
-  - Tab **Đơn hàng**: nhận đơn real-time (`new_order`, `order_updated`, `force_refetch_orders`), xác nhận thanh toán, xếp bàn trống, đổi trạng thái bếp, in hóa đơn (`/print-invoice/:id`).
-  - Tab **Đặt bàn**: nhận lịch đặt bàn mới (`new_reservation`, `reservation_status_updated`), duyệt/từ chối/hoàn tất.
-  - Quản lý sơ đồ bàn (`/tables`), nhận cập nhật real-time (`table_status_updated`, `table_deleted`).
-- **Đầu bếp (`KitchenPage`)**:
-  - Bị điều hướng và giữ trong `/kitchen` bởi `ChefGuard` (trừ `/login` và `/checkin`).
-  - Hiển thị đơn `PENDING`/`CONFIRMED`/`PAID`/`COOKING` theo thứ tự ưu tiên `COOKING` rồi FIFO, chuyển trạng thái nấu -> hoàn tất.
-- **Nhân viên & Quản trị (`StaffCheckIn`, `AdminTimekeepingPage`, `MenuPage`, `StaffPage`, `DashboardPage`)**:
-  - Chấm công FaceID (`face-api.js`) + kiểm tra khoảng cách GPS + kiểm tra biểu cảm cười -> ghi `Timekeeping` (`ON_TIME`/`LATE` sau 8:30) và bắn socket `new_checkin`.
-  - Admin xem báo cáo doanh thu, top món, AI dự báo ngày mai (`/api/reports/forecast`), quản lý menu & tạo tài khoản nhân viên.
+```powershell
+npx prisma migrate deploy
+npx prisma generate
+npx prisma migrate status
+```
 
----
+Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu schema trước. Chỉ đánh dấu `0_baseline` khi cấu trúc khớp baseline. Xem [hướng dẫn Prisma](https://www.prisma.io/docs/orm/v6/prisma-migrate/workflows/baselining).
 
-## 4. Các lỗi đã sửa trong phiên làm việc trước
-1. **Backend**:
-   - `backend/src/app.js`: gộp 2 listener `io.on('connection')` bị trùng; bật static `/uploads`.
-   - `backend/src/controllers/orderController.js`: tính lại `totalPrice` và giá từng món từ DB, kiểm tra món tồn tại/`isAvailable`/số lượng > 0; sửa room emit thành `` `user_${updatedOrder.userId}` ``.
-   - `backend/src/controllers/paymentController.js`: lấy `finalAmount` từ `order.totalPrice` theo `orderId`, xóa hàm `sortObject` bị lặp, thay `new Buffer.from` bằng `Buffer.from`, sửa room emit thành `` `user_${updatedOrder.userId}` ``.
-   - `backend/src/controllers/reservationController.js`: sửa `data: { status: orderStatus }` -> `data: { orderStatus }`, sửa room emit thành `` `user_${updatedReservation.userId}` `` và emit `reservation_status_updated` + `force_refetch_orders`.
-   - `backend/src/routes/tableRoutes.js` & `reservationRoutes.js`: chuyển các endpoint vận hành sang `verifyStaff` để `CASHIER` sử dụng được.
-   - `backend/config/cloudinary.js`, `backend/src/utils/upload.js`, `backend/src/controllers/menuController.js`: thêm fallback lưu ảnh local (`backend/uploads/`) khi chưa cấu hình Cloudinary thật.
-   - `backend/prisma/seed.js`: sửa lỗi encoding tiếng Việt, chuẩn hóa `category` về `DoAn`/`DoUong`, thêm xóa `timekeeping` trước `user`, gắn `model3dUrl` có sẵn từ `frontend/public/models/`.
-2. **Docker**:
-   - `docker-compose.yml`: sửa `VNP_RETURN_URL` mặc định thành `http://localhost:5173/payment-result`.
-3. **Frontend**:
-   - `frontend/src/components/ProtectedRoute.jsx`: thực thi đúng kiểm tra `allowedRoles`.
-   - `frontend/src/App.jsx`: xóa route `/admin/timekeeping` trùng, bảo vệ `/print-invoice/:id`, bọc `AppContent` đọc `user` theo route change.
-   - `frontend/src/pages/AdminOrderPage.jsx`: thêm tab **Đặt bàn** (fetch `/api/reservations`, duyệt/từ chối/hoàn tất, socket real-time), nghe `force_refetch_orders`, cho phép xếp bàn cho đơn chưa có bàn.
-   - `frontend/src/pages/HomePage.jsx`: hiện nút Quản lý cho `ADMIN`, `CASHIER`, `CHEF`, `STAFF`.
-   - `frontend/src/pages/TableManagerPage.jsx`: lắng nghe `table_deleted` và thêm mới bàn từ `table_status_updated`.
-   - `frontend/src/pages/StaffCheckIn.jsx`: kiểm tra `userFaceData` trước khi chấm công, parse regex khoảng cách an toàn.
+**Seed demo** xóa và tạo lại dữ liệu trong một transaction, gồm cả yêu cầu phục vụ. Chỉ dùng database demo có thể bỏ. Cần đặt CONFIRM_DEMO_RESET bằng chính xác tên database demo trong phiên chạy seed, sau đó gỡ biến. Không dùng seed để nâng cấp dữ liệu.
 
-### Trạng thái kiểm tra
-- `node --check` trên 10 file backend đã sửa: **Pass**.
-- `npm run build` ở `frontend`: **Pass** (`dist/` build thành công, 779 modules).
-- **Đã chạy & đồng bộ DB local (2026-12-05)**: `prisma db push` + `prisma db seed` vào `restaurant_db` trên MySQL XAMPP (`127.0.0.1:3306`) thành công (5 user, 8 bàn, 15 món); kiểm tra API `GET /api/menu` (15) và `GET /api/tables` (8) trả dữ liệu thành công (UI/luồng nghiệp vụ đầy đủ chưa test thủ công trên trình duyệt).
+## Vai trò và màn hình
 
----
+| Người dùng | Đường dẫn và chức năng |
+| --- | --- |
+| Khách vãng lai | `/`, `/login`, `/cart`, `/payment-result`, `/table-order/:id/:code`. Xem món, đặt bàn, đặt hàng, gọi món tại bàn. |
+| CUSTOMER | `/profile` theo dõi đơn, lịch đặt và đánh giá món đủ điều kiện. |
+| STAFF, CASHIER, ADMIN | `/admin/orders`, `/admin/orders?tab=reservations`, `/print-invoice/:id`. Quản lý đơn, lịch đặt và hóa đơn. |
+| CASHIER, ADMIN | `/tables` mở bàn, tạo POS, in QR, duyệt đơn QR đầu tiên, xử lý yêu cầu, thu tiền và in lại hóa đơn. |
+| CHEF, ADMIN | `/kitchen` nhận đơn, bắt đầu nấu và hoàn tất chế biến. |
+| Nhân sự nội bộ | `/checkin` chấm vào và ra cho STAFF, CASHIER, CHEF, ADMIN. |
+| ADMIN | `/dashboard`, `/menu`, `/admin/vouchers`, `/admin/staff`, `/admin/timekeeping`. Báo cáo, thực đơn, ưu đãi, tài khoản và công tháng. |
 
-## 5. Kế hoạch ban đầu (trạng thái cập nhật tại mục 7)
-1. **Đặt món tại bàn bằng QR Code (QR Table Ordering)** — quét QR bàn để gọi thêm món trực tiếp vào bàn.
-2. **POS tạo đơn tại quầy cho Thu ngân (`CASHIER`)** — tạo đơn cho khách walk-in, thêm món vào bàn đang dùng, tách/gộp bàn.
-3. **Quản lý nhân sự đầy đủ (`StaffPage`) & Check-out chấm công** — danh sách, sửa role, xóa/khóa nhân viên, tính công theo tháng.
-4. **Voucher / Mã giảm giá & Đánh giá món ăn (Review/Rating)**.
-5. **Mở rộng Chatbot AI đặt bàn trực tiếp qua chat (`BOOK_TABLE` intent)** & **Biểu đồ doanh thu theo ngày + Quản lý tồn kho nguyên liệu**.
+## Quy trình phục vụ
 
----
+### Đặt bàn và đón khách
 
-## 6. Bản đồ File & Route nhanh (Tránh quét lại repo)
+- [ChatWidget](frontend/src/components/ChatWidget.jsx) cho khách sửa và xác nhận bản nháp do Gemini tạo, gồm tên, số điện thoại, số người và thời gian Việt Nam. `POST /api/reservations` từ chối giờ đã qua, dùng `requestId` chống gửi lặp và tạo trạng thái `PENDING`.
+- [AdminOrderPage](frontend/src/pages/AdminOrderPage.jsx) lọc ngày, tìm kiếm sau 350 ms và phân trang 20 dòng. Nhân viên duyệt rồi chọn bàn đủ ghế, thời lượng 60, 90, 120 hoặc 180 phút, mặc định 90 phút.
+- [reservationController](backend/src/controllers/reservationController.js) kiểm tra trùng lịch khi lưu. Hai khung giờ có thể nối tiếp nhau. “Khách đã đến” mở lượt tối đa 30 phút trước giờ đặt, kiểm tra bàn thực tế và gắn đơn đặt trước. Bấm lại cùng bàn dùng lượt đã mở.
+- [tableVisits](backend/src/utils/tableVisits.js) kiểm tra khi mở bàn cho khách vãng lai, kể cả qua POS. Bàn có lịch xác nhận chưa nhận khách đang trong giờ giữ chỗ hoặc bắt đầu trong 90 phút tới sẽ bị chặn. Đây là các mốc nghiệp vụ đang dùng trên bản local.
 
-### Backend (`backend/src/`)
-- **Entry & Middleware**: `app.js` (rate limit: 100/15p chung, 10/1p `/api/ai`, 5/1p `/api/payment`; static `/uploads`; Socket.IO xác thực JWT và tự gán phòng), `middleware/authMiddleware.js` (`verifyToken`, `verifyAdmin`, `verifyStaff` [`ADMIN`/`CASHIER`/`CHEF`/`STAFF`], `optionalVerifyToken`), `utils/upload.js`, `config/cloudinary.js`.
-- **API Routes -> Controllers**:
-  - `/api/auth` (`authRoutes.js` -> `authController.js`): `POST /login`, `/register`, `/google`, `/change-password` (`verifyToken`), `GET /me` (`verifyToken`), `POST /create-staff` (`verifyAdmin`), `POST /register-face` (`verifyToken`).
-  - `/api/menu` (`menuRoutes.js` -> `menuController.js`): `GET /`, `POST /` & `PUT /:id` (`verifyAdmin`, `upload.single('image')`), `DELETE /:id` (`verifyAdmin`).
-  - `/api/reservations` (`reservationRoutes.js` -> `reservationController.js`): `POST /` (`optionalVerifyToken`), `GET /mine` (`verifyToken`), `GET /` & `PUT /:id` (`verifyStaff`).
-  - `/api/orders` (`orderRoutes.js` -> `orderController.js`): `POST /` (`optionalVerifyToken`), `GET /mine` (`verifyToken`), `GET /`, `PUT /:id`, `PUT /:id/assign-table` (`verifyStaff`).
-  - `/api/tables` (`tableRoutes.js` -> `tableController.js`): `GET /`, `POST /` & `DELETE /:id` (`verifyAdmin`), `PUT /:id` (`verifyStaff`).
-  - `/api/reports` (`reportRoutes.js` -> `reportController.js`, `forecastController.js`): `GET /revenue`, `/top-dishes`, `/forecast` (`verifyAdmin`).
-  - `/api/ai` (`aiRoutes.js` -> `aiController.js`): `POST /chat`.
-  - `/api/payment` (`paymentRoutes.js` -> `paymentController.js`): `POST /create_payment_url`, `GET /vnpay_return`.
-  - `/api/timekeeping` (`timekeepingRoutes.js` -> `timekeepingController.js`): `POST /` (`verifyToken`), `GET /` (`verifyAdmin`).
+### QR, POS và bếp
 
-### Frontend (`frontend/src/`)
-- **Routing & Bảo vệ**: `App.jsx` (`ChefGuard` giữ `CHEF` ở `/kitchen`, `/login`, `/checkin`; fallback `*`: `CHEF`->`/kitchen`, `ADMIN`->`/dashboard`, `CASHIER`/`STAFF`->`/admin/orders`, còn lại->`/`), `components/ProtectedRoute.jsx`.
-- **Pages theo Route**:
-  - Công khai: `/` (`HomePage`), `/login` (`LoginPage`), `/cart` (`CartPage`), `/payment-result` (`PaymentResult`).
-  - Đăng nhập: `/profile` (`ProfilePage`).
-  - Vận hành (`ADMIN`/`CASHIER`/`STAFF`): `/admin/orders` (`AdminOrderPage`), `/print-invoice/:id` (`InvoicePage`); `/tables` (`TableManagerPage` — `ADMIN`/`CASHIER`).
-  - Bếp (`CHEF`/`ADMIN`): `/kitchen` (`KitchenPage`).
-  - Chấm công (`ADMIN`/`STAFF`/`CHEF`/`CASHIER`): `/checkin` (`StaffCheckIn`).
-  - Admin (`ADMIN`): `/dashboard` (`DashboardPage`), `/menu` (`MenuPage`), `/admin/staff` (`StaffPage`), `/admin/timekeeping` (`AdminTimekeepingPage`).
-- **Components / Context / Assets**: `context/CartContext.jsx`, `components/ChatWidget.jsx` (ẩn khi `CHEF`), `components/MyNavbar.jsx`, `components/VirtualTour.jsx`, `components/Invoice.jsx`, `firebase.js`; `public/models/` (`face-api.js` + `.glb` 3D), `public/images360/` (ảnh VR 360°).
+- [TableManagerPage](frontend/src/pages/TableManagerPage.jsx) hiển thị QR cố định theo bàn và danh sách đơn QR chờ duyệt. [TableOrderPage](frontend/src/pages/TableOrderPage.jsx) cho khách tìm món, lọc đồ ăn hoặc đồ uống và xem giỏ cố định.
+- Khách dùng `POST /api/tables/:id/qr/:code/join` để nhận token gắn với một trình duyệt và lượt phục vụ (`TableVisit`). Đơn đầu tiên từ mỗi trình duyệt chờ thu ngân duyệt. Duyệt xong, đơn vào bếp và trình duyệt đó gửi các đơn tiếp theo trực tiếp trong cùng lượt. Khi xem đơn, gửi món hoặc yêu cầu phục vụ, client gửi `X-Table-Visit-Token`. Socket khách tham gia phòng riêng theo lượt. Khi nhận `visit_updated`, thiết bị tải lại dữ liệu từ API. Đóng lượt làm token cũ hết hiệu lực.
+- QR và `POST /api/orders/pos` dùng giá trong DB, kiểm tra món còn bán và chống gửi trùng. POS hỗ trợ mang về hoặc thêm món vào bàn. Bếp lấy hàng đợi qua `GET /api/orders/kitchen`. Trạng thái chế biến và tình trạng thanh toán là hai trường riêng.
+- [tableVisitController](backend/src/controllers/tableVisitController.js) lưu yêu cầu gọi nhân viên hoặc thanh toán. Mỗi loại có một yêu cầu chờ trên mỗi lượt. Sau khi xử lý, khách đợi 60 giây để gọi lại cùng loại. Thanh điều hướng báo số yêu cầu tại mục Bàn & thu ngân. [tableRoutes](backend/src/routes/tableRoutes.js) giới hạn theo lượt, IP hoặc tài khoản tùy API.
 
-## 7. Bàn giao ngày 08/12/2026
+### Hóa đơn và thanh toán
 
-> Đọc mục này trước khi tiếp tục. Phần QR của Phase 1 đã triển khai và kiểm thử trên MariaDB riêng. POS tạo đơn tại quầy đã triển khai và schema đã đồng bộ vào XAMPP.
+- [TableBillSplit](frontend/src/components/TableBillSplit.jsx) và [splitBill](frontend/src/utils/splitBill.js) chia đều hoặc theo món cho 2–20 người. Chỉ chia phần còn thiếu sau giảm giá, loại đơn hủy và đơn đã trả. Từng máy giữ phân bổ riêng khi gọi thêm món. Đổi số người đặt lại phân bổ. Thu ngân xác nhận tiền thực nhận.
+- Chốt bàn kiểm tra mã lượt, danh sách đơn và số tiền còn phải thu trong transaction. Nếu dữ liệu đổi, thu ngân xem lại trước khi xác nhận. Phần còn thiếu nhận tiền mặt hoặc chuyển khoản. Có thể in từng đơn và mở lại 20 lượt đã đóng gần nhất của bàn.
+- Giỏ online dùng `checkoutRequestId` chống tạo đơn lặp và giữ các món chưa chọn. Voucher được kiểm tra lại ở backend, ghi lượt sử dụng cùng transaction tạo đơn. Hủy đơn đủ điều kiện hoàn lượt voucher trong cùng giao dịch. Khách có đơn hoàn tất được tạo hoặc sửa một đánh giá cho mỗi món.
+- MoMo được xác nhận thủ công. [paymentController](backend/src/controllers/paymentController.js) tạo URL VNPAY theo tổng sau giảm cho chủ đơn hoặc khách có token thanh toán. `VNP_RETURN_URL` dẫn đến `/payment-result`. IPN HTTPS tại `/api/payment/vnpay_ipn` xác minh chữ ký, số tiền và giao dịch trước khi ghi. Khoản đến muộn cho đơn hủy được ghi `REFUND_REQUIRED`. Đơn VNPAY chờ đối soát chưa được đưa vào bếp hay thu lại khi chốt bàn.
 
-1. **Schema và lượt phục vụ.** `backend/prisma/schema.prisma` có `TableVisit`, liên kết `Order.tableVisitId` và khóa duy nhất theo lượt và mã gửi đơn. Giá món, giá chi tiết đơn và tổng đơn dùng số nguyên VND. QR cố định của bàn dùng mã HMAC sinh từ ID bàn. Trả bàn sẽ đóng lượt và giữ lịch sử đơn.
-2. **API gọi món QR.** Trong `backend/src/routes/tableRoutes.js` và `backend/src/controllers/tableVisitController.js`, nhân viên lấy mã bằng `GET /api/tables/:id/qr-code`. Khách xem menu và gửi món qua `GET` và `POST /api/tables/:id/qr/:code`. Backend kiểm tra lượt đang mở, lấy giá từ DB và phát `new_order` tới phòng nhân viên sau khi tạo đơn. Thu ngân xem tổng đơn qua `GET /api/tables/:id/visit` và kết thúc lượt qua `POST /api/tables/:id/visit/checkout`.
-3. **Giao diện.** `TableManagerPage.jsx` có thao tác mở bàn, xem/in QR, tổng hợp hóa đơn và thu tiền. Khách dùng `TableOrderPage.jsx` tại `/table-order/:id/:code` để gọi món và gọi thêm. Nút **Tạo đơn tại quầy (POS)** gọi `POST /api/orders/pos` cho thu ngân và admin, dùng chung logic tính giá và lượt phục vụ.
-4. **Kiểm tra.** Đã kiểm tra cú pháp các controller chính, build frontend bằng Vite trong bộ nhớ và chạy kiểm thử tích hợp trên MariaDB riêng. Các ca đạt gồm gửi trùng, gọi thêm, thanh toán, từ chối đơn mới từ lượt đã đóng, giữ lịch sử, tạo đơn online và hai yêu cầu gán cùng bàn. POS đã qua kiểm thử trên DB riêng. Schema XAMPP đã được sao lưu và đồng bộ. Prisma xác nhận schema trùng khớp, số bản ghi của 9 bảng hiện có và tổng giá trước/sau đều khớp. Đã thử POS trên trình duyệt với DB riêng, gồm đơn mang về, đơn tại bàn, màn hình bếp và thu tiền trả bàn. Hoãn kiểm tra quét QR bằng điện thoại thật và in hóa đơn bằng máy in vật lý đến đợt kiểm thử cuối.
+### Nhân sự và báo cáo
 
-**Nền tảng bảo mật đã có từ đợt trước.** Backend xác minh Firebase ID token và lưu `User.firebaseUid`. Socket.IO xác minh JWT khi kết nối và máy chủ tự gán phòng theo tài khoản, vai trò. Cấu hình triển khai và liên kết tài khoản cũ được mô tả trong README.
+- Admin tạo, đổi vai trò, khóa hoặc mở tài khoản. Xóa nhân viên được xử lý bằng khóa tài khoản để giữ lịch sử. Thay đổi quyền thu hồi phiên cũ.
+- Chấm vào và ra theo ngày Việt Nam, xử lý gửi lại cùng thao tác. Tổng hợp tháng gồm ngày có mặt, đúng giờ, trễ và thiếu giờ ra. Nhận diện khuôn mặt và GPS hiện kiểm tra trên trình duyệt.
+- Dashboard tổng hợp đơn, đặt bàn, bàn đang phục vụ, doanh thu và món bán chạy. Dự báo qua Gemini dùng `GEMINI_API_KEY`. Thiếu dữ liệu và lỗi dịch vụ có thông báo riêng.
 
-## 8. Nhân sự và chấm công
+## Kiểm thử local
 
-1. **Nhân sự.** Admin tạo và xem danh sách nhân viên, đổi vai trò, khóa hoặc mở khóa tài khoản. API DELETE dùng khóa tài khoản để giữ lịch sử. Khi đổi vai trò hoặc trạng thái, phiên HTTP cũ mất hiệu lực và Socket.IO của tài khoản bị ngắt.
-2. **Ngày công.** Chấm vào và chấm ra là hai thao tác riêng theo ngày tại Việt Nam. Gửi lặp cùng thao tác trả về bản ghi đã có. Báo cáo tháng hiển thị ngày có mặt, đúng giờ, đi trễ và thiếu giờ ra. Dữ liệu lịch sử vẫn được giữ và các ngày cũ được tổng hợp theo lần chấm vào đầu tiên. Nhận diện khuôn mặt và GPS hiện được kiểm tra ở trình duyệt.
-3. **XAMPP và kiểm thử.** Đã sao lưu restaurant_db và thêm cột/chỉ mục. Prisma xác nhận schema khớp, số tài khoản và bản ghi chấm công khớp trước và sau. Đã build frontend, kiểm tra cú pháp backend và kiểm thử chấm công đồng thời, gửi lại, tổng hợp tháng, phân quyền và thu hồi HTTP/Socket.IO trên DB riêng.
-4. **Kiểm thử cuối.** Quét QR bằng điện thoại thật và thử in hóa đơn trên máy in vật lý đã được hoãn. Camera và GPS chưa được thử trên thiết bị thật.
+| Phạm vi | Kết quả lần chạy gần nhất |
+| --- | --- |
+| Backend | 11 kịch bản tích hợp đạt trên MySQL riêng với 5 vai trò và khách vãng lai. Bao gồm QR, POS, bếp, đặt bàn đồng thời, thanh toán, voucher, đánh giá và chấm công. Gemini và IPN được mô phỏng. |
+| Frontend | 11 ca kiểm thử (`splitBill.test.js`, `bankTransfer.test.js`, `profileStatus.test.js`) đạt. ESLint và Vite build đạt. Gói JS chính khoảng 107.8 KB gzip. Các gói chấm công và 3D tải riêng vẫn có cảnh báo kích thước. |
+| Socket.IO | Thử riêng 8 kết nối, ngắt 1, gửi 7 đơn đồng thời, kết nối lại và đối chiếu đủ đơn cùng tổng tiền. |
+| Web local | Trang chủ và API thực đơn trả HTTP 200. Đã mở dashboard và màn hình bàn trong trình duyệt. |
 
-## 9. Voucher, đánh giá món và đối soát VNPAY
+- Backend dùng `npm test` trong `backend` với `TEST_DATABASE_URL` trỏ đến database kiểm thử riêng đã áp dụng migration. [Bộ test](backend/test/restaurant.test.cjs) kiểm tra tên database và tạo dữ liệu thử.
+- Frontend chạy `node --test test/*.test.js`, `npm run lint` và `npm run build` trong `frontend`. [CI](.github/workflows/ci.yml) chạy kiểm tra backend, migration, test API, lint và build frontend. Test unit frontend hiện chạy riêng.
 
-1. **Voucher cho giỏ online.** Admin quản lý tại /admin/vouchers. POST /api/vouchers/apply tính thử từ giá DB. POST /api/orders kiểm tra lại mã, ghi tăng lượt dùng và tạo đơn trong cùng transaction. Phần trăm làm tròn xuống đến đồng và tiền giảm tối đa bằng tạm tính. Đơn lưu tạm tính, số giảm, mã và tổng thực trả. Lượt voucher được ghi khi tạo đơn thành công; tính năng chưa có hoàn lượt voucher khi hủy đơn.
-2. **Đánh giá.** Khách hàng đánh giá hoặc sửa đánh giá trong lịch sử đơn hoàn tất. Mỗi tài khoản có một đánh giá cho mỗi món đủ điều kiện. GET /api/menu trả điểm trung bình và số đánh giá.
-3. **VNPAY.** Máy chủ tạo URL cho chủ đơn hoặc khách có token thanh toán của đơn và lấy số tiền từ tổng sau giảm. Đăng ký URL IPN công khai HTTPS trỏ tới /api/payment/vnpay_ipn trong cấu hình merchant. VNP_RETURN_URL tiếp tục trỏ tới trang /payment-result của frontend. Chỉ IPN ghi kết quả vào DB, Return URL đọc trạng thái. Đơn VNPAY chờ đối soát chưa vào bếp và không thể được thu tiền qua thao tác trả bàn. Callback gửi lại chỉ ghi một giao dịch, sai số tiền không ghi thanh toán.
-4. **Kiểm thử và XAMPP.** Đã build frontend, kiểm tra cú pháp backend và kiểm thử trên DB riêng. Prisma xác nhận schema restaurant_db đã đồng bộ sau khi sao lưu, số bản ghi các bảng kiểm tra đều khớp. Giao dịch VNPAY thử bằng callback mô phỏng. Còn cần chạy qua cổng sandbox với IPN công khai và xác nhận giao diện voucher, đánh giá trên trình duyệt trong đợt kiểm thử cuối.
+<a id="con-mo"></a>
+## Các mục còn mở
 
-## 10. Bàn giao cuối
+Xem bảng tổng hợp cuối Đợt 22 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
-Xem [PROJECT_CONTEXT_2.md](PROJECT_CONTEXT_2.md) để biết luồng AI đặt bàn, migration, CI và các ca còn chờ kiểm tra.
+## Đợt 7 · Chuẩn hóa local
+
+Đã khai báo tiếng Việt, thay favicon, chỉnh nhãn quản trị, định dạng tiền và thời gian, kiểm tra mã bàn và giới hạn trường menu QR. Seed yêu cầu xác nhận database và chạy trong transaction.
+
+## Đợt 8 · Thu ngân và lịch bàn
+
+- ADMIN và CASHIER chuyển toàn bộ đơn sang bàn trống hoặc gộp vào lượt đang mở, mang theo các khoản thu và yêu cầu chờ. Khách quét lại QR bàn đích. Không gộp hai lượt đều có đặt chỗ đã nhận bàn.
+- Thu một phần theo thứ tự mã đơn tăng dần. Payment có trạng thái TABLE_RECEIPT lưu phần thu theo đơn. Hóa đơn hỗn hợp dùng MIXED. Dashboard ghi nhận doanh thu khi đơn đã trả đủ. Chia tiền theo món phân bổ số còn thiếu theo tỷ lệ giá.
+- Nhân viên đánh dấu NO_SHOW sau 15 phút trễ khi đủ điều kiện hủy. MoMo đối chiếu thủ công theo mã ORDER. VNPAY yêu cầu đủ cấu hình, chờ xác minh Sandbox.
+- Hóa đơn ghi phương thức bằng tiếng Việt, liệt kê từng khoản thu tại bàn và số dư của đơn thu dở. Đổi mã đơn sẽ tải lại hóa đơn, quá 12 giây có thể thử lại. Nếu tạo đơn thành công nhưng mở VNPAY lỗi, giỏ hàng nhắc thử lại trên chính mã đơn đó.
+
+### Checklist Đợt 8 và việc chuyển tiếp cho sáng hôm sau
+
+Chỉ thử local với dữ liệu demo. Ghi mã đơn, thiết bị và kết quả khi thử. Chưa push hoặc triển khai.
+
+- [ ] **Đợt 8 · Thu ngân** Tạo đơn 150.000 ₫, thu tiền mặt 50.000 ₫. In thử, kiểm tra còn 100.000 ₫. Chuyển bàn, quét lại, gọi thêm khi thu ngân đang xem hóa đơn. Kiểm tra số dư mới trước khi thu nốt bằng chuyển khoản, đối chiếu báo cáo và thử QR phiên cũ.
+- [ ] **Đợt 8 · Lịch và voucher** Thử gộp hai bàn đều có khách đặt trước (phải bị chặn), kiểm tra mốc trễ 15 phút và kiểm tra hủy đơn có voucher chỉ hoàn lượt một lần.
+- [ ] **Đợt 8 · Thanh toán** Kiểm tra đối chiếu mã ORDER của MoMo thủ công. Thử lỗi mở VNPAY rồi mở lại cùng mã đơn. Với lỗi “Website này chưa được phê duyệt” tại trang Sandbox, chủ tài khoản kiểm tra trạng thái merchant, môi trường và cặp cấu hình. Nếu vẫn lỗi, gửi mã tra cứu và thời điểm cho VNPAY. Chưa rõ nguyên nhân. Không gửi khóa bí mật. IPN thật chờ HTTPS công khai.
+- [ ] **Đợt 7 · Giao diện** Tắt dịch tự động, rà chữ hoa, nhãn, menu, hộp thoại, trạng thái tải và lỗi trên điện thoại, tablet và máy tính. Rà quyền 5 vai trò và dữ liệu nhập sai ở các biểu mẫu còn lại.
+- [ ] **Đợt 1–6 · Thiết bị và dịch vụ** Thử hai điện thoại cùng bàn qua Wi-Fi, máy in, camera và GPS. Kiểm tra Google Login, Gemini, áp voucher và đánh giá món trên trình duyệt.
+- [ ] **Sau khi duyệt triển khai** Kiểm tra CI, nhánh Vercel và Render, lỗi 404/500, IPN Sandbox và quét QR qua 4G trên dthynh.shop. Chỉ push dev khi được duyệt, không push main.
+
+## Đợt 9 · Mở lại VietQR
+
+Giỏ hàng và Hồ sơ → Đơn hàng dùng chung thông tin chuyển khoản và mã VietQR. Khi ảnh lỗi, khách có thể tải lại hoặc xem thông tin nhập tay. Dựa trên trạng thái đã tải, ẩn mã cho đơn đã trả, đã hủy, có lượt bàn hoặc có khoản thu tại bàn. Đợt 10 đã bổ sung đồng bộ trạng thái giỏ hàng. Không tự xác nhận tiền về.
+
+Đã qua 2 test tạo URL và lọc đơn VietQR, 4 test chia tiền, lint và build. Chưa thử giao diện hay quét QR thật. URL VNPAY local trỏ Sandbox và đường dẫn trả về khớp /payment-result, chưa xác minh merchant.
+
+## Đợt 10 · Đồng bộ thanh toán và giỏ hàng trên điện thoại
+
+- POST /api/orders/payment-status kiểm tra chủ đơn hoặc token khách vãng lai. Giỏ hàng hỏi khi mở, quay lại tab và sau mỗi 15 giây khi hiển thị. Khi không xác minh được, tạm ẩn hướng dẫn chuyển tiền. Đơn khách BANK/MOMO cũ thiếu token cần đối chiếu tại quầy, không đặt lại.
+- Giỏ hàng chuyển bố cục dưới 768 px. Chrome headless với dữ liệu mẫu ở 360, 390 và 1280 px không tràn ngang. Trang chủ trì hoãn tải ảnh sau 4 món đầu, tải Pannellum khi mở tour.
+- 12 kịch bản API trên MySQL thử riêng, gồm 5 vai trò và khách vãng lai, đều qua. 6 test frontend, lint và build đạt. Chưa đo tốc độ mạng thực tế.
+
+## Đợt 11 · Kiểm tra trước bảo vệ
+
+- Trang chủ, Hồ sơ, voucher và sơ đồ bàn phân biệt đang tải, lỗi và danh sách trống. Trang kết quả VNPAY phân biệt mất kết nối với giao dịch thất bại. Đây là thay đổi hiển thị, chưa giải quyết trạng thái phê duyệt merchant.
+- Dashboard có nút làm mới. Báo cáo theo ngày tạo đơn tại Việt Nam, chỉ tính đơn đã thu đủ và chưa hủy. Hóa đơn bàn dùng cùng tên phương thức với hóa đơn đơn lẻ, ghi số đã thu và còn phải thu.
+- Đã qua 12 kịch bản API với MySQL test riêng, gồm đối chiếu 2 hóa đơn sau thu một phần, chuyển và gộp bàn. 6 kiểm thử frontend, lint và build đạt. Chrome headless giả lập mất API đã kiểm tra trang chủ và kết quả thanh toán. Chưa chạy toàn bộ UI 5 vai trò trên máy thật.
+
+### Kịch bản demo 5 vai trò (khoảng 10 phút)
+
+Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và các phiên trình duyệt riêng để tránh ghi đè đăng nhập. Dùng số liệu mẫu, không chuyển tiền thật.
+
+1. **ADMIN** vào `/dashboard`, chọn hôm nay, làm mới và ghi lại doanh thu cùng số đơn đã thu đủ. Đảm bảo không có đơn khác thay đổi trong lúc đối chiếu.
+2. **CUSTOMER** đặt bàn cho 2 khách trên trang chủ, chọn giờ sau hiện tại 10–15 phút. Vào `/profile` kiểm tra lịch. Có thể thử tìm món không tồn tại rồi xóa bộ lọc.
+3. **STAFF** vào `/admin/orders?tab=reservations`, duyệt, chọn bàn đủ ghế và bấm “Khách đã đến”. Xác nhận đã mở đúng bàn.
+4. **CASHIER** mở `/tables`, hiển thị QR và PIN. Khách dùng điện thoại cùng Wi-Fi quét QR, nhập PIN rồi gửi một đơn. Nếu không có điện thoại, mở đường dẫn QR trong cửa sổ riêng và ghi rõ đây là mô phỏng. Thu ngân tạo thêm một đơn POS chưa thu cho cùng bàn.
+5. **CHEF** vào `/kitchen`, kiểm tra hai đơn, bắt đầu nấu và hoàn tất. Quay lại thu ngân để chỉ ra hoàn tất chế biến chưa đồng nghĩa đã thanh toán.
+6. **CASHIER** thử thu một phần nhỏ hơn giá trị đơn đầu. Ví dụ hai đơn 100.000 ₫ và 50.000 ₫, thu trước 30.000 ₫ thì còn 120.000 ₫. Làm mới báo cáo, doanh thu chưa tăng. Thu phần còn lại bằng phương thức khác trên dữ liệu demo. In xem trước hóa đơn, kiểm tra dư 0 ₫, bàn trống và phiên QR cũ không gửi thêm được.
+7. **ADMIN** làm mới báo cáo. Với ví dụ trên, doanh thu tăng 150.000 ₫ và số đơn tăng 2. Nếu dùng giá khác, so với tổng hai đơn sau giảm giá. Không cộng tiền thu trước lần nữa.
+
+### Việc chủ dự án cần chuẩn bị
+
+- Kiểm tra trạng thái website trong tài khoản VNPAY Sandbox. Nếu vẫn bị từ chối, dùng mã tra cứu và giờ giao dịch khi liên hệ hỗ trợ. Không gửi khóa bí mật vào chat.
+- Chuẩn bị hai điện thoại, kết nối Wi-Fi, máy in nếu có, tài khoản Google thử nghiệm và quyền camera/GPS. Đối chiếu người nhận VietQR và MoMo trước mọi thử nghiệm. Dừng trước khi chuyển tiền thật.
+- Khi muốn triển khai, xác nhận quyền quản lý Vercel, Render, Aiven và nhánh theo dõi. Hiện giữ local, chưa push.
+
+## Đợt 12 · Kiểm thử Chrome và bố cục
+
+- Chạy hai lượt trên Chrome với MySQL demo tách biệt. CUSTOMER gửi yêu cầu, STAFF duyệt và đón khách, CASHIER mở đường dẫn QR và tạo POS, CHEF nấu và hoàn tất, ADMIN làm mới báo cáo. Mỗi lượt 2 đơn tổng 95.000 ₫, thu 10.000 ₫ rồi 85.000 ₫. Dashboard từ 0 lên 95.000 ₫ rồi 190.000 ₫, tương ứng 4 đơn. Đây là dữ liệu test, không phải giao dịch ngân hàng.
+- Khách mở đường dẫn lấy từ QR trên phiên Chrome riêng ở 390 px và nhập PIN. Lượt thứ hai xác nhận trang khách bỏ lời mời gọi thêm và ẩn biểu mẫu sau chốt bàn. Không dùng camera thật.
+- Đo Dashboard ở 320, 360, 390, 768, 1024, 1200, 1280, 1350, 1366, 1440, 1536 và 1650 px, không thấy tràn ngang. Thu gọn thanh điều hướng, chỉnh ngày, thẻ tổng quan và biểu đồ theo số phần nguyên. Bố cục đơn, lịch bàn và nhân sự chuyển thành thẻ trên màn hình nhỏ.
+- Chat và liên hệ nổi chỉ hiện trên trang chủ. Trên điện thoại mở chat để thấy liên hệ. Ảnh đầu trang dùng ảnh món có sẵn làm dự phòng khi ảnh ngoài không tải. Trong phiên thử đã chặn dịch vụ ngoài.
+- Mô phỏng ngắt API ở voucher, Hồ sơ và sơ đồ bàn, sau khi nối lại đã bấm Thử lại và thông báo lỗi biến mất. 6 test frontend, lint và build đạt.
+
+## Đợt 13 · Trang chủ, báo cáo, thu ngân và bếp
+
+- Trang chủ dùng ảnh gà nướng có sẵn, chữ và nút mới, thẻ món và ưu đãi đồng bộ. Bổ sung viền khi dùng bàn phím và hỗ trợ giảm chuyển động.
+- Báo cáo doanh thu theo ngày tạo đơn ở Việt Nam. So với kỳ liền trước cùng số ngày. Khi chọn một ngày, mỗi cột là hai giờ. Tỷ lệ phương thức tính theo số đơn thu đủ, đơn MIXED tách riêng. Không dùng biểu đồ này để đối soát số tiền mỗi ngân hàng.
+- GET /api/tables/floor dành cho ADMIN và CASHIER. Sơ đồ hiện phút mở bàn và tiền chưa thu trừ các khoản đã nhận. Tải lại theo sự kiện và mỗi phút khi mở trang. Bếp đánh dấu chờ lâu sau 20 phút kể từ lúc tạo đơn, đồng hồ cập nhật mỗi 15 giây.
+- Đã qua 12 kịch bản API, 6 test frontend, lint và build. Chrome chạy hai lượt demo 5 vai trò với MySQL thử riêng, 4 đơn tổng 190.000 ₫. Đo 360, 390, 768, 1280 và 1366 px trên trang chủ, báo cáo, bàn và bếp. QR mở bằng đường dẫn trong trình duyệt.
+
+## Đợt 14 · Trải nghiệm khách và quản trị
+
+- Trang chủ có bộ chọn tối đa 4 món có ảnh và nút thêm vào giỏ. Đăng nhập và đăng ký dùng ảnh nội bộ, có nút hiện mật khẩu. Giỏ dùng danh sách món, tạm tính, giảm giá và tổng. Hồ sơ có lối tắt, lịch sử dạng thẻ trên điện thoại. QR tại bàn có nút tăng giảm. Chat có gợi ý điền sẵn, khách tự gửi.
+- Thực đơn, nhân sự, ưu đãi dùng ManagementHeader, hiển thị thống kê theo dữ liệu đang có. Voucher xếp thành thẻ trên màn hình nhỏ.
+- Chrome kiểm tra trang chủ và đăng nhập ở localhost:5173. Database demo riêng dùng cho các thao tác ghi. 5 vai trò đi qua đặt bàn, QR, POS, bếp và chốt 95.000 ₫. Tạo voucher 10%, giảm 290.000 ₫ còn 261.000 ₫, mở lại VietQR từ Hồ sơ. Chưa chuyển tiền thật. 6 kiểm thử frontend, lint và build đạt.
+
+## Đợt 15 · Bố cục quản trị
+
+- Sidebar theo vai trò, thu gọn trên desktop và mở dạng ngăn kéo dưới 992 px. Thanh đầu trang có tài khoản, đăng xuất và số yêu cầu phục vụ cho thu ngân và quản trị viên. Các trang quản trị dùng chung bố cục và kiểu hộp thoại.
+- Dashboard có bộ lọc nhanh hôm nay, 7 ngày, 30 ngày và tháng này. Biểu đồ tròn đếm số đơn đã thu đủ theo phương thức. Báo cáo hiển thị so sánh kỳ trước, bàn đang phục vụ và bàn trống, 5 đơn mới nhất liên kết về bộ lọc mã đơn, ảnh và thứ hạng món bán chạy. Khu vực dự báo AI dùng màu quản trị.
+- Chrome kiểm tra luồng 5 vai trò với 2 đơn đã thu tổng 95.000 ₫, menu từng vai trò, mở ngăn kéo bằng nút và đóng bằng Escape. Đo 8 trang quản trị ở 390, 768, 1024 và 1366 px. 12 kịch bản API, 6 kiểm thử frontend, lint và build đạt.
+
+## Đợt 16 · Chuẩn hóa hệ thống giao diện (Gói P0)
+
+- Tham chiếu bộ quy chuẩn `ui-ux-pro-max-skill` (Basic Version) để chuẩn hóa lớp nền giao diện trong `frontend/`: hợp nhất design tokens trong [App.css](frontend/src/App.css), nạp cặp font tiếng Việt **Be Vietnam Pro** và **Playfair Display** tại [index.html](frontend/index.html), thay thế `'Times New Roman', serif` ở các trang khách hàng và đồng bộ màu header [StaffCheckIn.css](frontend/src/pages/StaffCheckIn.css) theo Navy quản trị.
+- Cài `lucide-react` trong `frontend/package.json` và thay thế toàn bộ icon `bi-*` bị thiếu, ký tự Unicode thô ở sidebar [MyNavbar.jsx](frontend/src/components/MyNavbar.jsx) và emoji trong UI/toast sang bộ SVG thống nhất trên toàn bộ màn hình khách hàng và quản trị.
+- Vá A11y và điều hướng: nâng vùng chạm tối thiểu `44×44 px` cho `.stepper14 button` và các nút thao tác trang chủ; bỏ ảnh nền Unsplash và `backgroundAttachment: 'fixed'` ở mục VR360 [HomePage.jsx](frontend/src/pages/HomePage.jsx) sang ảnh nội bộ `/uploads/seed/bun-cha.jpg`; gắn liên kết hợp lệ có `aria-label` ở footer; đổi badge `Xem 3D` ở [MenuPage.jsx](frontend/src/pages/MenuPage.jsx) sang `<button>`; bổ sung nút chuyển qua lại `/kitchen` ↔ `/checkin` cho vai trò `CHEF` trên [KitchenPage.jsx](frontend/src/pages/KitchenPage.jsx) và [StaffCheckIn.jsx](frontend/src/pages/StaffCheckIn.jsx).
+- Xóa `frontend/src/pages/ReservationPage.jsx` do không còn sử dụng (chức năng đã gộp vào [AdminOrderPage.jsx](frontend/src/pages/AdminOrderPage.jsx)).
+- Kiểm thử sau chỉnh sửa cuối cùng: 6 kiểm thử frontend (`splitBill.test.js`, `bankTransfer.test.js`), `npm run lint` và `npm run build` đạt (`3059 modules transformed`). Chỉ sửa `frontend/`, chưa chạy lại kiểm thử backend và chưa kiểm tra trực tiếp trên trình duyệt cho Đợt 16.
+
+## Đợt 17 · Trải nghiệm khách hàng (Gói P1)
+
+- **Trang chủ**: bổ sung skeleton cards cho `Món nổi bật` ([HomeHighlights.jsx](frontend/src/components/HomeHighlights.jsx)) và lưới thực đơn trong lúc tải tại [HomePage.jsx](frontend/src/pages/HomePage.jsx) (tôn trọng `prefers-reduced-motion`). Đồng bộ hiển thị số lượng đã có trong giỏ hàng ở hero spotlight, thẻ `Món nổi bật` và lưới thực đơn kèm bộ tăng giảm trực tiếp `.stepper14` tại [HomePage.jsx](frontend/src/pages/HomePage.jsx) và [HomePage.css](frontend/src/pages/HomePage.css).
+- **Gọi món tại bàn (QR)**: tách 2 tab `Thực đơn` và `Món đã gọi & Chia tiền` trên [TableOrderPage.jsx](frontend/src/pages/TableOrderPage.jsx) và [TableOrderPage.css](frontend/src/pages/TableOrderPage.css) (giữ tab đơn bàn gắn DOM bằng `hidden` để bảo toàn phân bổ chia hóa đơn [TableBillSplit.jsx](frontend/src/components/TableBillSplit.jsx)). Đưa thông báo kết quả/lỗi gửi món về thanh neo sát trên thanh đáy `.fixed-bottom`, kèm lối tắt `Xem đơn đã gọi` và nút đóng đạt vùng chạm `44×44 px`.
+- **Giỏ hàng**: thêm `setAllChecked` trong [CartContext.jsx](frontend/src/context/CartContext.jsx) và hộp kiểm `Chọn tất cả` (hỗ trợ trạng thái bán chọn `indeterminate`) tại [CartPage.jsx](frontend/src/pages/CartPage.jsx); cấu hình thanh tóm tắt `.basket-bill` bám dính ở đáy cột món ăn (kèm nút nhảy tới biểu mẫu trên màn hình nhỏ) và cột đặt bàn bám dính trên màn hình lớn cùng dòng tổng thanh toán ngay trên nút xác nhận tại [CartPage.css](frontend/src/pages/CartPage.css).
+- **Hồ sơ khách hàng**: tách logic ánh xạ trạng thái đơn hàng và đặt bàn sang [profileStatus.js](frontend/src/utils/profileStatus.js), gộp nhãn trùng lặp (như `Hoàn tất · Đã thanh toán` và `Đã hủy` khi đơn hủy chưa phát sinh hoàn tiền), chuyển badge sang bố cục ngang gọn và bổ sung nhãn di động cho cột trạng thái/chi tiết món ở [ProfilePage.jsx](frontend/src/pages/ProfilePage.jsx) và [ProfilePage.css](frontend/src/pages/ProfilePage.css).
+- Kiểm thử sau chỉnh sửa cuối cùng: thêm 5 ca kiểm thử ở [profileStatus.test.js](frontend/test/profileStatus.test.js); toàn bộ 11 kiểm thử frontend (`node --test test/*.test.js`), `npm run lint` và `npm run build` đạt (`3060 modules transformed`). Chỉ sửa `frontend/`, chưa chạy lại kiểm thử backend và chưa kiểm tra trực tiếp trên trình duyệt cho Đợt 17.
+
+## Đợt 18 · Vận hành và quản trị (Gói P2)
+
+- **Modal xác nhận thay `window.confirm`**: thêm component dùng chung [ConfirmModal.jsx](frontend/src/components/ConfirmModal.jsx) và thay toàn bộ `window.confirm` ở [TableManagerPage.jsx](frontend/src/pages/TableManagerPage.jsx) (chuyển/gộp bàn, xác nhận thu tiền, xóa bàn), [AdminOrderPage.jsx](frontend/src/pages/AdminOrderPage.jsx) (đối chiếu MoMo, hủy đơn, khách không đến `NO_SHOW`, từ chối đặt bàn) và [MenuPage.jsx](frontend/src/pages/MenuPage.jsx) (xóa món). Tạm ẩn modal cha khi mở `ConfirmModal` để tránh chồng backdrop.
+- **Tối ưu tải 3D ở thực đơn quản trị**: chuyển `@google/model-viewer` tại [MenuPage.jsx](frontend/src/pages/MenuPage.jsx) sang dynamic import khi mở hộp thoại xem 3D, chỉ gắn `<model-viewer>` khi modal mở và có đường dẫn mô hình.
+- **Thời gian chờ `Yêu cầu tại bàn`**: hiển thị thời gian chờ (tính theo `requestedAt` qua `useClock` / `minutesSince`) ở danh sách `Yêu cầu tại bàn` trên [TableManagerPage.jsx](frontend/src/pages/TableManagerPage.jsx) và [TableManagerPage.css](frontend/src/pages/TableManagerPage.css), tự động đổi màu cảnh báo khi chờ từ 5 phút trở lên.
+- **Dashboard báo cáo**: bổ sung skeleton cho thẻ tổng quan ca và vùng báo cáo khi đang tải, cùng tooltip định dạng tiền VND cho biểu đồ cột doanh thu và đơn theo phương thức tại [DashboardPage.jsx](frontend/src/pages/DashboardPage.jsx) và [DashboardPage.css](frontend/src/pages/DashboardPage.css).
+- **Chuẩn hóa bảng chấm công**: áp dụng bố cục `.management`, [ManagementHeader](frontend/src/components/ManagementHeader.jsx) kèm số liệu tổng hợp/nút làm mới, badge trạng thái `Đúng giờ` / `Đi trễ` / `Chưa có giờ ra` / `Thiếu giờ ra` và thẻ mobile dưới `768 px` tại [AdminTimekeepingPage.jsx](frontend/src/pages/AdminTimekeepingPage.jsx) và [AdminTimekeepingPage.css](frontend/src/pages/AdminTimekeepingPage.css).
+- Kiểm thử sau chỉnh sửa cuối cùng: 11 kiểm thử frontend (`node --test test/*.test.js`), `npm run lint` và `npm run build` đạt (`3062 modules transformed`, chunk `MenuPage` `9.41 kB` tách riêng khỏi chunk `model-viewer`). Chỉ sửa `frontend/`, chưa chạy lại kiểm thử backend và chưa kiểm tra trực tiếp trên trình duyệt cho Đợt 18.
+
+## Đợt 19 · Phối màu Indochine hiện đại
+
+Đã có giao diện Indochine trên local. Kiểm thử lại đã qua luồng phục vụ chính. Hai lỗi phát hiện trên Dashboard và tab QR đã sửa và xác nhận lại trên Chrome. Mục tiêu là giúp trang khách có bản sắc rõ hơn và giữ thông tin vận hành dễ đọc khi demo. Phạm vi dự kiến là giao diện frontend local trên nhánh `dev`.
+
+1. **Gom token đang có.** Mở rộng `frontend/src/App.css` với token cho nền, bề mặt, chữ, viền, nút chính, focus và trạng thái. Giữ Playfair Display cho tiêu đề phía khách và Be Vietnam Pro cho giao diện. Rà màu khai báo cứng trong CSS theo trang và ánh xạ token vào biến Bootstrap của nút, biểu mẫu, bảng và hộp thoại.
+2. **Làm rõ thay đổi ở phía khách.** Ưu tiên banner trang chủ và bố cục đăng nhập, tận dụng ảnh món hiện có. Dùng xanh rêu `#14352A`, kem `#FAF6EF` và cam đất nung `#B84312`. Đồng bộ QR tại bàn, giỏ hàng, thanh toán và hồ sơ. Giữ dễ thấy nút gửi món, tổng tiền và thông tin thanh toán, với nền trắng quanh mã QR.
+3. **Đổi màu nhẹ ở phía vận hành.** Dùng xanh rêu trầm cho sidebar và đầu trang, nền sáng `#F4F6F8` cho nội dung. Giữ nhãn và màu trạng thái như Đang chờ, Đã thu, Đã hủy. Ưu tiên độ rõ của mã đơn, thời gian chờ và cảnh báo trên màn hình bếp. Rà cả màu Chart.js, tooltip, modal và badge.
+4. **Kiểm tra độ tương phản.** Mục tiêu tối thiểu 4,5:1 cho chữ thường, kể cả hover và focus. Vàng đồng `#C9933B` đạt khoảng 4,91:1 trên xanh rêu và 2,53:1 trên kem. Dùng vàng đồng làm điểm nhấn trang trí trên kem hoặc chữ trên nền xanh rêu. Chữ trắng trên cam đất nung đạt khoảng 5,46:1.
+5. **Xác nhận trước khi chốt.** Chạy lint, kiểm thử frontend và build. Mở `localhost:5173` trên Chrome ở màn hình điện thoại và máy tính, chụp trước/sau cho trang chủ, đăng nhập và Dashboard. Kiểm tra các mục còn thiếu từ Đợt 16–18. Dùng dữ liệu demo riêng chạy luồng nhập PIN và gửi món → bếp → thu ngân → hóa đơn. Kiểm tra thêm bàn phím, lỗi, trạng thái đang tải và màn hình trống. Ghi kết quả vào tài liệu khi đã thử.
+
+
+### Kết quả kiểm thử lại Đợt 19
+
+- Chrome đăng nhập đủ 5 vai trò trên MySQL demo riêng. Đặt bàn, nhập PIN, gọi món qua QR, thêm đơn POS và hoàn tất món ở bếp. Thử hủy hộp thoại xác nhận, thu 10.000 ₫ rồi thu 85.000 ₫. Hóa đơn và Dashboard khớp hai đơn với tổng 95.000 ₫. Đã kiểm tra nội dung bản in trên trình duyệt. Sau chốt bàn, phiên QR báo kết thúc.
+- 11 kiểm thử frontend, 12 kịch bản API, lint và build đều đạt. Trang chủ hiển thị skeleton, báo lỗi khi mô phỏng API trả 500 và phục hồi qua nút Thử lại. Nút chính ở trang chủ và đăng nhập đạt 5,46:1, mục sidebar đang chọn đạt 10,67:1.
+- Hai thẻ Tổng doanh thu và Đơn đã thu đủ đã dùng chữ trắng cho tiêu đề và số liệu. Chrome xác nhận màu hiển thị trên cả hai thẻ.
+- Chrome xác nhận phím mũi tên trái, phải, Home và End đổi tab QR, chuyển focus và hiện bảng nội dung tương ứng ở chiều rộng 390 px.
+
+## Đợt 20 · Trang chủ và thực đơn
+
+- Banner giữ ảnh món và hai hành động Đặt bàn, Xem thực đơn. Phần món nổi bật chuyển xuống dưới, ưu tiên một ảnh lớn và các món đi kèm, dùng ảnh và giá từ dữ liệu hiện có.
+- Thanh thực đơn bám bên dưới điều hướng khi cuộn. Tìm món có dấu hoặc không dấu, lọc đồ ăn và đồ uống, xem số phần và mở giỏ. Giữ trạng thái đang tải, lỗi và thử lại. Chỉ hiện sao ở món đã có đánh giá.
+- Giữ biểu mẫu đặt bàn và voucher công khai có mức giảm, đơn tối thiểu và hạn dùng. Địa chỉ, chỉ đường, điện thoại và nút tour 360° nằm cùng khối liên hệ.
+- Chrome tại localhost:5173 kiểm tra bố cục ở 360, 390, 768 và 1366 px. Đã mở và đóng biểu mẫu đặt bàn, thêm món, tìm không dấu, lọc và mở giỏ. Kiểm tra đích nút chỉ đường và mở hộp thoại 360° tại 390 px. Chưa kiểm tra tour tải từ CDN trong lượt này. 11 kiểm thử frontend, lint và build đạt.
+
+## Đợt 21 · QR tại bàn với thu ngân duyệt đơn đầu
+
+- Nhân viên mở bàn. Khách quét QR cố định, chọn món và bấm Gửi món. Khách không cần nhập PIN. Thu ngân mở **Bàn & Thu ngân → Đơn QR đầu tiên chờ duyệt** để xem món, số lượng và tổng tiền rồi chọn **Duyệt và gửi bếp** hoặc **Từ chối**.
+- Cho tới khi duyệt, yêu cầu chưa vào màn hình bếp hay hóa đơn. Sau khi duyệt, các đơn tiếp theo từ cùng trình duyệt đi thẳng vào bếp. Nếu khách mở trình duyệt khác hoặc xóa dữ liệu trình duyệt, đơn đầu tiên cần duyệt lại. Khi trả bàn, các token của lượt cũ hết hiệu lực. QR đã in vẫn dùng cho lượt mới nếu giữ nguyên URL và khóa ký.
+- Migration `20261217100000_table_guest_approval` đã áp dụng trên MySQL local `restaurant_db`. Kiểm thử API bằng MySQL demo riêng đạt, gồm duyệt, từ chối, gửi lại, gọi thêm và chốt bàn. 11 kiểm thử frontend, lint và build đạt. Chrome mô phỏng điện thoại đã thử từ trang QR đến khi thu ngân duyệt, bếp nhận món, khách gọi thêm và trả bàn.
+
+## Đợt 22 · Northflank Sandbox
+
+- Repo chung tkynhdev/Viet_Restaurant, nhánh demo-northflank từ dev. Kiểm tra quyền GitHub và giá 0 USD của Sandbox trước khi tạo tài nguyên.
+- Backend dùng build context backend, Dockerfile.northflank, cổng 5000. Cấp DATABASE_URL tới MySQL 8 riêng restaurant_demo, JWT_SECRET và TABLE_QR_SECRET ngẫu nhiên ổn định (ít nhất 32 ký tự), FRONTEND_URL là origin HTTPS của frontend. Khi khởi động chạy migrate deploy.
+- Sau migration, chạy node prisma/seed.js một lần trong container backend với DEMO_INIT=restaurant_demo và DEMO_PASSWORD ngẫu nhiên 16–72 byte qua secret tạm. Các tài khoản demo dùng chung mật khẩu này, chỉ chia sẻ nội bộ. Gỡ hai biến sau khi nạp. Ảnh mẫu nằm trong image, ảnh tải mới cần cấu hình Cloudinary để lưu qua lần deploy tiếp theo.
+- Frontend dùng build context frontend, Dockerfile.northflank, cổng 80. Truyền build arg VITE_API_URL là origin HTTPS thực của backend, bỏ dấu / cuối. Build lại khi đổi API. QR lấy origin trang đang mở.
+- Docker local đã qua 7 migration, seed 8 bàn và 15 món, chặn nạp lại, API menu và 15 ảnh tải được. Nginx trả trang React khi mở trực tiếp đường dẫn QR. 12 kịch bản API và 11 test frontend đạt. URL API thử build là địa chỉ giả, cần build lại trên cloud.
+
+### Bảng việc chưa hoàn thành
+
+| Đợt | Cần kiểm tra |
+| --- | --- |
+| 1–6 | Quét QR bằng hai điện thoại thật cùng Wi-Fi, in giấy, chấm công camera/GPS, Google Login, Gemini và đánh giá món trên UI |
+| 7 | Chủ tài khoản kiểm tra VNPAY Sandbox báo website chưa được phê duyệt. Chưa có xác nhận IPN thực tế |
+| 7, 9 | So sánh VietQR giỏ hàng và Hồ sơ với ứng dụng ngân hàng, dừng trước khi chuyển tiền thật |
+| 8 | Thử chuyển/gộp bàn, chia theo món, NO_SHOW, hoàn voucher, MoMo thủ công và mở lại VNPAY trực tiếp trên giao diện |
+| 10 | Thử hủy đơn, mất mạng và cập nhật thanh toán giỏ hàng giữa hai thiết bị. Kiểm tra tour 360° qua CDN. AR và chấm công còn gói JS trên 500 KB |
+| 11, 12 | Đối chiếu bản in thật và kiểm tra thiết bị cảm ứng, nhất là bảng chấm công, voucher có nhiều dòng, tên dài và menu thu gọn |
+| Sau duyệt | CI, Vercel, Render, Aiven, dthynh.shop, IPN HTTPS và QR qua 4G vẫn hoãn. Chỉ push dev khi được duyệt |
+| 13 | Thử trong ca đông với nhiều bàn, đơn bếp trên 20 phút. |
+| 14 | Kiểm tra đăng ký tài khoản thật, gợi ý chatbot với Gemini, thanh toán thực và thao tác QR trên điện thoại cảm ứng. |
+| 16 | Kiểm tra trực quan trên trình duyệt (desktop & mobile) hệ icon `lucide-react`, font Be Vietnam Pro/Playfair Display, luồng `CHEF` giữa `/kitchen` ↔ `/checkin`. |
+| 17 | Kiểm tra trực quan trên trình duyệt (desktop & mobile) skeleton & stepper giỏ hàng Trang chủ, 2 tab & thông báo đáy ở `TableOrderPage`, Chọn tất cả & tóm tắt bám dính ở `CartPage`, badge trạng thái gọn ở `ProfilePage`. |
+| 18 | Kiểm tra trực quan trên trình duyệt (desktop & mobile) `ConfirmModal` ở `TableManagerPage`, `AdminOrderPage` và `MenuPage`, skeleton & tooltip VND ở `DashboardPage`, thời gian chờ `Yêu cầu tại bàn`, thẻ mobile và badge ở `AdminTimekeepingPage`, mở xem 3D động tại `MenuPage`. |
+| 19 | Rà thêm màn hình và trạng thái chưa đo trên thiết bị thật. Hai lỗi thẻ Dashboard và bàn phím tab QR đã sửa và kiểm tra trên Chrome. |
+| 21 | Thử luồng duyệt đơn đầu với hai điện thoại thật và QR qua 4G trên bản triển khai thử. |
+| 22–25 | Kiểm tra Sandbox miễn phí, quyền GitHub, push nhánh demo khi được duyệt, deploy và thử QR qua 4G, CORS và Socket.IO. |

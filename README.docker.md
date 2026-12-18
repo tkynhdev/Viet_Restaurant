@@ -142,8 +142,7 @@ npx prisma studio
 ### Seed Database
 
 ```bash
-# Chạy seed.js để thêm dữ liệu mẫu
-docker-compose exec backend npx prisma db seed
+# Seed chỉ chạy trên DB demo được phép xóa. Xem mục Migration trong PROJECT_CONTEXT.md.
 ```
 
 ---

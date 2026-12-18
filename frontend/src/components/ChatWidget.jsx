@@ -9,8 +9,9 @@ import './ChatWidget.css';
 const ChatWidget = () => {
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
-        { sender: 'bot', text: 'Xin chào! Em là trợ lý ảo AI. Em có thể giúp anh/chị chọn món hoặc đặt bàn ạ! 👋' }
+        { sender: 'bot', text: 'Bạn muốn tìm món hay đặt bàn? Mình có thể gợi ý món theo số người và ngân sách.' }
     ]);
+    const chatField = useRef(null);
     const [input, setInput] = useState('');
     const [isTyping, setIsTyping] = useState(false);
     const [sessionId, setSessionId] = useState('');
@@ -25,7 +26,7 @@ const ChatWidget = () => {
     const { addToCart } = useCart();
     const messagesEndRef = useRef(null);
 
-    const BOT_AVATAR = "https://cdn-icons-png.flaticon.com/512/4712/4712027.png";
+    const BOT_AVATAR = "/restaurant.svg";
     const FALLBACK_BOT_AVATAR =
         "data:image/svg+xml;charset=UTF-8," +
         encodeURIComponent(
@@ -127,7 +128,7 @@ const ChatWidget = () => {
                             replyText = replyText.replace(jsonString, '').trim();
 
                             // Nếu xóa xong mà hết chữ, thì thêm câu mặc định
-                            if (!replyText) replyText = "Dạ, em đã thêm món vào giỏ hàng rồi ạ! Anh/chị kiểm tra nhé. 🛒";
+                            if (!replyText) replyText = "Dạ, em đã thêm món vào giỏ hàng rồi ạ! Anh/chị kiểm tra nhé.";
                         }
                     }
                 }
@@ -210,11 +211,11 @@ const ChatWidget = () => {
                             <img src={BOT_AVATAR} alt="Bot" onError={handleBotAvatarError} />
                         </div>
                         <div className="header-text">
-                            <strong>Trợ lý ảo AI</strong>
-                            <span className="status-dot">Online</span>
+                            <strong>Trợ lý Viet Restaurant</strong>
+                            <span>AI · Gợi ý món và đặt bàn</span>
                         </div>
                     </div>
-                    <button className="btn-close-chat" onClick={() => setIsOpen(false)}>
+                    <button aria-label="Đóng trợ lý" className="btn-close-chat" onClick={() => setIsOpen(false)}>
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                     </button>
                 </div>
@@ -230,6 +231,10 @@ const ChatWidget = () => {
                         </div>
                     ))}
 
+                    {messages.length === 1 && !isTyping && <div className="quick-prompts">
+                        {['Gợi ý món cho 4 người', 'Món dưới 100.000 đồng', 'Đặt bàn tối nay'].map(text =>
+                            <button type="button" key={text} onClick={() => { setInput(text); chatField.current?.focus(); }}>{text}</button>)}
+                    </div>}
                     {booking && <div className="msg-row bot">
                         <div className="msg-bubble bot">
                             <strong>Thông tin đặt bàn</strong>
@@ -261,8 +266,8 @@ const ChatWidget = () => {
                 <div className="chat-footer">
                     <Form onSubmit={handleSend} className="w-100">
                         <InputGroup className="chat-input-group">
-                            <Form.Control className="chat-input" placeholder="Hỏi món ăn, đặt bàn..." value={input} onChange={e => setInput(e.target.value)} />
-                            <Button className="btn-send-chat" type="submit" disabled={isTyping || confirming || !sessionId}>
+                            <Form.Control ref={chatField} aria-label="Tin nhắn" className="chat-input" placeholder="Hỏi món ăn, đặt bàn..." value={input} onChange={e => setInput(e.target.value)} />
+                            <Button aria-label="Gửi tin nhắn" className="btn-send-chat" type="submit" disabled={isTyping || confirming || !sessionId}>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                             </Button>
                         </InputGroup>
@@ -272,11 +277,11 @@ const ChatWidget = () => {
 
             {/* NÚT MỞ CHATBOT (GIỮ NGUYÊN) */}
             <button
-                className={`chat-toggle-btn ${isOpen ? 'hide' : ''}`}
+                aria-label="Mở trợ lý đặt bàn" aria-expanded={isOpen} className={`chat-toggle-btn ${isOpen ? 'hide' : ''}`}
                 onClick={() => setIsOpen(true)}
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="white" stroke="currentColor" strokeWidth="0" strokeLinecap="round" strokeLinejoin="round"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" /></svg>
-                <span className="chat-notification-badge">1</span>
+
             </button>
         </div>
     );

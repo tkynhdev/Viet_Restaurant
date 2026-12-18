@@ -40,4 +40,12 @@ async function quoteVoucher(db, code, subtotal, consume = false) {
     return { subtotal, discount, totalPrice: subtotal - discount, voucherCode: code };
 }
 
-module.exports = { money, codeSchema, voucherCode, quoteVoucher };
+async function releaseVoucher(tx, order) {
+    if (!order.voucherCode || order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') return;
+    await tx.voucher.updateMany({
+        where: { code: order.voucherCode, usedCount: { gt: 0 } },
+        data: { usedCount: { decrement: 1 } }
+    });
+}
+
+module.exports = { releaseVoucher, money, codeSchema, voucherCode, quoteVoucher };

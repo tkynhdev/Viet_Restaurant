@@ -1,13 +1,17 @@
 /* global __QR_LAN_HOST__ */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Container, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import MyNavbar from '../components/MyNavbar';
+import ConfirmModal from '../components/ConfirmModal';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
 import PosModal from '../components/PosModal';
+import { methodName } from '../utils/paymentMethod';
+import { useClock, minutesSince } from '../utils/useClock';
 import QRCode from 'qrcode';
+import { Clock, Users, UtensilsCrossed } from 'lucide-react';
 import { formatVnd, printTableDocument } from '../utils/tableOrder';
 import './TableManagerPage.css';
 
@@ -17,26 +21,90 @@ const TableManagerPage = () => {
     const [manageTables, setManageTables] = useState(false);
     const [params, setParams] = useSearchParams();
     const tableFilter = ['OCCUPIED', 'EMPTY'].includes(params.get('status')) ? params.get('status') : 'all';
+    const tableSequence = useRef(0);
+    const [tableState, setTableState] = useState('loading');
+    const now = useClock();
     const [tables, setTables] = useState([]);
     const [showAddModal, setShowAddModal] = useState(false);
     const [newTable, setNewTable] = useState({ name: '', capacity: 4 });
+
+    const [approvalQueue, setApprovalQueue] = useState([]);
+    const [deciding, setDeciding] = useState(null);
+    const decisionBusy = useRef(false);
+    const [serviceRequests, setServiceRequests] = useState([]);
+    const [requestError, setRequestError] = useState(false);
+    const [resolving, setResolving] = useState(null);
+    const requestSequence = useRef(0);
 
     const token = localStorage.getItem('token');
     const isAdmin = JSON.parse(localStorage.getItem('user') || '{}').role === 'ADMIN';
     const config = { headers: { Authorization: `Bearer ${token}` } };
 
-    useEffect(() => {
-        // Lắng nghe tín hiệu cập nhật trạng thái bàn
-        const handleTableUpdate = (updatedTable) => {
-            toast.info(`Bàn ${updatedTable.name} đã được cập nhật!`);
+    const loadServiceRequests = useCallback(async () => {
+        const sequence = ++requestSequence.current;
+        try {
+            const options = { headers: { Authorization: 'Bearer ' + token }, timeout: 12000 };
+            const [{ data }, { data: approvals }] = await Promise.all([
+                axios.get(import.meta.env.VITE_API_URL + '/api/tables/service-requests', options),
+                axios.get(import.meta.env.VITE_API_URL + '/api/tables/qr-approvals', options)
+            ]);
+            if (sequence !== requestSequence.current) return;
+            setServiceRequests(data);
+            setApprovalQueue(approvals);
+            setRequestError(false);
+        } catch {
+            if (sequence === requestSequence.current) setRequestError(true);
+        }
+    }, [token]);
 
-            // Cập nhật giao diện mà không cần gọi API (thêm mới nếu chưa có)
-            setTables(prevTables => {
-                const exists = prevTables.some(table => table.id === updatedTable.id);
-                return exists
-                    ? prevTables.map(table => table.id === updatedTable.id ? updatedTable : table)
-                    : [...prevTables, updatedTable];
-            });
+    async function decideApproval(request, approve) {
+        if (decisionBusy.current) return;
+        decisionBusy.current = true;
+        setDeciding(request.id);
+        try {
+            await axios.patch(import.meta.env.VITE_API_URL + '/api/tables/' + request.visit.table.id +
+                '/visit/qr-approvals/' + request.id, { approve }, config);
+            toast.success(approve ? 'Đã chuyển đơn xuống bếp.' : 'Đã từ chối đơn.');
+            if (visit?.table.id === request.visit.table.id) await loadVisit(visit.table);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Không thể cập nhật đơn QR.');
+        } finally {
+            await loadServiceRequests();
+            setDeciding(null);
+            decisionBusy.current = false;
+        }
+    }
+
+    const resolveServiceRequest = async request => {
+        setResolving(request.id);
+        try {
+            await axios.patch(import.meta.env.VITE_API_URL + '/api/tables/' + request.visit.table.id +
+                '/visit/requests/' + request.id, {}, config);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Không thể xác nhận yêu cầu.');
+        } finally {
+            await loadServiceRequests();
+            setResolving(null);
+        }
+    };
+
+    const fetchTables = useCallback(async () => {
+        const request = ++tableSequence.current;
+        try {
+            const res = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/floor', { timeout: 12000, headers: { Authorization: 'Bearer ' + token } });
+            if (request !== tableSequence.current) return;
+            setTables(res.data);
+            setTableState('ready');
+        } catch {
+            if (request === tableSequence.current) setTableState('error');
+        }
+    }, [token]);
+
+    useEffect(() => {
+        let refreshTimer;
+        const scheduleRefresh = () => {
+            clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(fetchTables, 180);
         };
 
         const handleTableDelete = ({ id }) => {
@@ -45,27 +113,30 @@ const TableManagerPage = () => {
 
         const socket = createAuthenticatedSocket();
         socket.on('connect', fetchTables);
-        queueMicrotask(fetchTables);
-        socket.on('table_status_updated', handleTableUpdate);
+        socket.on('connect', loadServiceRequests);
+        socket.on('table_service_requests_updated', loadServiceRequests);
+        const fallback = setInterval(() => { if (!socket.connected) void loadServiceRequests(); }, 30000);
+        queueMicrotask(() => { void fetchTables(); void loadServiceRequests(); });
+        for (const event of ['table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+            socket.on(event, scheduleRefresh);
+        }
+        const poll = setInterval(() => { if (!document.hidden) void fetchTables(); }, 60000);
         socket.on('table_deleted', handleTableDelete);
 
         // Dọn dẹp
         socket.connect();
         return () => {
+            clearInterval(fallback);
+            requestSequence.current += 1;
             socket.disconnect();
-            socket.off('table_status_updated', handleTableUpdate);
+            clearTimeout(refreshTimer);
+            clearInterval(poll);
+            for (const event of ['table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+                socket.off(event, scheduleRefresh);
+            }
             socket.off('table_deleted', handleTableDelete);
         };
-    }, []);
-
-    const fetchTables = async () => {
-        try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/tables`);
-            setTables(res.data);
-        } catch (err) {
-            console.error(err);
-        }
-    };
+    }, [loadServiceRequests, fetchTables]);
 
     const handleAddTable = async () => {
         if (!newTable.name) return toast.warning('Nhập tên bàn!');
@@ -84,6 +155,8 @@ const TableManagerPage = () => {
     const [visit, setVisit] = useState(null);
     const [settling, setSettling] = useState(false);
     const [openingTable, setOpeningTable] = useState(false);
+    const [confirmDialog, setConfirmDialog] = useState(null);
+    const [confirmBusy, setConfirmBusy] = useState(false);
 
     const showQr = async table => {
         try {
@@ -103,21 +176,66 @@ const TableManagerPage = () => {
         }
     };
 
+    const [installment, setInstallment] = useState('');
+    const [destination, setDestination] = useState('');
+    const executeMoveVisit = async (target, targetVisitId) => {
+        setSettling(true);
+        try {
+            const base = import.meta.env.VITE_API_URL + '/api/tables/';
+            await axios.post(base + visit.table.id + '/visit/transfer', {
+                targetId: target.id, visitId: visit.visitId, targetVisitId
+            }, config);
+            setVisit(null);
+            await fetchTables();
+            await loadVisit(target);
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Không thể đổi bàn. Kiểm tra lại danh sách bàn.');
+        } finally {
+            setSettling(false);
+        }
+    };
+
+    const moveVisit = async () => {
+        const target = tables.find(table => table.id === Number(destination));
+        if (!target || settling || confirmBusy) return;
+        setSettling(true);
+        try {
+            const base = import.meta.env.VITE_API_URL + '/api/tables/';
+            const { data } = await axios.get(base + target.id + '/visit', config);
+            const action = data.visitId ? 'Gộp toàn bộ đơn vào ' : 'Chuyển toàn bộ đơn sang ';
+            setConfirmDialog({
+                title: data.visitId ? 'Xác nhận gộp bàn' : 'Xác nhận chuyển bàn',
+                message: action + target.name + '? Khách cần quét lại QR tại bàn đích.',
+                confirmLabel: data.visitId ? 'Gộp bàn' : 'Chuyển bàn',
+                variant: 'primary',
+                onConfirm: () => executeMoveVisit(target, data.visitId)
+            });
+        } catch (error) {
+            toast.error(error.response?.data?.message || 'Không thể đổi bàn. Kiểm tra lại danh sách bàn.');
+        } finally {
+            setSettling(false);
+        }
+    };
+
     const loadVisit = async table => {
         const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/visit', config);
         setPaymentMethod('CASH');
+        setInstallment('');
+        setDestination('');
         const history = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/history', config);
         setVisit({ ...data, table, history: history.data });
     };
 
     const [paymentMethod, setPaymentMethod] = useState('CASH');
-    const settle = async () => {
+    const executeSettle = async (amountToCollect) => {
         setSettling(true);
         try {
             const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/visit/checkout', {
-                visitId: visit.visitId, expectedDue: due, paymentMethod, orderIds: visit.orders.map(order => order.id)
+                visitId: visit.visitId, expectedDue: due, amount: amountToCollect, paymentMethod, orderIds: visit.orders.map(order => order.id)
             }, config);
-            setVisit({ ...visit, orders: data.orders, closed: true });
+            setVisit({ ...visit, orders: data.orders, closed: data.closed });
+            setInstallment('');
+            toast.success(data.closed ? 'Đã trả bàn.' : 'Đã ghi nhận khoản thu.');
             fetchTables();
         } catch (error) {
             toast.error(error.response?.data?.message || 'Không thể thanh toán lượt.');
@@ -127,17 +245,35 @@ const TableManagerPage = () => {
         }
     };
 
+    const settle = () => {
+        if (settling || confirmBusy) return;
+        if (installment && (!Number.isSafeInteger(Number(installment)) || Number(installment) <= 0 || Number(installment) > due)) {
+            return toast.warning('Kiểm tra số tiền thu.');
+        }
+        const amountToCollect = Number(installment) || due;
+        setConfirmDialog({
+            title: 'Xác nhận thanh toán',
+            message: 'Xác nhận đã nhận ' + formatVnd(amountToCollect) + '?',
+            confirmLabel: 'Xác nhận thu tiền',
+            variant: 'primary',
+            onConfirm: () => executeSettle(amountToCollect)
+        });
+    };
+
     const printVisit = () => {
         const content = document.createElement('div');
         content.textContent = visit.orders.filter(order => order.orderStatus !== 'FAILED').flatMap(order => [
-            'Đơn #' + order.id + ' · ' + ({ CASH: 'Tiền mặt', BANK: 'Chuyển khoản' }[order.paymentMethod] || order.paymentMethod), ...order.items.map(item => item.quantity + ' × ' + item.menu.name + ' — ' + formatVnd(item.quantity * item.price)),
+            'Đơn #' + order.id + ' · ' + methodName(order.paymentMethod), ...order.items.map(item => item.quantity + ' × ' + item.menu.name + ' — ' + formatVnd(item.quantity * item.price)),
+            ...order.payments.map(row => 'Đã thu ' + methodName(row.bankCode) + ' · ' + formatVnd(row.amount)),
             ...(order.discount > 0 ? ['Giảm giá (' + order.voucherCode + '): −' + formatVnd(order.discount)] : []), ''
-        ]).concat('Tổng hóa đơn: ' + formatVnd(visitTotal)).join('\n');
-        printTableDocument('Hóa đơn · ' + visit.table.name, content);
+        ]).concat('Tổng hóa đơn: ' + formatVnd(visitTotal),
+            'Đã thu: ' + formatVnd(visitTotal - due), 'Còn phải thu: ' + formatVnd(due)).join('\n');
+        printTableDocument('Viet Restaurant · Hóa đơn · ' + visit.table.name, content);
     };
 
     const visitTotal = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED').reduce((sum, order) => sum + order.totalPrice, 0);
-    const due = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID').reduce((sum, order) => sum + order.totalPrice, 0);
+    const due = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID').reduce((sum, order) =>
+        sum + order.totalPrice - order.payments.reduce((paid, row) => paid + row.amount, 0), 0);
 
     const openTable = async () => {
         if (openingTable || !visit) return;
@@ -160,8 +296,7 @@ const TableManagerPage = () => {
     const tablesToShow = tables.filter(table => tableFilter === 'all' || table.status === tableFilter)
         .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
 
-    const deleteTable = async (id) => {
-        if (!window.confirm('Xóa bàn này?')) return;
+    const executeDeleteTable = async (id) => {
         try {
             await axios.delete(`${import.meta.env.VITE_API_URL}/api/tables/${id}`, config);
             toast.success('Đã xóa');
@@ -169,11 +304,71 @@ const TableManagerPage = () => {
         } catch (err) {
             toast.error(err.response?.data?.message || 'Không thể xóa bàn này');
         }
-    }
+    };
+
+    const deleteTable = (table) => {
+        if (confirmBusy) return;
+        setConfirmDialog({
+            title: 'Xác nhận xóa bàn',
+            message: `Xóa ${table.name}? Thao tác này không thể hoàn tác.`,
+            confirmLabel: 'Xóa bàn',
+            variant: 'danger',
+            onConfirm: () => executeDeleteTable(table.id)
+        });
+    };
 
     return (
         <>
-            <MyNavbar />
+            <MyNavbar pendingCount={serviceRequests.length + approvalQueue.length} />
+            {approvalQueue.length > 0 && <Container className="mt-3">
+                <section className="alert alert-info" aria-labelledby="qr-approval-queue">
+                    <h2 id="qr-approval-queue" className="h5">Đơn QR đầu tiên chờ duyệt</h2>
+                    <p>Đối chiếu với khách đang ngồi tại bàn trước khi chuyển xuống bếp.</p>
+                    {approvalQueue.map(request => <div className="border-top py-3" key={request.id}>
+                        <strong>{request.visit.table.name} · {formatVnd(request.totalPrice)}</strong>
+                        <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}</li>)}</ul>
+                        <div className="d-flex flex-wrap gap-2">
+                            <Button disabled={deciding !== null} onClick={() => decideApproval(request, true)}>
+                                Duyệt và gửi bếp
+                            </Button>
+                            <Button variant="outline-danger" disabled={deciding !== null} onClick={() => decideApproval(request, false)}>
+                                Từ chối
+                            </Button>
+                        </div>
+                    </div>)}
+                </section>
+            </Container>}
+            {(serviceRequests.length > 0 || requestError) && <Container className="mt-3">
+                <section className="alert alert-warning" aria-labelledby="service-queue">
+                    <h2 id="service-queue" className="h5">Yêu cầu tại bàn</h2>
+                    {requestError && <div role="alert">Không tải được danh sách yêu cầu.
+                        <Button variant="link" onClick={loadServiceRequests}>Thử lại</Button>
+                    </div>}
+                    <ul className="list-unstyled mb-0" aria-live="polite">
+                        {serviceRequests.map(request => {
+                            const waitMinutes = request.requestedAt ? minutesSince(now, request.requestedAt) : 0;
+                            const isUrgent = waitMinutes >= 5;
+                            return <li key={request.id}
+                                className="d-flex flex-wrap align-items-center justify-content-between gap-2 border-top py-2">
+                                <div className="d-flex flex-wrap align-items-center gap-2">
+                                    <span>
+                                        <strong>{request.visit.table.name}</strong>
+                                        {' · '}{request.kind === 'PAYMENT' ? 'Yêu cầu thanh toán' : 'Gọi nhân viên'}
+                                    </span>
+                                    <span className={`service-wait-badge${isUrgent ? ' urgent' : ''}`}>
+                                        <Clock size={13} aria-hidden="true" />
+                                        <span>{waitMinutes < 1 ? 'Vừa gửi (< 1 phút)' : `Chờ ${waitMinutes} phút`}</span>
+                                    </span>
+                                </div>
+                                <Button size="sm" variant="outline-dark" className="service-resolve-btn" disabled={resolving !== null}
+                                    onClick={() => resolveServiceRequest(request)}>
+                                    {resolving === request.id ? 'Đang xác nhận…' : 'Đã xử lý'}
+                                </Button>
+                            </li>;
+                        })}
+                    </ul>
+                </section>
+            </Container>}
             {pos && <PosModal tables={tables} initialTableId={pos.tableId} close={created => {
                 setPos(null);
                 if (created) {
@@ -195,10 +390,10 @@ const TableManagerPage = () => {
                     image.src = qr.image;
                 }}>In mã QR</Button></Modal.Footer>
             </Modal>
-            <Modal show={Boolean(visit) && !qr && !pos} onHide={settling || openingTable ? undefined : () => setVisit(null)} scrollable>
+            <Modal show={Boolean(visit) && !qr && !pos && !confirmDialog} onHide={settling || openingTable ? undefined : () => setVisit(null)} scrollable>
                 <Modal.Header closeButton={!settling && !openingTable}><Modal.Title>{visit?.table.name}</Modal.Title></Modal.Header>
                 <Modal.Body>
-                    {Boolean(visit?.history?.length) && <Form.Select aria-label="Mở lại hóa đơn" value={visit.closed ? visit.visitId : ''} onChange={async event => {
+                    {Boolean(visit?.history?.length) && <Form.Select disabled={settling} aria-label="Mở lại hóa đơn" value={visit.closed ? visit.visitId : ''} onChange={async event => {
                         try {
                             if (!event.target.value) return await loadVisit(visit.table);
                             const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/history/' + event.target.value, config);
@@ -210,6 +405,14 @@ const TableManagerPage = () => {
                     </Form.Select>}
                     {!visit?.visitId && <p>Bàn đang trống. Mở bàn để nhận đơn gọi món bằng QR.</p>}
                     {visit?.visitId && <>
+                        {!visit.closed && <div className="d-flex gap-2 my-3">
+                            <Form.Select aria-label="Bàn đích" value={destination} disabled={settling} onChange={e => setDestination(e.target.value)}>
+                                <option value="">Chọn bàn đích</option>
+                                {tables.filter(table => table.id !== visit.table.id).map(table =>
+                                    <option key={table.id} value={table.id}>{table.name} · {table.status === 'EMPTY' ? 'Trống' : 'Đang dùng'}</option>)}
+                            </Form.Select>
+                            <Button className="text-nowrap" variant="outline-secondary" disabled={settling || !destination} onClick={moveVisit}>Đổi / gộp bàn</Button>
+                        </div>}
                         <h3 className="h6">{visit.closed ? 'Hóa đơn đã chốt' : 'Đơn trong lượt phục vụ'}</h3>
                         {visit.orders.length === 0 && <p className="text-muted">Bàn chưa gọi món.</p>}
                     </>}
@@ -217,6 +420,9 @@ const TableManagerPage = () => {
                         <strong>Đơn #{order.id} · {formatVnd(order.totalPrice)}</strong>
                         {order.orderStatus === "FAILED" && " · Đã hủy"}
                         {order.paymentStatus === "PAID" && " · Đã thanh toán"}
+                        {order.payments.map((row, index) => <div key={index} className="small text-success">
+                            Đã thu {formatVnd(row.amount)} · {methodName(row.bankCode)} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                        </div>)}
                         {order.discount > 0 && <div>Giảm giá {order.voucherCode} · {formatVnd(order.discount)}</div>}
                         <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}</li>)}</ul>
                     </div>)}
@@ -226,8 +432,11 @@ const TableManagerPage = () => {
                         {!visit.closed && due > 0 && <Form.Group className="my-2" controlId="settlementMethod">
                             <Form.Label>Phương thức thực nhận</Form.Label>
                             <Form.Select value={paymentMethod} disabled={settling} onChange={event => setPaymentMethod(event.target.value)}>
-                                <option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản</option>
+                                <option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản</option><option value="MOMO">MoMo</option>
                             </Form.Select>
+                            <Form.Label htmlFor="amountReceived" className="mt-2">Số tiền nhận lần này (VND)</Form.Label>
+                            <Form.Control id="amountReceived" type="number" min={1} max={due} disabled={settling}
+                                placeholder="Để trống để thu hết" value={installment} onChange={e => setInstallment(e.target.value)} />
                         </Form.Group>}
                         <div>Còn phải thu <strong>{formatVnd(due)}</strong></div>
                     </div>}
@@ -241,15 +450,18 @@ const TableManagerPage = () => {
                     {visit?.visitId && !visit.closed && <>
                         <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id })}>Thêm món</Button>
                         <Button disabled={settling} onClick={settle}>
-                            {settling ? 'Đang xử lý…' : due ? 'Thu ' + formatVnd(due) + ' và trả bàn' : 'Trả bàn'}
+                            {settling ? 'Đang xử lý…' : installment && Number(installment) < due ? 'Ghi nhận thu một phần' : due ? 'Thu ' + formatVnd(due) + ' và trả bàn' : 'Trả bàn'}
                         </Button>
                     </>}
                     {visit?.closed && <Button onClick={printVisit}>In hóa đơn</Button>}
                 </Modal.Footer>
             </Modal>
-            <Container className="page-container">
+            <Container className="page-container floor-page">
                 <div className="page-header flex-wrap gap-3">
-                    <h1 className="page-title">Bàn và thu ngân</h1>
+                    <div><h1 className="page-title">Bàn và thu ngân</h1>
+                        {tableState === 'ready' && <p className="mt-2 mb-0 text-secondary">
+                            {tables.filter(t => t.status === 'EMPTY').length} bàn trống · {tables.filter(t => t.status === 'OCCUPIED').length} đang phục vụ
+                        </p>}</div>
                     <div className="d-flex flex-wrap gap-2">
                         <Button onClick={() => setPos({})}>Tạo đơn mang về</Button>
                         {isAdmin && <Button variant="outline-secondary" onClick={() => setManageTables(previous => !previous)}>
@@ -263,15 +475,19 @@ const TableManagerPage = () => {
                     </Form.Select>
                     {isAdmin && manageTables && <Button variant="outline-primary" onClick={() => setShowAddModal(true)}>Thêm bàn mới</Button>}
                 </div>
-                {tablesToShow.length === 0 && <p role="status">Không có bàn phù hợp.</p>}
+                {tableState === 'loading' && <p role="status">Đang tải sơ đồ bàn…</p>}
+                {tableState === 'error' && <div className="alert alert-danger" role="alert">
+                    Không cập nhật được sơ đồ bàn.
+                    <Button variant="link" onClick={() => { setTableState('loading'); fetchTables(); }}>Thử lại</Button>
+                </div>}
+                {tableState === 'ready' && tablesToShow.length === 0 && <p role="status">Không có bàn phù hợp.</p>}
                 <div className="table-map-grid">
-                    {tablesToShow.map(table => (
-                        <div key={table.id} className="table-card">
+                    {tableState === 'ready' && tablesToShow.map(table => (
+                        <div key={table.id} className={table.status === 'EMPTY' ? 'table-card' : 'table-card in-service'}>
                             {/* Header hiển thị trạng thái màu sắc */}
                             <div className={`table-card-header ${table.status === 'EMPTY' ? 'status-empty' : 'status-occupied'}`}>
-                                <div className="status-icon">
-                                    {/* Icon bàn ăn (có thể thay bằng icon svg nếu muốn) */}
-                                    <i className="bi bi-display"></i>
+                                <div className="status-icon" aria-hidden="true">
+                                    <UtensilsCrossed size={24} />
                                 </div>
                                 <span className="status-label">
                                     {table.status === 'EMPTY' ? 'TRỐNG' : 'ĐANG DÙNG'}
@@ -282,18 +498,22 @@ const TableManagerPage = () => {
                                 <h5 className="table-name">{table.name}</h5>
                                 <div className="table-meta">
                                     <span className="capacity-badge">
-                                        <i className="bi bi-people-fill"></i> {table.capacity} ghế
+                                        <Users size={14} aria-hidden="true" /> {table.capacity} ghế
                                     </span>
                                 </div>
                             </div>
 
+                            {table.openedAt && <div className="floor-balance">
+                                <span>Đã mở {minutesSince(now, table.openedAt)} phút</span>
+                                Còn thu <strong>{formatVnd(table.due)}</strong>
+                            </div>}
                             <div className="table-card-footer">
                                 <Button variant={table.status === 'EMPTY' ? 'outline-primary' : 'primary'}
                                     onClick={() => showTableDetails(table)}>
                                     {table.status === 'EMPTY' ? 'Xem bàn' : 'Xem lượt phục vụ'}
                                 </Button>
                                 {isAdmin && manageTables && table.status === 'EMPTY' &&
-                                    <Button variant="outline-danger" onClick={() => deleteTable(table.id)}>Xóa bàn</Button>}
+                                    <Button variant="outline-danger" onClick={() => deleteTable(table)}>Xóa bàn</Button>}
                             </div>
                         </div>
                     ))}
@@ -328,6 +548,25 @@ const TableManagerPage = () => {
                         <Button className="btn-save-modal" onClick={handleAddTable}>Lưu bàn mới</Button>
                     </Modal.Footer>
                 </Modal>
+                <ConfirmModal
+                    show={Boolean(confirmDialog)}
+                    title={confirmDialog?.title}
+                    message={confirmDialog?.message}
+                    confirmLabel={confirmDialog?.confirmLabel}
+                    variant={confirmDialog?.variant}
+                    busy={confirmBusy}
+                    onCancel={() => setConfirmDialog(null)}
+                    onConfirm={async () => {
+                        if (!confirmDialog || confirmBusy) return;
+                        setConfirmBusy(true);
+                        try {
+                            await confirmDialog.onConfirm();
+                            setConfirmDialog(null);
+                        } finally {
+                            setConfirmBusy(false);
+                        }
+                    }}
+                />
             </Container>
         </>
     );

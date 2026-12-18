@@ -91,3 +91,26 @@ exports.deleteTable = async (req, res) => {
         res.status(500).json({ message: 'Không thể xóa (bàn có thể đang liên kết với các đơn hàng cũ)' });
     }
 }
+
+exports.floor = async (_req, res, next) => {
+    try {
+        const tables = await prisma.table.findMany({
+            orderBy: { name: 'asc' },
+            select: { id: true, name: true, status: true, capacity: true,
+                visits: { where: { closedAt: null }, orderBy: { openedAt: 'desc' }, take: 1,
+                    select: { openedAt: true, orders: {
+                        where: { orderStatus: { not: 'FAILED' }, paymentStatus: { not: 'PAID' } },
+                        select: { totalPrice: true, payments: {
+                            where: { status: 'TABLE_RECEIPT' }, select: { amount: true }
+                        } }
+                    } }
+                }
+            }
+        });
+        res.set('Cache-Control', 'no-store').json(tables.map(({ visits, ...table }) => ({
+            ...table, openedAt: visits[0]?.openedAt ?? null,
+            due: (visits[0]?.orders ?? []).reduce((sum, order) => sum + Math.max(0,
+                order.totalPrice - order.payments.reduce((paid, row) => paid + row.amount, 0)), 0)
+        })));
+    } catch (error) { next(error); }
+};

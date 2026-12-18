@@ -3,9 +3,11 @@ import { Container, Row, Col, Card, Button } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ScanFace } from 'lucide-react';
 
 // Import file CSS tùy chỉnh
+import { useClock, minutesSince } from '../utils/useClock';
 import MyNavbar from '../components/MyNavbar';
 import './KitchenPage.css';
 
@@ -76,6 +78,9 @@ const KitchenPage = ({ role }) => {
         navigate('/login');
     };
 
+    const now = useClock();
+    const lateMinutes = 20;
+    const isLate = order => minutesSince(now, order.createdAt) >= lateMinutes;
     const cookingCount = orders.filter(order => order.orderStatus === 'COOKING').length;
 
     return (
@@ -85,7 +90,12 @@ const KitchenPage = ({ role }) => {
                 <header className="kitchen-heading">
                     <h1>Màn hình bếp</h1>
                     {role === 'CHEF' && (
-                        <Button variant="outline-secondary" size="sm" onClick={handleLogout}>Đăng xuất</Button>
+                        <div className="d-flex align-items-center gap-2">
+                            <Link to="/checkin" className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }}>
+                                <ScanFace size={16} aria-hidden="true" /><span>Chấm công</span>
+                            </Link>
+                            <Button variant="outline-secondary" size="sm" onClick={handleLogout} style={{ minHeight: 44 }}>Đăng xuất</Button>
+                        </div>
                     )}
                 </header>
 
@@ -97,6 +107,9 @@ const KitchenPage = ({ role }) => {
                     <div className="kitchen-total kitchen-total-cooking">
                         <span>Đang nấu</span>
                         <strong>{cookingCount}</strong>
+                    </div>
+                    <div className="kitchen-total late-count">
+                        <span>Từ {lateMinutes} phút</span><strong>{orders.filter(isLate).length}</strong>
                     </div>
                 </section>
 
@@ -119,18 +132,21 @@ const KitchenPage = ({ role }) => {
                             const isCooking = order.orderStatus === 'COOKING';
                             return (
                                 <Col key={order.id} sm={6} lg={4} xxl={3}>
-                                    <Card as="article" className={`kitchen-ticket h-100 ${isCooking ? 'kitchen-ticket-cooking' : ''}`}>
+                                    <Card as="article" className={`kitchen-ticket h-100 ${isLate(order) ? 'late-ticket' : ''} ${isCooking ? 'kitchen-ticket-cooking' : ''}`}>
                                         <Card.Header className="kitchen-ticket-header">
                                             <div>
                                                 <h2>Đơn #{order.id}</h2>
                                                 <div className="kitchen-ticket-table">
-                                                    {order.table ? `Bàn ${order.table.name}` : 'Chưa chọn bàn'}
+                                                    {order.table ? order.table.name : 'Chưa chọn bàn'}
                                                 </div>
                                             </div>
                                             <div className="kitchen-ticket-meta">
                                                 <span className="kitchen-ticket-state">{isCooking ? 'Đang nấu' : 'Đang chờ'}</span>
+                                                <strong className="ticket-age">
+                                                    {isLate(order) ? 'Chờ lâu · ' : ''}{minutesSince(now, order.createdAt)} phút
+                                                </strong>
                                                 <time dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString('vi-VN')}>
-                                                    {new Date(order.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}
+                                                    {new Date(order.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })}
                                                 </time>
                                             </div>
                                         </Card.Header>
@@ -150,6 +166,7 @@ const KitchenPage = ({ role }) => {
                                         </Card.Body>
                                         <Card.Footer className="kitchen-ticket-footer">
                                             <Button
+                                                variant="kitchen"
                                                 className={`kitchen-action ${isCooking ? 'kitchen-action-cooking' : ''}`}
                                                 disabled={updating.includes(order.id)}
                                                 onClick={() => updateStatus(order.id, isCooking ? 'COMPLETED' : 'COOKING')}

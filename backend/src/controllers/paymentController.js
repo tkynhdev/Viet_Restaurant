@@ -1,3 +1,4 @@
+const { notifyVisit } = require('../utils/tableVisits');
 const { PrismaClient } = require('@prisma/client');
 const { equalHex, guestPaymentToken, signedQuery, sign, readCallback } = require('../utils/vnpay');
 const prisma = new PrismaClient();
@@ -13,20 +14,44 @@ function readId(value) {
     return id <= 2147483647 ? id : 0;
 }
 
+function ownsCheckout(order, user, token) {
+    return order && (order.userId !== null
+        ? user?.id === order.userId
+        : equalHex(token, guestPaymentToken(order.id)));
+}
+
+exports.checkoutStatus = async (req, res) => {
+    const { orderId, paymentToken } = req.body || {};
+    const id = readId(orderId);
+    if (!id) return res.status(400).json({ message: 'Mã đơn không hợp lệ.' });
+    try {
+        const order = await prisma.order.findUnique({
+            where: { id },
+            select: { id: true, userId: true, paymentStatus: true, orderStatus: true,
+                paymentMethod: true, totalPrice: true, tableVisitId: true }
+        });
+        if (!ownsCheckout(order, req.user, paymentToken)) {
+            return res.status(404).json({ message: 'Không tìm thấy đơn hàng.' });
+        }
+        const { userId: _owner, ...status } = order;
+        return res.set('Cache-Control', 'no-store').json(status);
+    } catch {
+        return res.status(500).json({ message: 'Chưa kiểm tra được thanh toán.' });
+    }
+};
+
 exports.createPaymentUrl = async (req, res) => {
     const { orderId, paymentToken, bankCode, language } = req.body;
     const id = readId(orderId);
     if (!id || (bankCode && !/^[A-Z0-9]{1,20}$/.test(bankCode))) {
         return res.status(400).json({ message: 'Thông tin thanh toán không hợp lệ.' });
     }
-    if (!process.env.VNP_URL || !process.env.VNP_RETURN_URL) {
+    if (!process.env.VNP_URL || !process.env.VNP_RETURN_URL || !process.env.VNP_TMN_CODE || !process.env.VNP_HASH_SECRET) {
         return res.status(503).json({ message: 'VNPAY chưa được cấu hình đầy đủ.' });
     }
     try {
         const order = await prisma.order.findUnique({ where: { id } });
-        const owner = order && (order.userId !== null
-            ? req.user?.id === order.userId
-            : equalHex(paymentToken, guestPaymentToken(id)));
+        const owner = ownsCheckout(order, req.user, paymentToken);
         if (!owner) return res.status(404).json({ message: 'Không tìm thấy đơn hàng.' });
         if (order.paymentMethod !== 'VNPAY' || order.paymentStatus === 'PAID' ||
             order.orderStatus === 'FAILED' || order.totalPrice <= 0) {
@@ -148,6 +173,7 @@ exports.vnpayIpn = async (req, res) => {
         if (result.order) {
             const io = req.app.get('socketio');
             io.to('staff').emit('order_updated', { id });
+            notifyVisit(io, result.order.tableVisitId);
             if (result.order.userId) io.to('user_' + result.order.userId).emit('order_status_updated', { id });
         }
         return ipnReply(res, result.code);

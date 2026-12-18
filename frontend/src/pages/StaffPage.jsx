@@ -1,3 +1,4 @@
+import ManagementHeader from '../components/ManagementHeader';
 import { useCallback, useEffect, useState } from 'react';
 import { Container, Form, Button, Modal, Table } from 'react-bootstrap';
 import axios from 'axios';
@@ -73,12 +74,11 @@ const StaffPage = () => {
     return (
         <>
             <MyNavbar />
-            <Container className="py-4">
-                <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-                    <h1 className="h3">Quản lý nhân sự</h1>
+            <Container className="management team">
+                <ManagementHeader title="Nhân sự" stats={loadState === 'ready' && [['hoạt động',staff.filter(u => u.isActive).length],['đã khóa',staff.filter(u => !u.isActive).length]]}>
                     <Button onClick={() => setShowCreate(true)}>Tạo tài khoản</Button>
-                </div>
-                <div className="d-flex flex-wrap gap-2 mb-3">
+                </ManagementHeader>
+                <div className="management-filters">
                     <Form.Control type="search" className="w-auto flex-grow-1" placeholder="Tìm tài khoản" aria-label="Tìm tài khoản"
                         value={query} onChange={e => setQuery(e.target.value)} />
                     <Form.Select className="w-auto" aria-label="Lọc vai trò" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
@@ -89,15 +89,15 @@ const StaffPage = () => {
                 {loadState === 'loading' && <p role="status">Đang tải danh sách nhân sự…</p>}
                 {loadState === 'error' && <p role="alert">Không tải được nhân sự. <Button variant="link" onClick={load}>Thử lại</Button></p>}
                 {loadState === 'ready' && !visibleStaff.length && <p role="status">Không có tài khoản phù hợp.</p>}
-                <Table responsive className="align-middle">
+                <Table responsive className="align-middle staff-list">
                     <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                     <tbody>{visibleStaff.map(person => <tr key={person.id}>
-                        <td>{person.username}</td>
+                        <td><strong className="staff-identity"><span aria-hidden="true">{person.username.slice(0,1).toUpperCase()}</span>{person.username}</strong></td>
                         <td><Form.Select aria-label={'Vai trò ' + person.username} value={person.role} disabled={busy || person.id === ownId} onChange={e => setConfirmation({ person, fields: { role: e.target.value },
                             message: 'Đổi vai trò của ' + person.username + ' thành ' + roles[e.target.value] + '?' })}>
                             {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </Form.Select></td>
-                        <td>{person.isActive ? 'Đang hoạt động' : 'Đã khóa'}</td>
+                        <td><span className={person.isActive ? 'tag14 enabled' : 'tag14'}>{person.isActive ? 'Hoạt động' : 'Đã khóa'}</span></td>
                         <td><Button size="sm" variant="outline-secondary" disabled={busy || person.id === ownId} onClick={() => setConfirmation({ person, fields: { isActive: !person.isActive },
                             message: (person.isActive ? 'Khóa tài khoản ' : 'Mở khóa tài khoản ') + person.username + '?' })}>{person.isActive ? 'Khóa tài khoản' : 'Mở khóa'}</Button></td>
                     </tr>)}</tbody>

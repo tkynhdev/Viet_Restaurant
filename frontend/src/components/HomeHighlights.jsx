@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Container } from 'react-bootstrap';
+import { Minus, Plus } from 'lucide-react';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
 
 const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' });
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium' });
 
-export default function HomeHighlights({ menus, offers, onAdd }) {
+export default function HomeHighlights({ menus, offers, loading = false, cartQuantities, onAdd, onIncrement, onDecrease }) {
     const [copiedCode, setCopiedCode] = useState('');
     const featured = menus.filter(item => item.category === 'DoAn' && item.imageUrl).slice(0, 4);
 
@@ -22,6 +23,27 @@ export default function HomeHighlights({ menus, offers, onAdd }) {
     }
 
     return <>
+        {loading && featured.length === 0 && <section className="client-highlights client-featured" aria-label="Đang tải món nổi bật">
+            <Container>
+                <div className="client-section-heading">
+                    <h2>Món nổi bật</h2>
+                </div>
+                <div className="client-feature-grid" aria-hidden="true">
+                    {Array.from({ length: 4 }, (_, idx) => (
+                        <article key={idx} className={`client-feature-card client-feature-skeleton${idx === 0 ? ' feature-lead' : ''}`}>
+                            <div className="skeleton-block client-feature-skeleton-img" />
+                            <div className="client-feature-info">
+                                <div className="skeleton-line skeleton-title" />
+                                <div className="d-flex justify-content-between align-items-center mt-2">
+                                    <div className="skeleton-line skeleton-price" />
+                                    <div className="skeleton-pill" />
+                                </div>
+                            </div>
+                        </article>
+                    ))}
+                </div>
+            </Container>
+        </section>}
         {featured.length > 0 && <section className="client-highlights client-featured" aria-labelledby="featured-title">
             <Container>
                 <div className="client-section-heading">
@@ -29,16 +51,31 @@ export default function HomeHighlights({ menus, offers, onAdd }) {
                     <a href="#menu">Xem toàn bộ thực đơn <span aria-hidden="true">→</span></a>
                 </div>
                 <div className="client-feature-grid">
-                    {featured.map(item => <article key={item.id} className="client-feature-card">
-                        <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} loading="lazy" />
-                        <div className="client-feature-info">
-                            <h3>{item.name}</h3>
-                            <div className="client-feature-actions">
-                                <strong>{money.format(item.price)}</strong>
-                                <button type="button" onClick={() => onAdd(item)} aria-label={'Thêm ' + item.name + ' vào giỏ'}>+ Thêm</button>
+                    {featured.map((item, index) => {
+                        const qty = cartQuantities?.get(item.id) || 0;
+                        return <article key={item.id} className={`client-feature-card${index === 0 ? ' feature-lead' : ''}${qty > 0 ? ' in-cart' : ''}`}>
+                            <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} loading="lazy" />
+                            <div className="client-feature-info">
+                                <h3>{item.name}</h3>
+                                <div className="client-feature-actions">
+                                    <strong>{money.format(item.price)}</strong>
+                                    {qty > 0 && onIncrement && onDecrease ? (
+                                        <div className="stepper14 client-feature-stepper" aria-label={'Số lượng ' + item.name + ' trong giỏ'}>
+                                            <button type="button" aria-label={'Giảm số lượng ' + item.name} onClick={() => onDecrease(item.id)}>
+                                                <Minus size={15} strokeWidth={2.5} aria-hidden="true" />
+                                            </button>
+                                            <output>{qty}</output>
+                                            <button type="button" aria-label={'Tăng số lượng ' + item.name} onClick={() => onIncrement(item)}>
+                                                <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <button type="button" onClick={() => onAdd(item)} aria-label={'Thêm ' + item.name + ' vào giỏ'}>+ Thêm</button>
+                                    )}
+                                </div>
                             </div>
-                        </div>
-                    </article>)}
+                        </article>;
+                    })}
                 </div>
             </Container>
         </section>}

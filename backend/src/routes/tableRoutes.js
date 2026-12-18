@@ -5,15 +5,41 @@ const { verifyAdmin, verifyOperations } = require('../middleware/authMiddleware'
 
 const visits = require('../controllers/tableVisitController');
 const rateLimit = require('express-rate-limit');
-const orderLimiter = rateLimit({ windowMs: 60_000, max: 20 });
+const { deviceFromVisitToken } = require('../utils/tableVisits');
+const { ipKeyGenerator } = require('express-rate-limit');
+function guestKey(req) {
+    const visitId = req.params.visitId || req.body?.visitId;
+    if (typeof visitId === 'string' && deviceFromVisitToken(visitId, req.headers['x-table-visit-token'])) {
+        return 'visit:' + visitId;
+    }
+    return ipKeyGenerator(req.ip);
+}
+const guestLimit = max => rateLimit({
+    windowMs: 60_000, max, keyGenerator: guestKey,
+    message: { message: 'Thao tác quá nhanh. Vui lòng thử lại sau một phút.' }
+});
+const queueLimit = rateLimit({ windowMs: 60_000, max: 120, keyGenerator: req => String(req.user.id) });
+router.get('/service-requests', verifyOperations, queueLimit, visits.pendingRequests);
+router.patch('/:id/visit/requests/:requestId', verifyOperations, visits.resolveRequest);
 router.get('/:id/qr-code', verifyOperations, visits.qr);
 router.get('/:id/history', verifyOperations, visits.history);
 router.get('/:id/history/:visitId', verifyOperations, visits.receipt);
 router.get('/:id/visit', verifyOperations, visits.summary);
-router.post('/:id/visit/checkout', verifyOperations, visits.checkout);
+function cashierOnly(req, res, next) {
+    if (!['ADMIN', 'CASHIER'].includes(req.user.role)) return res.status(403).json({ message: 'Cần quyền thu ngân.' });
+    next();
+}
+router.post('/:id/visit/transfer', verifyOperations, cashierOnly, visits.transfer);
+router.post('/:id/visit/checkout', verifyOperations, cashierOnly, visits.checkout);
+router.get('/qr-approvals', verifyOperations, cashierOnly, queueLimit, visits.pendingApprovals);
+router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, cashierOnly, visits.decideApproval);
+router.post('/:id/qr/:code/join', guestLimit(20), visits.join);
+router.post('/:id/qr/:code/visits/:visitId/requests', guestLimit(12), visits.requestService);
+router.get('/:id/qr/:code/visits/:visitId/orders', guestLimit(240), visits.guestOrders);
 router.get('/:id/qr/:code', visits.menu);
-router.post('/:id/qr/:code', orderLimiter, visits.send);
+router.post('/:id/qr/:code', guestLimit(30), visits.send);
 
+router.get('/floor', verifyOperations, cashierOnly, tableController.floor);
 router.get('/', tableController.getTables); // Ai cũng xem được để chọn bàn
 router.post('/', verifyAdmin, tableController.createTable);
 router.put('/:id', verifyOperations, tableController.updateTableStatus); // Admin & Thu ngân cập nhật trạng thái bàn

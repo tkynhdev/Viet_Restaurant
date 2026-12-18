@@ -1,28 +1,91 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import axios from 'axios';
 import { v4 as uuid } from 'uuid';
+import { AlertCircle, CheckCircle2, ReceiptText, UtensilsCrossed, X } from 'lucide-react';
+import './TableOrderPage.css';
+import TableBillSplit from '../components/TableBillSplit';
+import { payableLines } from '../utils/splitBill';
 import { formatVnd } from '../utils/tableOrder';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
+
+const orderLabels = {
+    PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', COOKING: 'Đang chế biến',
+    COMPLETED: 'Đã hoàn tất', FAILED: 'Đã hủy'
+};
+const serviceLabels = { SERVICE: 'Gọi nhân viên', PAYMENT: 'Yêu cầu thanh toán' };
 
 export default function TableOrderPage() {
     const { id, code } = useParams();
     const apiOrigin = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_URL || '');
     const endpoint = apiOrigin + '/api/tables/' + id + '/qr/' + code;
     const apiBase = new URL('/', new URL(endpoint, window.location.href));
+    const [guestSession, setGuestSession] = useState(null);
+    const [activeTab, setActiveTab] = useState('menu');
+
+    function handleTabKey(event) {
+        const tab = event.target.closest('[role="tab"]');
+        if (!tab) return;
+        let nextTab;
+        switch (event.key) {
+            case 'Home':
+                nextTab = 'menu';
+                break;
+            case 'End':
+                nextTab = 'orders';
+                break;
+            case 'ArrowLeft':
+            case 'ArrowRight':
+                nextTab = tab.id === 'qr-tab-menu' ? 'orders' : 'menu';
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        setActiveTab(nextTab);
+        event.currentTarget.querySelector('#qr-tab-' + nextTab)?.focus();
+    }
+    const [search, setSearch] = useState('');
+    const [category, setCategory] = useState('');
+    const [cartOnly, setCartOnly] = useState(false);
+    const [snapshot, setSnapshot] = useState(null);
+    const [snapshotError, setSnapshotError] = useState(false);
+    const [requestBusy, setRequestBusy] = useState(null);
+    const [requestMessage, setRequestMessage] = useState('');
+    const refreshSnapshot = useRef(null);
+    const [visitEnded, setVisitEnded] = useState(false);
     const [menu, setMenu] = useState(null);
     const [quantities, setQuantities] = useState({});
     const [message, setMessage] = useState('');
+    const [notice, setBottomNotice] = useState(null);
+    const approvalStatus = snapshot?.approval?.status;
+    const bottomNotice = notice?.waiting && approvalStatus !== 'PENDING'
+        ? approvalStatus === 'APPROVED' ? { type: 'success', text: 'Thu ngân đã duyệt. Bếp đã nhận đơn.' } : null
+        : notice;
     const [pending, setPending] = useState(null);
     const [busy, setBusy] = useState(false);
     const sending = useRef(false);
     const storageKey = 'table-order:' + id + ':' + menu?.visitId;
+
+    const visitId = menu?.visitId;
+    const tokenKey = 'table-device:' + endpoint + ':' + visitId;
+    const token = guestSession?.key === tokenKey ? guestSession.token : null;
 
     useEffect(() => {
         const controller = new AbortController();
         axios.get(endpoint, { signal: controller.signal }).then(({ data }) => {
             const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
             const previous = draft ? JSON.parse(draft) : null;
+            const key = 'table-device:' + endpoint + ':' + data.visitId;
+            const savedToken = data.visitId && localStorage.getItem(key);
+            setGuestSession(savedToken ? { key, token: savedToken } : null);
+            setActiveTab('menu');
+            setVisitEnded(false);
+            setSnapshot(null);
+            setSnapshotError(false);
+            setRequestMessage('');
+            setBottomNotice(null);
             setMenu(data);
             setPending(previous);
             setQuantities(Object.fromEntries((previous?.cartItems ?? []).map(item => [item.id, item.quantity])));
@@ -33,46 +96,246 @@ export default function TableOrderPage() {
         return () => controller.abort();
     }, [endpoint, id]);
 
+    useEffect(() => {
+        if (!token || !visitId || visitEnded) return;
+        const controller = new AbortController();
+        let requestNumber = 0;
+        async function refresh() {
+            const request = ++requestNumber;
+            try {
+                const { data } = await axios.get(endpoint + '/visits/' + visitId + '/orders', {
+                    headers: { 'X-Table-Visit-Token': token }, signal: controller.signal, timeout: 12000
+                });
+                if (request !== requestNumber || controller.signal.aborted) return;
+                setSnapshot(data);
+                setSnapshotError(false);
+            } catch (error) {
+                if (request !== requestNumber || controller.signal.aborted) return;
+                if ([403, 404].includes(error.response?.status)) {
+                    localStorage.removeItem(tokenKey);
+                    sessionStorage.removeItem(storageKey);
+                    setVisitEnded(true);
+                } else {
+                    setSnapshotError(true);
+                }
+            }
+        }
+        refreshSnapshot.current = refresh;
+        const socket = io(apiOrigin || location.origin, { auth: { visitId, visitToken: token } });
+        socket.on('connect', refresh);
+        socket.on('visit_updated', refresh);
+        socket.on('connect_error', refresh);
+        const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+        document.addEventListener('visibilitychange', onVisible);
+        void refresh();
+        const fallback = setInterval(() => { if (!socket.connected) void refresh(); }, 5000);
+        return () => {
+            refreshSnapshot.current = null;
+            controller.abort();
+            clearInterval(fallback);
+            document.removeEventListener('visibilitychange', onVisible);
+            socket.disconnect();
+        };
+    }, [apiOrigin, endpoint, storageKey, token, tokenKey, visitEnded, visitId]);
+
+    async function requestService(kind) {
+        setRequestBusy(kind);
+        setRequestMessage('');
+        try {
+            await axios.post(endpoint + '/visits/' + visitId + '/requests', { kind }, {
+                headers: { 'X-Table-Visit-Token': token }, timeout: 12000
+            });
+            await refreshSnapshot.current?.();
+            setRequestMessage('Đã gửi yêu cầu tới nhân viên.');
+        } catch (error) {
+            if (error.response?.status === 409) await refreshSnapshot.current?.();
+            setRequestMessage(error.response?.data?.message || 'Chưa gửi được yêu cầu. Vui lòng thử lại.');
+        } finally {
+            setRequestBusy(null);
+        }
+    }
+
     const cartItems = (menu?.menu ?? []).filter(item => quantities[item.id] > 0)
         .map(item => ({ id: item.id, quantity: quantities[item.id] }));
     const total = (menu?.menu ?? []).reduce((sum, item) => sum + item.price * (quantities[item.id] || 0), 0);
 
     async function send(event) {
         event.preventDefault();
-        if (sending.current || !menu?.visitId || (!pending && cartItems.length === 0)) return;
+        if (sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
         sending.current = true;
         setBusy(true);
         setMessage('');
+        setBottomNotice(null);
         const body = pending || { visitId: menu.visitId, requestId: uuid(), cartItems };
         try {
+            let deviceToken = token;
+            if (!deviceToken) {
+                const { data } = await axios.post(endpoint + '/join', { visitId }, { timeout: 12000 });
+                deviceToken = data.token;
+                localStorage.setItem(tokenKey, deviceToken);
+                setGuestSession({ key: tokenKey, token: deviceToken });
+            }
             sessionStorage.setItem(storageKey, JSON.stringify(body));
             setPending(body);
-            const { data } = await axios.post(endpoint, body, { timeout: 12000 });
+            const { data } = await axios.post(endpoint, body, {
+                timeout: 12000, headers: { 'X-Table-Visit-Token': deviceToken }
+            });
             sessionStorage.removeItem(storageKey);
             setPending(null);
+            setCartOnly(false);
             setQuantities({});
-            setMessage('Bếp đã nhận đơn #' + data.id + '. Bạn có thể gọi thêm món.');
+            if (data.approval === 'PENDING') {
+                setSnapshot(previous => ({ ...previous, approval: { status: 'PENDING' }, orders: [],
+                    bill: { total: 0, paid: 0, due: 0 }, pendingRequests: [] }));
+                setBottomNotice({ type: 'success', waiting: true, text: 'Đã gửi đơn. Vui lòng chờ thu ngân xác nhận.' });
+            } else if (data.approval === 'REJECTED') {
+                setBottomNotice({ type: 'error', text: 'Đơn này đã bị từ chối. Vui lòng kiểm tra với thu ngân.' });
+            } else {
+                setBottomNotice({ type: 'success', text: 'Bếp đã nhận đơn #' + data.id + '. Bạn có thể gọi thêm món.' });
+            }
+            void refreshSnapshot.current?.();
         } catch (error) {
-            if ([400, 409].includes(error.response?.status)) {
+            if ([400, 403, 409].includes(error.response?.status)) {
                 sessionStorage.removeItem(storageKey);
                 setPending(null);
             }
-            setMessage(error.response?.data?.message || 'Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.');
+            if (error.response?.status === 403) {
+                localStorage.removeItem(tokenKey);
+                setGuestSession(null);
+            }
+            if (error.response?.status === 409) void refreshSnapshot.current?.();
+            setBottomNotice({
+                type: 'error',
+                text: error.response?.data?.message || 'Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.'
+            });
         } finally {
             sending.current = false;
             setBusy(false);
         }
     }
 
-    return <main className="container py-4" style={{ maxWidth: 760 }}>
-        <h1>{menu ? 'Gọi món · ' + menu.table.name : 'Gọi món tại bàn'}</h1>
-        <p className="text-muted">Thanh toán tại quầy</p>
-        {message && <p role="status" className="alert alert-info">{message}</p>}
+    const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
+    const query = normalize(search.trim());
+    const visibleItems = (menu?.menu ?? []).filter(item => cartOnly
+        ? quantities[item.id] > 0
+        : (!category || item.category === category) && normalize(item.name).includes(query));
+    const itemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+    const lines = payableLines(snapshot?.orders ?? []);
+
+    return <main className="container qr14" style={{ maxWidth: 760 }}>
+        <header className="qr-intro"><small>VIET RESTAURANT</small>
+            <h1>{menu ? menu.table.name : 'Gọi món tại bàn'}</h1>
+            <span>Gọi món tại bàn · Thanh toán tại quầy</span>
+        </header>
+        {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
         {menu && !menu.visitId && <div className="alert alert-warning">
             Bàn chưa mở lượt phục vụ. Hãy nhờ nhân viên mở bàn rồi <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>tải lại thực đơn</button>.
         </div>}
-        <form onSubmit={send}>
-            {(menu?.menu ?? []).map(item => <div className="border-bottom py-3 d-flex justify-content-between align-items-center gap-3" key={item.id}>
+        {visitEnded && <p role="status" className="alert alert-warning">
+            Lượt phục vụ đã kết thúc. Nếu chuyển bàn, hãy quét mã QR tại bàn mới.
+            <button type="button" className="btn btn-link" onClick={() => location.reload()}>Tải lại trang</button>
+        </p>}
+        {visitId && !visitEnded && snapshot?.approval?.status !== 'APPROVED' &&
+            <p role="status" className="alert alert-info">
+                {snapshot?.approval?.status === 'PENDING'
+                    ? 'Đơn đầu tiên đang chờ thu ngân xác nhận.'
+                    : snapshot?.approval?.status === 'REJECTED'
+                        ? 'Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.'
+                        : 'Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.'}
+            </p>}
+        {token && !visitEnded && (
+            <div className="qr-tabs" role="tablist" aria-label="Chế độ xem tại bàn" onKeyDown={handleTabKey}>
+                <button
+                    type="button"
+                    role="tab"
+                    id="qr-tab-menu"
+                    aria-selected={activeTab === 'menu'}
+                    tabIndex={activeTab === 'menu' ? 0 : -1}
+                    aria-controls="qr-panel-menu"
+                    className={`qr-tab-btn${activeTab === 'menu' ? ' active' : ''}`}
+                    onClick={() => setActiveTab('menu')}
+                >
+                    <UtensilsCrossed size={16} aria-hidden="true" />
+                    <span>Thực đơn</span>
+                    {itemCount > 0 && <span className="qr-tab-badge">{itemCount}</span>}
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    id="qr-tab-orders"
+                    aria-selected={activeTab === 'orders'}
+                    tabIndex={activeTab === 'orders' ? 0 : -1}
+                    aria-controls="qr-panel-orders"
+                    className={`qr-tab-btn${activeTab === 'orders' ? ' active' : ''}`}
+                    onClick={() => setActiveTab('orders')}
+                >
+                    <ReceiptText size={16} aria-hidden="true" />
+                    <span>Món đã gọi &amp; Chia tiền</span>
+                    {snapshot?.orders?.length > 0 && (
+                        <span className="qr-tab-badge">{snapshot.orders.length}</span>
+                    )}
+                </button>
+            </div>
+        )}
+        {token && !visitEnded && <section
+            id="qr-panel-orders"
+            role="tabpanel"
+            aria-labelledby="qr-tab-orders"
+            hidden={activeTab !== 'orders'}
+            className="card card-body mb-4"
+        >
+            <h2 id="table-orders" className="h5">Món cả bàn đã gọi</h2>
+            {snapshotError && <p role="alert" className="alert alert-warning">
+                Chưa cập nhật được hóa đơn. <button type="button" className="btn btn-link p-0"
+                    onClick={() => refreshSnapshot.current?.()}>Thử lại</button>
+            </p>}
+            {snapshot === null && !snapshotError && <p className="mb-0 text-muted">Đang tải món đã gọi…</p>}
+            {snapshot?.orders.length === 0 && <p className="mb-0 text-muted">Bàn chưa gọi món.</p>}
+            {snapshot?.orders.map(order => <div key={order.id} className="border-top pt-2">
+                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <strong>Đơn #{order.id}</strong>
+                    <span>{orderLabels[order.orderStatus] || order.orderStatus}</span>
+                </div>
+                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || 'Món đã xóa'}</li>)}</ul>
+            </div>)}
+            {snapshot?.approval?.status === 'APPROVED' && <>
+                <dl className="border-top pt-3 mb-3">
+                    <div className="d-flex justify-content-between"><dt>Tổng tạm tính</dt><dd>{formatVnd(snapshot.bill.total)}</dd></div>
+                    <div className="d-flex justify-content-between"><dt>Đã thanh toán</dt><dd>{formatVnd(snapshot.bill.paid)}</dd></div>
+                    <div className="d-flex justify-content-between"><dt>Còn phải trả</dt><dd>{formatVnd(snapshot.bill.due)}</dd></div>
+                </dl>
+                <div className="d-flex flex-wrap gap-2">
+                    {Object.entries(serviceLabels).map(([kind, label]) => {
+                        const pendingReq = snapshot.pendingRequests.includes(kind);
+                        return <button key={kind} type="button" className="btn btn-outline-primary"
+                            disabled={Boolean(requestBusy) || pendingReq} onClick={() => requestService(kind)}>
+                            {pendingReq ? label + ' · Đang chờ' : requestBusy === kind ? 'Đang gửi…' : label}
+                        </button>;
+                    })}
+                </div>
+                {snapshot.bill.due > 0 && <div hidden={snapshotError}>
+                    <TableBillSplit key={visitId} bill={snapshot.bill} lines={lines} />
+                </div>}
+                {requestMessage && <p role="status" className="alert alert-info py-2 px-3 mt-3 mb-0 small">{requestMessage}</p>}
+            </>}
+        </section>}
+        {!visitEnded && <div
+            id="qr-panel-menu"
+            role={token ? 'tabpanel' : undefined}
+            aria-labelledby={token ? 'qr-tab-menu' : undefined}
+            hidden={Boolean(token) && activeTab !== 'menu'}
+        >
+        {menu && !cartOnly && <div className="d-flex flex-wrap gap-2 my-3">
+            <input type="search" aria-label="Tìm món" placeholder="Tìm món ăn, đồ uống" className="form-control"
+                value={search} onChange={event => setSearch(event.target.value)} />
+            {[['', 'Tất cả'], ['DoAn', 'Đồ ăn'], ['DoUong', 'Đồ uống']].map(([value, label]) =>
+                <button key={value} type="button" aria-pressed={category === value}
+                    className={'btn rounded-pill ' + (category === value ? 'btn-dark' : 'btn-outline-secondary')}
+                    onClick={() => setCategory(value)}>{label}</button>)}
+        </div>}
+        <form onSubmit={send} className={bottomNotice ? 'has-bottom-notice' : ''} style={{ paddingBottom: '7rem' }}>
+            {menu && !visibleItems.length && <p className="py-3">{cartOnly ? 'Giỏ hàng trống.' : 'Không tìm thấy món phù hợp.'}</p>}
+            {visibleItems.map(item => <div className="qr-dish" key={item.id}>
                 <div className="d-flex align-items-center gap-2">
                     <img
                         src={item.image ? new URL(item.image, apiBase).href : FALLBACK_FOOD_IMAGE}
@@ -82,17 +345,67 @@ export default function TableOrderPage() {
                     />
                     <div><strong>{item.name}</strong><div>{formatVnd(item.price)}</div></div>
                 </div>
-                <input type="number" className="form-control" style={{ width: 85 }}
+                <div className="stepper14">
+                    <button type="button" aria-label={'Giảm ' + item.name}
+                        disabled={!visitId || busy || !!pending || !quantities[item.id]}
+                        onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.max(0, old[item.id] - 1) }))}>−</button>
+                    <input type="number" inputMode="numeric"
                     aria-label={'Số lượng ' + item.name} min="0" max="99" step="1"
-                    value={quantities[item.id] ?? 0} disabled={!menu.visitId || busy || Boolean(pending)}
+                    value={quantities[item.id] ?? 0} disabled={!visitId || visitEnded || busy || Boolean(pending)}
                     onChange={event => setQuantities(previous => ({ ...previous, [item.id]: Number(event.target.value) }))} />
+                    <button type="button" aria-label={'Thêm ' + item.name}
+                        disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
+                        onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
+                </div>
             </div>)}
-            <div className="d-flex justify-content-between align-items-center py-3">
-                <strong>Tổng: {formatVnd(total)}</strong>
-                <button className="btn btn-primary" disabled={busy || !menu?.visitId || (!pending && !cartItems.length)}>
-                    {busy ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Gửi món xuống bếp'}
-                </button>
+            <div className="fixed-bottom qr-bottom-dock mx-auto" style={{ maxWidth: 760 }}>
+                {bottomNotice && (
+                    <div
+                        role={bottomNotice.type === 'error' ? 'alert' : 'status'}
+                        className={`qr-bottom-notice qr-bottom-notice-${bottomNotice.type}`}
+                    >
+                        <div className="qr-bottom-notice-content">
+                            {bottomNotice.type === 'error'
+                                ? <AlertCircle size={18} aria-hidden="true" />
+                                : <CheckCircle2 size={18} aria-hidden="true" />}
+                            <span>{bottomNotice.text}</span>
+                        </div>
+                        <div className="qr-bottom-notice-actions">
+                            {bottomNotice.type === 'success' && (
+                                <button
+                                    type="button"
+                                    className="qr-notice-link"
+                                    onClick={() => {
+                                        setActiveTab('orders');
+                                        setBottomNotice(null);
+                                    }}
+                                >
+                                    Xem đơn đã gọi
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                className="qr-notice-close"
+                                aria-label="Đóng thông báo"
+                                onClick={() => setBottomNotice(null)}
+                            >
+                                <X size={16} aria-hidden="true" />
+                            </button>
+                        </div>
+                    </div>
+                )}
+                <div className="qr-bottom-bar d-flex flex-wrap gap-2 justify-content-between align-items-center bg-white shadow-lg p-3">
+                    <button type="button" className="btn btn-light" onClick={event => {
+                        setCartOnly(!cartOnly);
+                        event.currentTarget.form.scrollIntoView();
+                    }}>{cartOnly ? 'Thực đơn' : 'Giỏ (' + itemCount + ')'}</button>
+                    <strong>{formatVnd(total)}</strong>
+                    <button className="btn btn-primary" disabled={busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
+                        {busy ? 'Đang gửi…' : snapshot?.approval?.status === 'PENDING' ? 'Chờ duyệt' : pending ? 'Gửi lại' : 'Gửi món'}
+                    </button>
+                </div>
             </div>
         </form>
+        </div>}
     </main>;
 }

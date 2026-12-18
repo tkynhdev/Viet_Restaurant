@@ -3,13 +3,16 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
-async function main() {
+async function seed(prisma) {
     console.log('--- SEED DATABASE VIET RESTAURANT ---');
 
-    // 1. XÓA DỮ LIỆU CŨ (theo đúng thứ tự khóa ngoại)
-    console.log('1. Xóa dữ liệu cũ...');
-
-    try {
+    if (process.env.NODE_ENV === 'production') {
+        if (await prisma.user.count() || await prisma.table.count() || await prisma.menu.count()) {
+            throw new Error('Demo database already contains data');
+        }
+    } else {
+        await prisma.tableGuestApproval.deleteMany();
+        await prisma.tableServiceRequest.deleteMany();
         await prisma.payment.deleteMany();
         await prisma.orderItem.deleteMany();
         await prisma.order.deleteMany();
@@ -22,16 +25,13 @@ async function main() {
         await prisma.tableVisit.deleteMany();
         await prisma.table.deleteMany();
         await prisma.user.deleteMany();
-        console.log('   - Xóa dữ liệu cũ thành công');
-    } catch (e) {
-        console.log('   - Lỗi xóa (có thể bỏ qua):', e.message);
     }
 
     // 2. TẠO TÀI KHOẢN MẪU
     console.log('2. Tạo tài khoản mẫu...');
 
     const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash('123456', salt);
+    const hashedPassword = await bcrypt.hash(process.env.DEMO_PASSWORD || '123456', salt);
 
     await prisma.user.create({
         data: {
@@ -41,7 +41,6 @@ async function main() {
             role: 'ADMIN'
         }
     });
-    console.log('   - Admin: admin / 123456');
 
     await prisma.user.createMany({
         data: [
@@ -51,7 +50,6 @@ async function main() {
             { username: 'khachhang', email: 'khach@gmail.com', password: hashedPassword, role: 'CUSTOMER' }
         ]
     });
-    console.log('   - Đã tạo thêm 4 tài khoản test (staff, bep1, thungan1, khachhang / 123456)');
 
     // 3. TẠO BÀN ĂN
     console.log('3. Tạo bàn ăn...');
@@ -209,9 +207,23 @@ async function main() {
     console.log('\n--- SEED HOÀN TẤT ---');
 }
 
+async function main() {
+    const database = new URL(process.env.DATABASE_URL).pathname.slice(1);
+    if (process.env.NODE_ENV === 'production') {
+        if (database !== 'restaurant_demo' || process.env.DEMO_INIT !== database ||
+            !process.env.DEMO_PASSWORD || Buffer.byteLength(process.env.DEMO_PASSWORD) < 16 ||
+            Buffer.byteLength(process.env.DEMO_PASSWORD) > 72) {
+            throw new Error('Expected restaurant_demo, DEMO_INIT and a 16-72 byte DEMO_PASSWORD');
+        }
+    } else if (!database || process.env.CONFIRM_DEMO_RESET !== database) {
+        throw new Error('Chỉ đặt CONFIRM_DEMO_RESET bằng tên database demo khi đồng ý xóa và tạo lại dữ liệu.');
+    }
+    await prisma.$transaction(seed, { timeout: 60000 });
+}
+
 main()
     .catch((e) => {
-        console.error('Seed error:', e);
+        console.error('Seed error:', e.code || e.name);
         process.exit(1);
     })
     .finally(async () => {

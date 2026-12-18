@@ -19,7 +19,19 @@ async function lockTable(tx, id) {
 
 const activeVisit = (tx, tableId) => tx.tableVisit.findFirst({ where: { tableId, closedAt: null } });
 
-async function openVisit(tx, tableId) {
+async function openVisit(tx, tableId, reservationId = null) {
+    // The arrival flow checks its own exact interval while holding the table lock.
+    if (!reservationId) {
+        const now = new Date();
+        const reserved = await tx.reservation.findFirst({
+            where: {
+                scheduledTableId: tableId, status: 'CONFIRMED', seatedVisitId: null,
+                date: { lt: new Date(now.getTime() + 90 * 60000) }, endAt: { gt: now }
+            },
+            select: { id: true }
+        });
+        if (reserved) throw new OrderError(409, 'Bàn có lịch trong 90 phút tới. Chọn bàn khác hoặc đón khách từ lịch đặt.');
+    }
     await tx.table.update({ where: { id: tableId }, data: { status: 'OCCUPIED' } });
     return tx.tableVisit.create({ data: { tableId } });
 }
@@ -34,4 +46,27 @@ function notifyTable(io, table) {
     io.to('staff').emit('force_refetch_orders');
 }
 
-module.exports = { tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };
+function visitDigest(purpose, visitId) {
+    return createHmac('sha256', process.env.TABLE_QR_SECRET || process.env.JWT_SECRET)
+        .update(purpose + ':' + visitId).digest();
+}
+
+function visitToken(visitId, deviceId) {
+    const proof = visitDigest('guest-device', visitId + ':' + deviceId).toString('hex');
+    return deviceId + '.' + proof;
+}
+
+function deviceFromVisitToken(visitId, token) {
+    if (typeof token !== 'string' || !/^[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(token)) return null;
+    const [deviceId, proof] = token.split('.');
+    return timingSafeEqual(Buffer.from(proof, 'hex'), visitDigest('guest-device', visitId + ':' + deviceId))
+        ? deviceId : null;
+}
+
+const visitRoom = visitId => 'table_visit:' + visitId;
+
+function notifyVisit(io, visitId) {
+    if (visitId) io.to(visitRoom(visitId)).emit('visit_updated');
+}
+
+module.exports = { visitToken, deviceFromVisitToken, visitRoom, notifyVisit, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };

@@ -9,6 +9,7 @@ dist
 *.log
 .vscode
 .idea
-uploads
+uploads/*
+!uploads/seed/
 .prisma
 .env.*

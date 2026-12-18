@@ -1,8 +1,13 @@
 import React from 'react';
 
-// --- CHÚ Ý: Phải có chữ 'export' ở đầu ---
+import { methodName } from '../utils/paymentMethod';
+
 export const Invoice = React.forwardRef(({ order }, ref) => {
-    if (!order) return <div ref={ref}>Loading...</div>;
+    if (!order) return <div ref={ref}>Đang tải hóa đơn…</div>;
+    const receipts = order.payments?.filter(row => row.status === 'TABLE_RECEIPT') || [];
+    const received = receipts.reduce((sum, row) => sum + Number(row.amount), 0);
+    const cancelled = order.orderStatus === 'FAILED';
+    const paid = order.paymentStatus === 'PAID';
 
     return (
         <div ref={ref} style={{ padding: '40px', fontFamily: 'Arial, sans-serif', color: '#000', backgroundColor: '#fff', width: '100%', maxWidth: '800px', margin: '0 auto' }}>
@@ -14,7 +19,7 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
 
             <div style={{ marginBottom: '20px', fontSize: '14px' }}>
                 <p style={{ margin: '5px 0' }}><strong>Mã hóa đơn:</strong> #{order.id}</p>
-                <p style={{ margin: '5px 0' }}><strong>Ngày:</strong> {new Date(order.createdAt).toLocaleString()}</p>
+                <p style={{ margin: '5px 0' }}><strong>Ngày:</strong> {new Date(order.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</p>
                 <p style={{ margin: '5px 0' }}><strong>Khách hàng:</strong> {order.user?.username || order.reservation?.name || 'Khách lẻ'}</p>
                 <p style={{ margin: '5px 0' }}><strong>Bàn:</strong> {order.table ? order.table.name : 'Mang về'}</p>
             </div>
@@ -33,8 +38,8 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
                         <tr key={index} style={{ borderBottom: '1px dashed #ccc' }}>
                             <td style={{ padding: '8px 0' }}>{item.menu ? item.menu.name : 'Món đã xóa'}</td>
                             <td style={{ textAlign: 'center', padding: '8px 0' }}>{item.quantity}</td>
-                            <td style={{ textAlign: 'right', padding: '8px 0' }}>{item.price.toLocaleString()}</td>
-                            <td style={{ textAlign: 'right', padding: '8px 0' }}>{(item.price * item.quantity).toLocaleString()}</td>
+                            <td style={{ textAlign: 'right', padding: '8px 0' }}>{item.price.toLocaleString('vi-VN')}</td>
+                            <td style={{ textAlign: 'right', padding: '8px 0' }}>{(item.price * item.quantity).toLocaleString('vi-VN')}</td>
                         </tr>
                     ))}
                 </tbody>
@@ -45,7 +50,15 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
                     <p>Tạm tính {order.subtotal.toLocaleString('vi-VN')} VNĐ</p>
                     <p>Giảm giá ({order.voucherCode}) −{order.discount.toLocaleString('vi-VN')} VNĐ</p>
                 </>}
-                <h3 style={{ margin: 0 }}>TỔNG CỘNG: {order.totalPrice.toLocaleString()} VNĐ</h3>
+                <p>{cancelled ? 'Đơn đã hủy' : paid ? 'Đã thu đủ' : 'Chưa thu đủ'}
+                    {(!receipts.length || paid) && ' · ' + methodName(order.paymentMethod)}</p>
+                {receipts.map(row =>
+                    <p key={row.id}>{methodName(row.bankCode)} · {row.amount.toLocaleString('vi-VN')} ₫</p>)}
+                {received > 0 && !paid && !cancelled && <>
+                    <p>Đã thu {received.toLocaleString('vi-VN')} ₫</p>
+                    <p><strong>Còn phải thu {Math.max(0, order.totalPrice - received).toLocaleString('vi-VN')} ₫</strong></p>
+                </>}
+                <h3 style={{ margin: 0 }}>TỔNG CỘNG: {order.totalPrice.toLocaleString('vi-VN')} VNĐ</h3>
                 <p style={{ fontStyle: 'italic', fontSize: '12px', marginTop: '5px' }}>(Đã bao gồm VAT)</p>
             </div>
 

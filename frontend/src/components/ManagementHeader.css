@@ -1,0 +1,55 @@
+body:has(.management) { background:var(--color-background); }
+.management { padding-block:26px 60px; color:var(--color-text-ops); }
+.management-head { display:flex; flex-wrap:wrap; align-items:center; gap:18px; justify-content:space-between; padding:clamp(20px,3vw,38px); background:linear-gradient(115deg, var(--color-moss), var(--color-moss-soft)); color:var(--color-cream); border-radius:20px; border-bottom:3px solid var(--color-brass); }
+.management-head small { color:var(--color-brass-light); font-size:.73rem; letter-spacing:.17em; font-weight:800; }
+.management-head h1 { font-weight:750; font-size:clamp(1.7rem,3vw,2.45rem); margin:6px 0 16px; color:var(--color-cream); }
+.management-totals { display:flex; gap:8px 22px; flex-wrap:wrap; color:#d6e4de; font-size:.9rem; }
+.management-totals strong { color:#ffffff; font-size:1.12rem; }
+.management-head .btn { background:var(--color-brass-pill)!important; color:var(--color-moss)!important; box-shadow:none!important; font-weight:750!important; border:0!important; }
+.management-head .btn:hover { background:#faeed8!important; color:var(--color-moss)!important; }
+.management-filters { display:flex; gap:10px; flex-wrap:wrap; padding-block:20px; }
+.management-filters > * { min-width:0; max-width:100%; }
+.management .table-responsive { background:var(--color-surface); border:1px solid var(--color-border); border-radius:16px; }
+.management table { margin:0; }
+.management :is(td,th) { padding:16px; }
+.management th { background:#edf2ef; font-size:.85rem; color:#31473e; }
+.management .staff-identity { display:flex; align-items:center; gap:10px; }
+.staff-identity span { background:var(--color-primary-soft); color:var(--color-primary-hover); display:grid; place-items:center; height:36px; min-width:36px; border-radius:50%; }
+.tag14,.offer-code { display:inline-block; font-size:.84rem; font-weight:700; background:#eef2f0; color:#33463e; padding:5px 10px; border-radius:20px; }
+.tag14.enabled { background:#def6e8; color:#155737; }
+.offer-code { font-family:monospace; color:var(--color-primary-hover); background:var(--color-primary-soft); border:1px dashed var(--color-brass); border-radius:6px; }
+.offer-empty { background:var(--color-surface); padding:50px 18px; text-align:center; border:1px dashed var(--color-border); border-radius:18px; }
+.offer-empty h2 { font-size:1.3rem; font-weight:750; color:var(--color-moss); }
+.catalog-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.catalog-grid .food-card { display:grid; grid-template-columns:34% minmax(0,1fr); border-radius:16px; }
+.catalog-grid .card-image-wrapper { height:100%; min-height:155px; }
+.catalog-grid .card-body-custom { min-width:0; padding:16px; }
+.catalog-grid .food-title { font-size:1.08rem; overflow-wrap:anywhere; }
+.catalog-grid .card-actions { display:flex; gap:6px; }
+.catalog-grid .card-actions .btn { padding:8px!important; font-size:.84rem; box-shadow:none!important; }
+.catalog-grid .card-actions .btn-action-edit { background:var(--color-primary-soft)!important; color:var(--color-primary-hover)!important; }
+.catalog-grid .card-actions .btn-action-delete { background:#fff1f1!important; color:#982b36!important; }
+@media(max-width:991px){ .catalog-grid { grid-template-columns:1fr; } }
+@media(max-width:575px) {
+ .management { padding-top:14px; }
+ .management-filters input { flex-basis:100%; }
+ .management-filters select { flex:1; padding-left:8px!important; font-size:.87rem; }
+ .management .table-responsive { background:transparent; border:0; }
+ .management .staff-list tr { background:white; }
+ .management .staff-list td { padding:6px; }
+ .management .staff-identity { gap:6px; }
+ .management .staff-identity span { min-width:28px; height:28px; }
+ .management .staff-list select { font-size:.88rem; }
+ .offer-list,.offer-list tbody { display:block; }
+ .offer-list thead { position:absolute; clip-path:inset(50%); width:1px; overflow:hidden; }
+ .offer-list tr { display:block; background:white; padding:12px; border-radius:14px; margin-bottom:12px; }
+ .management .offer-list td { display:flex; flex-wrap:wrap; gap:6px; padding:8px; justify-content:space-between; overflow-wrap:anywhere; }
+ .offer-list td:nth-child(2)::before { content:'Mức giảm'; }
+ .offer-list td:nth-child(3)::before { content:'Hết hạn'; }
+ .offer-list td:nth-child(4)::before { content:'Đã dùng'; }
+ .catalog-grid .food-card { grid-template-columns:30% minmax(0,1fr); }
+ .catalog-grid .card-actions .btn:first-child { flex-basis:100%; }
+ .catalog-grid .card-body-custom { padding:12px; }
+}
+
+.catalog-grid .card-actions .btn { min-height:40px; flex-grow:1; }

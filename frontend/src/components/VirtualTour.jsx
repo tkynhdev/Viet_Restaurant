@@ -1,7 +1,43 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './VirtualTour.css'; // Import file CSS vừa tạo
 
+let resources;
+function loadTour() {
+    if (resources) return resources;
+    const base = 'https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum';
+    const css = document.createElement('link');
+    css.rel = 'stylesheet';
+    css.href = base + '.css';
+    const script = document.createElement('script');
+    script.src = base + '.js';
+    resources = Promise.all([css, script].map(element => new Promise((resolve, reject) => {
+        element.onload = resolve;
+        element.onerror = reject;
+        document.head.append(element);
+    }))).then(() => {
+        if (!window.pannellum?.viewer) throw new Error();
+    }).catch(error => {
+        css.remove();
+        script.remove();
+        resources = null;
+        throw error;
+    });
+    return resources;
+}
+
 const VirtualTour = () => {
+    const [state, setState] = useState('loading');
+    useEffect(() => {
+        let active = true;
+        loadTour().then(() => active && setState('ready'), () => active && setState('error'));
+        return () => { active = false; };
+    }, []);
+    if (state === 'error') return <p role="alert">Không tải được tour 360°. Hãy đóng và mở lại để thử lại.</p>;
+    if (state === 'loading') return <p role="status">Đang tải tour 360°…</p>;
+    return <TourViewer />;
+};
+
+const TourViewer = () => {
     const viewerRef = useRef(null);
 
     useEffect(() => {
@@ -32,7 +68,7 @@ const VirtualTour = () => {
                                 "pitch": -2.1,
                                 "yaw": 132.9,
                                 "type": "scene",
-                                "text": "Đi vào Khu Bàn Tiệc 🍽️", // Thêm icon 
+                                "text": "Đi vào Khu Bàn Tiệc",
                                 "sceneId": "dining"
                             }
                         ]
@@ -50,7 +86,7 @@ const VirtualTour = () => {
                                 "pitch": -0.6,
                                 "yaw": 37.1,
                                 "type": "scene",
-                                "text": "Ra lại Cổng chính 🚪",
+                                "text": "Ra lại Cổng chính",
                                 "sceneId": "entrance"
                             },
                             {
@@ -58,7 +94,7 @@ const VirtualTour = () => {
                                 "pitch": 10,
                                 "yaw": 180,
                                 "type": "scene",
-                                "text": "Vào Phòng VIP 👑", // Dẫn sang cảnh 3
+                                "text": "Vào Phòng VIP", // Dẫn sang cảnh 3
                                 "sceneId": "vip"
                             }
                         ]

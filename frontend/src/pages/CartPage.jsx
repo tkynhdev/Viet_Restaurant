@@ -1,12 +1,15 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { v4 as uuid } from 'uuid';
-import { Container, Row, Col, Table, Button, Form, Card, Image } from 'react-bootstrap';
+import { Container, Row, Col, Button, Form, Card, Image } from 'react-bootstrap';
 import { useCart } from '../context/CartContext';
 import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { checkoutKey, readCheckout, readCheckoutDraft, checkoutDraftKey, requestVnpayUrl, momoRecipient } from '../utils/checkoutPayment';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
+import BankTransfer from '../components/BankTransfer';
+import { canShowBankTransfer } from '../utils/bankTransfer';
+import { ShoppingBag } from 'lucide-react';
 import './CartPage.css';
 
 const paymentMethods = [
@@ -17,7 +20,7 @@ const paymentMethods = [
 ];
 
 const CartPage = () => {
-    const { cart, decreaseQuantity, addToCart, removeFromCart, toggleCheck, totalPrice, removeOrderedItems } = useCart();
+    const { cart, decreaseQuantity, addToCart, removeFromCart, toggleCheck, setAllChecked, totalPrice, removeOrderedItems } = useCart();
     const navigate = useNavigate();
     const user = JSON.parse(localStorage.getItem('user') || '{}');
 
@@ -27,9 +30,56 @@ const CartPage = () => {
     const [preview, setPreview] = useState(null);
     const [checkingCode, setCheckingCode] = useState(false);
     const [placedOrder, setPlacedOrder] = useState(readCheckout);
+    const [sync, setSync] = useState(null);
+    const [retry, setRetry] = useState(0);
+    useEffect(() => {
+        if (!placedOrder) return;
+        const controller = new AbortController();
+        let timer, busy = false, done = false;
+        const refresh = async () => {
+            if (document.hidden || busy || done) return;
+            clearTimeout(timer);
+            busy = true;
+            try {
+                const token = localStorage.getItem('token');
+                const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/orders/payment-status',
+                    { orderId: placedOrder.id, paymentToken: placedOrder.paymentToken },
+                    { signal: controller.signal, timeout: 8000, headers: token ? { Authorization: 'Bearer ' + token } : {} });
+                if (controller.signal.aborted) return;
+                if (data.id !== placedOrder.id) throw new Error();
+                done = data.paymentStatus === 'PAID' || data.orderStatus === 'FAILED';
+                if (done && readCheckout()?.id === data.id) sessionStorage.removeItem(checkoutKey());
+                setSync({ source: placedOrder, data });
+            } catch (error) {
+                if (controller.signal.aborted) return;
+                done = [401, 403, 404].includes(error.response?.status);
+                setSync({ source: placedOrder, error: done
+                    ? 'Không xác minh được đơn trong phiên này. Hãy kiểm tra với nhà hàng trước khi thanh toán.'
+                    : 'Chưa kết nối được với nhà hàng. Hệ thống sẽ tự thử lại.' });
+            } finally {
+                busy = false;
+                if (!done && !controller.signal.aborted) timer = setTimeout(refresh, 15000);
+            }
+        };
+        refresh();
+        document.addEventListener('visibilitychange', refresh);
+        return () => {
+            controller.abort();
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', refresh);
+        };
+    }, [placedOrder, retry]);
     const [draft, setDraft] = useState(readCheckoutDraft);
     const [checkoutError, setCheckoutError] = useState('');
     const selectedItems = cart.filter(item => item.checked);
+    const allChecked = cart.length > 0 && cart.every(item => Boolean(item.checked));
+    const someChecked = selectedItems.length > 0 && !allChecked;
+    const selectAllRef = useRef(null);
+    useEffect(() => {
+        if (selectAllRef.current) {
+            selectAllRef.current.indeterminate = someChecked;
+        }
+    }, [someChecked]);
     const fingerprint = JSON.stringify(selectedItems.map(({ id, quantity }) => ({ id, quantity })));
     const applied = preview?.fingerprint === fingerprint && preview.voucherCode === code.trim().toUpperCase() ? preview : null;
     const amountDue = applied?.totalPrice ?? totalPrice;
@@ -58,13 +108,6 @@ const CartPage = () => {
     });
 
     // CẤU HÌNH TÀI KHOẢN NHẬN TIỀN 
-    const BANK_INFO = {
-        BANK_ID: 'BIDV',
-        ACCOUNT_NO: '1110558996',
-        ACCOUNT_NAME: 'NGUYEN DUC THINH',
-        TEMPLATE: 'compact2'
-    };
-
     const handleCheckout = async (e) => {
         e.preventDefault();
         if (sending.current || checkingCode) return;
@@ -112,7 +155,12 @@ const CartPage = () => {
 
             // XỬ LÝ THEO TỪNG PHƯƠNG THỨC
             if (order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID' && order.totalPrice > 0) {
-                window.location.assign(await requestVnpayUrl(order));
+                try {
+                    window.location.assign(await requestVnpayUrl(order));
+                } catch (error) {
+                    const detail = error.response?.data?.message || 'Chưa mở được cổng VNPAY.';
+                    setCheckoutError(`Đơn #${order.id} đã được tạo. ${detail} Bạn có thể mở lại VNPAY cho đơn này, không cần đặt món lại.`);
+                }
 
             } else if (order.paymentStatus === 'PAID') {
                 toast.success('Đã đặt món. Đơn không cần thu thêm.');
@@ -141,41 +189,53 @@ const CartPage = () => {
         setCheckoutError('');
     };
 
-    if (placedOrder) return (
-        <Container className="py-4">
+    if (placedOrder) {
+        const result = sync?.source === placedOrder ? sync : null;
+        const current = result?.data;
+        const message = !current ? (result?.error || 'Đang kiểm tra thanh toán…')
+            : current.orderStatus === 'FAILED' ? 'Đơn đã hủy. Vui lòng không chuyển tiền.'
+            : current.paymentStatus === 'PAID' ? 'Nhà hàng đã xác nhận thanh toán.'
+            : current.tableVisitId ? 'Vui lòng thanh toán tại quầy theo hóa đơn bàn.'
+            : null;
+        if (message) return <Container className="py-4 receipt14">
             <h2>Đơn #{placedOrder.id}</h2>
+            <p role="status">{message}</p>
+            {result?.error && <Button className="me-2" onClick={() => setRetry(value => value + 1)}>Kiểm tra lại</Button>}
+            {result && <Button variant="outline-secondary" onClick={leaveCheckout}>Quay lại giỏ hàng</Button>}
+        </Container>;
+        return (
+        <Container className="py-4 receipt14">
+            <h2>Đơn #{current.id}</h2>
             {checkoutError && <p role="alert" className="alert alert-danger">{checkoutError}</p>}
-            <p>Số tiền phải trả <strong>{placedOrder.totalPrice.toLocaleString('vi-VN')} ₫</strong></p>
-            {placedOrder.paymentMethod === 'VNPAY' && placedOrder.totalPrice > 0 && (
+            <p>Số tiền phải trả <strong>{current.totalPrice.toLocaleString('vi-VN')} ₫</strong></p>
+            {current.paymentMethod === 'VNPAY' && current.totalPrice > 0 && (
                 <Form onSubmit={handleCheckout}>
                     <Button type="submit" disabled={isLoading}>{isLoading ? 'Đang mở VNPAY…' : 'Mở cổng thanh toán VNPAY'}</Button>
                 </Form>
             )}
-            {placedOrder.paymentMethod === 'BANK' && placedOrder.paymentStatus !== 'PAID' && <>
-                <p>Chuyển khoản cho {BANK_INFO.ACCOUNT_NAME}, nội dung ORDER {placedOrder.id}.</p>
-                <Image alt="QR chuyển khoản của đơn" width={220} src={`https://img.vietqr.io/image/${BANK_INFO.BANK_ID}-${BANK_INFO.ACCOUNT_NO}-${BANK_INFO.TEMPLATE}.png?amount=${placedOrder.totalPrice}&addInfo=${encodeURIComponent('ORDER ' + placedOrder.id)}`} />
-            </>}
-            {placedOrder.paymentMethod === 'MOMO' && placedOrder.paymentStatus !== 'PAID' && (
+            {canShowBankTransfer(current) && <BankTransfer order={current} />}
+            {current.paymentMethod === 'MOMO' && current.paymentStatus !== 'PAID' && (
                 <div className="alert alert-light">
                     <h3 className="h5">Chuyển tiền qua MoMo</h3>
                     <p className="mb-1">Số nhận <strong>{momoRecipient}</strong></p>
-                    <p className="mb-1">Nội dung <strong>ORDER {placedOrder.id}</strong></p>
+                    <p className="mb-1">Nội dung <strong>ORDER {current.id}</strong></p>
                     <p className="mb-0">Nhà hàng sẽ xác nhận sau khi nhận tiền.</p>
                 </div>
             )}
             <div className="mt-3 d-flex flex-wrap gap-3 align-items-center">
                 {localStorage.getItem('token')
-                    ? <Link to="/profile" onClick={placedOrder.paymentMethod === 'VNPAY' ? undefined : leaveCheckout}>Xem đơn hàng trong Hồ sơ</Link>
-                    : <Link to="/" onClick={placedOrder.paymentMethod === 'VNPAY' ? undefined : leaveCheckout}>Về trang chủ</Link>}
-                {placedOrder.paymentMethod === 'VNPAY' && <Button variant="outline-secondary" disabled={isLoading} onClick={leaveCheckout}>
+                    ? <Link to="/profile" onClick={current.paymentMethod === 'VNPAY' ? undefined : leaveCheckout}>Xem đơn hàng trong Hồ sơ</Link>
+                    : <Link to="/" onClick={current.paymentMethod === 'VNPAY' ? undefined : leaveCheckout}>Về trang chủ</Link>}
+                {current.paymentMethod === 'VNPAY' && <Button variant="outline-secondary" disabled={isLoading} onClick={leaveCheckout}>
                     Quay lại giỏ hàng
                 </Button>}
             </div>
         </Container>
-    );
+        );
+    }
 
     if (draft) return (
-        <Container className="py-4">
+        <Container className="py-4 receipt14">
             <h2>Kiểm tra lại đơn đang gửi</h2>
             <p>Giỏ hàng đang chờ xác nhận {draft.cartItems.reduce((sum, item) => sum + item.quantity, 0)} phần.
                 Gửi lại sẽ kiểm tra đơn từ lần trước và chỉ tạo đơn nếu chưa có.</p>
@@ -188,88 +248,67 @@ const CartPage = () => {
 
     if (cart.length === 0) return (
         <Container className="empty-cart-container">
-            <div className="empty-cart-content">
-                <i className="bi bi-cart-x empty-icon"></i>
+            <div className="empty-cart-content"><img src={(import.meta.env.VITE_API_URL || '') + '/uploads/seed/pho-bo.jpg'} alt="" />
+                <div className="d-flex justify-content-center mb-3 text-secondary" aria-hidden="true">
+                    <ShoppingBag size={40} strokeWidth={1.75} />
+                </div>
                 <h3>Giỏ hàng của bạn đang trống</h3>
                 <p>Hãy chọn những món ăn ngon tuyệt từ thực đơn của chúng tôi nhé!</p>
-                <Link to="/" className="btn-back-home">Quay lại chọn món</Link>
+                <Link to="/#menu" className="btn-back-home">Quay lại chọn món</Link>
             </div>
         </Container>
     );
 
     return (
         <Container className="cart-page-container">
-            <h2 className="page-title">🛒 Giỏ Hàng Của Bạn</h2>
+            <header className="basket-intro"><div><small>VIET RESTAURANT</small><h1>Giỏ hàng của bạn</h1></div>
+                <Link to="/#menu">+ Chọn thêm món</Link></header>
             <Row className="g-4">
                 {/* CỘT TRÁI: DANH SÁCH MÓN */}
                 <Col lg={7}>
-                    <div className="cart-list-wrapper">
-                        <Table responsive className="cart-table align-middle">
-                            <thead>
-                                <tr>
-                                    <th style={{ width: '50px' }}>#</th>
-                                    <th>Món ăn</th>
-                                    <th>Đơn giá</th>
-                                    <th className="text-center">Số lượng</th>
-                                    <th className="text-end">Thành tiền</th>
-                                    <th style={{ width: '50px' }}></th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {cart.map(item => (
-                                    <tr key={item.id} className={!item.checked ? 'item-unchecked' : ''}>
-                                        <td className="text-center">
-                                            <Form.Check
-                                                type="checkbox"
-                                                checked={item.checked}
-                                                onChange={() => toggleCheck(item.id)}
-                                                className="custom-checkbox"
-                                            />
-                                        </td>
-                                        <td>
-                                            <div className="cart-item-info">
-                                                <div className="item-img-wrapper">
-                                                    <Image src={item.imageUrl || FALLBACK_FOOD_IMAGE} className="item-img" onError={handleImageError} />
-                                                </div>
-                                                <span className="item-name">{item.name}</span>
-                                            </div>
-                                        </td>
-                                        <td className="item-price">{item.price.toLocaleString()}đ</td>
-                                        <td className="text-center">
-                                            <div className="quantity-control">
-                                                <button className="btn-qty" onClick={() => decreaseQuantity(item.id)}>-</button>
-                                                <span className="qty-value">{item.quantity}</span>
-                                                <button className="btn-qty" onClick={() => addToCart(item)}>+</button>
-                                            </div>
-                                        </td>
-                                        <td className="item-total text-end">{(item.price * item.quantity).toLocaleString()}đ</td>
-                                        <td className="text-end">
-                                            <button className="btn-remove" onClick={() => removeFromCart(item.id)}>
-                                                <i className="bi bi-trash"></i>
-                                            </button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </Table>
-                    </div>
-
-                    <div className="cart-summary-bar">
-                        <Link to="/" className="continue-link">
-                            <i className="bi bi-arrow-left"></i> Tiếp tục chọn món
-                        </Link>
-                        <div className="total-display">
-                            <span>Tổng cộng:</span>
-                            <span className="total-amount">{amountDue.toLocaleString('vi-VN')}đ</span>
+                    <section className="basket-list">
+                        <div className="basket-list-header">
+                            <h2>Món đã chọn · {selectedItems.length}/{cart.length}</h2>
+                            <label className="basket-select-all">
+                                <input
+                                    ref={selectAllRef}
+                                    type="checkbox"
+                                    checked={allChecked}
+                                    onChange={() => setAllChecked(!allChecked)}
+                                />
+                                <span>Chọn tất cả</span>
+                            </label>
                         </div>
+                        {cart.map(item => <article key={item.id} className="basket-row">
+                            <input type="checkbox" checked={Boolean(item.checked)} onChange={() => toggleCheck(item.id)} aria-label={'Chọn ' + item.name} />
+                            <Image src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt="" onError={handleImageError}/>
+                            <div><strong>{item.name}</strong><small>{item.price.toLocaleString('vi-VN')} ₫ / phần</small></div>
+                            <div className="stepper14">
+                                <button type="button" aria-label={'Giảm ' + item.name} onClick={() => decreaseQuantity(item.id)}>−</button>
+                                <output>{item.quantity}</output>
+                                <button type="button" aria-label={'Tăng ' + item.name} onClick={() => addToCart(item)}>+</button>
+                            </div>
+                            <strong>{(item.price * item.quantity).toLocaleString('vi-VN')} ₫</strong>
+                            <button type="button" className="remove14" aria-label={'Xóa ' + item.name} onClick={() => removeFromCart(item.id)}>Xóa</button>
+                        </article>)}
+                    </section>
+                    <div className="basket-bill" aria-label="Tóm tắt đơn hàng">
+                        <div className="basket-bill-rows">
+                            <div><span>Tạm tính ({selectedItems.length} món)</span><strong>{totalPrice.toLocaleString('vi-VN')} ₫</strong></div>
+                            {applied && <div><span>Giảm giá ({applied.voucherCode})</span><strong>−{applied.discount.toLocaleString('vi-VN')} ₫</strong></div>}
+                            <div className="basket-bill-total"><span>Thanh toán</span><strong>{amountDue.toLocaleString('vi-VN')} ₫</strong></div>
+                        </div>
+                        <a href="#cart-checkout-card" className="basket-bill-jump d-lg-none">
+                            Tiếp tục đặt món
+                        </a>
                     </div>
                 </Col>
 
                 {/* CỘT PHẢI: FORM THANH TOÁN */}
                 <Col lg={5}>
-                    <Card className="checkout-card">
+                    <Card id="cart-checkout-card" className="checkout-card">
                         <Card.Header className="checkout-header">
-                            THÔNG TIN THANH TOÁN
+                            Thông tin đặt bàn
                         </Card.Header>
                         <Card.Body className="checkout-body">
                             <Form onSubmit={handleCheckout}>
@@ -278,27 +317,31 @@ const CartPage = () => {
                                     <Form.Control id="voucher-code" value={code} onChange={event => { setCode(event.target.value); setPreview(null); }} maxLength={40} disabled={checkingCode || isLoading} />
                                     <Button type="button" variant="outline-primary" onClick={applyVoucher} disabled={!code.trim() || !selectedItems.length || checkingCode || isLoading}>Áp dụng</Button>
                                 </div>
-                                {applied && <p>Đã giảm {applied.discount.toLocaleString('vi-VN')}đ</p>}
+                                {applied && <p>Đã giảm {applied.discount.toLocaleString('vi-VN')} ₫</p>}
                                 <div className="form-section">
                                     <h6 className="section-label">Thông tin khách hàng</h6>
                                     <Row className="g-2 mb-2">
                                         <Col>
-                                            <Form.Control className="form-input" type="text" value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} required placeholder="Họ tên" />
+                                            <label className="small mb-1" htmlFor="cart-name">Họ tên</label>
+                                            <Form.Control id="cart-name" className="form-input" type="text" value={info.name} onChange={e => setInfo({ ...info, name: e.target.value })} required placeholder="Họ tên" />
                                         </Col>
                                         <Col>
-                                            <Form.Control className="form-input" type="text" value={info.phone} onChange={e => setInfo({ ...info, phone: e.target.value })} required placeholder="Số điện thoại" />
+                                            <label className="small mb-1" htmlFor="cart-phone">Điện thoại</label>
+                                            <Form.Control id="cart-phone" className="form-input" type="text" value={info.phone} onChange={e => setInfo({ ...info, phone: e.target.value })} required placeholder="Số điện thoại" />
                                         </Col>
                                     </Row>
                                 </div>
 
                                 <div className="form-section">
-                                    <h6 className="section-label">Thời gian & Số lượng</h6>
+                                    <h6 className="section-label">Giờ đến và số khách</h6>
                                     <Row className="g-2 mb-2">
                                         <Col>
-                                            <Form.Control className="form-input" type="datetime-local" value={info.date} onChange={e => setInfo({ ...info, date: e.target.value })} required />
+                                            <label className="small mb-1" htmlFor="cart-date">Ngày giờ đến</label>
+                                            <Form.Control id="cart-date" className="form-input" type="datetime-local" value={info.date} onChange={e => setInfo({ ...info, date: e.target.value })} required />
                                         </Col>
                                         <Col xs={4}>
-                                            <Form.Control className="form-input" type="number" min="1" value={info.people} onChange={e => setInfo({ ...info, people: e.target.value })} required placeholder="Khách" />
+                                            <label className="small mb-1" htmlFor="cart-people">Số khách</label>
+                                            <Form.Control id="cart-people" className="form-input" type="number" min="1" value={info.people} onChange={e => setInfo({ ...info, people: e.target.value })} required placeholder="Khách" />
                                         </Col>
                                     </Row>
                                 </div>
@@ -320,8 +363,12 @@ const CartPage = () => {
                                 </fieldset>
 
                                 {checkoutError && <p role="alert" className="alert alert-danger">{checkoutError}</p>}
-                                <Button className="btn-checkout" type="submit" disabled={isLoading || checkingCode}>
-                                    {isLoading ? 'Đang xử lý...' : (info.paymentMethod === 'VNPAY' ? 'THANH TOÁN ONLINE' : 'XÁC NHẬN ĐẶT MÓN')}
+                                <div className="checkout-total-bar">
+                                    <span>Tổng thanh toán ({selectedItems.length} món)</span>
+                                    <strong>{amountDue.toLocaleString('vi-VN')} ₫</strong>
+                                </div>
+                                <Button className="btn-checkout" type="submit" disabled={isLoading || checkingCode || !selectedItems.length}>
+                                    {isLoading ? 'Đang xử lý...' : (info.paymentMethod === 'VNPAY' ? 'Mở VNPAY' : 'Xác nhận đặt món')}
                                 </Button>
                             </Form>
                         </Card.Body>

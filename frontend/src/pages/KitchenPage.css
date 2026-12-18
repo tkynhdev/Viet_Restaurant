@@ -1,11 +1,11 @@
 .kitchen-layout {
-    --kitchen-text: var(--color-secondary, #1f2937);
-    --kitchen-border: #e5e7eb;
-    --kitchen-muted: #5b6472;
-    --kitchen-accent: #b83a0d;
-    --kitchen-accent-soft: #fff2e9;
+    --kitchen-text: var(--color-moss);
+    --kitchen-border: var(--color-border);
+    --kitchen-muted: var(--color-text-muted);
+    --kitchen-accent: var(--color-primary);
+    --kitchen-accent-soft: var(--color-primary-soft);
     min-height: 100dvh;
-    background: var(--color-background, #f9fafb);
+    background: var(--color-background);
     color: var(--kitchen-text);
 }
 
@@ -220,4 +220,15 @@
     --bs-btn-hover-color: #fff;
     --bs-btn-active-bg: #8c2b0a;
     --bs-btn-active-color: #fff;
+}
+
+.kitchen-layout .kitchen-totals { max-width: 860px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.kitchen-total.late-count { color: #9c2530; background: #fff3f2; border-color: #f5cdce; }
+.kitchen-ticket .ticket-age { font-size: .92rem; }
+.kitchen-ticket.late-ticket { border: 2px solid #b12f3d; }
+.kitchen-ticket.late-ticket .kitchen-ticket-header { background: #fff2ef; color: #922232; }
+.kitchen-ticket.late-ticket .ticket-age { color: #922232; }
+@media(max-width: 620px) {
+    .kitchen-layout .kitchen-total { flex-direction: column; text-align: center; padding: 10px 4px; font-size: .82rem; }
+    .kitchen-layout .kitchen-totals { gap: 6px; }
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Container, Row, Col, Button, Navbar, Nav, Spinner, Modal } from 'react-bootstrap';
+import { Container, Row, Col, Button, Navbar, Nav, Modal } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
@@ -7,21 +7,40 @@ import { useCart } from '../context/CartContext';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
 import './HomePage.css';
 // 1. Import model-viewer (Cho AR món ăn)
-import '@google/model-viewer';
+import { formatVnd } from '../utils/tableOrder';
 // 2. Import VirtualTour (Cho VR nhà hàng)
 import VirtualTour from '../components/VirtualTour';
 import HomeBookingForm from '../components/HomeBookingForm';
 import HomeHighlights from '../components/HomeHighlights';
 import { v4 as uuid } from 'uuid';
+import { Compass, Mail, MapPin, MessageCircle, Minus, Move, Phone, Plus, Smartphone, Star } from 'lucide-react';
+
+const normalizeSearch = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd');
 
 const HomePage = () => {
-    const { addToCart, totalItems } = useCart();
+    const { cart, addToCart, decreaseQuantity, totalItems } = useCart();
+    const cartQuantities = new Map(cart.map(item => [item.id, item.quantity]));
+    const storefrontRef = useRef(null);
+    const headerRef = useRef(null);
+    const [navOpen, setNavOpen] = useState(false);
+
+    useEffect(() => {
+        const header = headerRef.current;
+        const storefront = storefrontRef.current;
+        const syncHeight = () => storefront.style.setProperty('--store-nav-height', header.offsetHeight + 'px');
+        syncHeight();
+        const observer = new ResizeObserver(syncHeight);
+        observer.observe(header);
+        return () => observer.disconnect();
+    }, []);
     const [menus, setMenus] = useState([]);
     const [offers, setOffers] = useState([]);
     const [bookingOpen, setBookingOpen] = useState(false);
     const [bookingSending, setBookingSending] = useState(false);
     const bookingAttempt = useRef(null);
     const submittingBooking = useRef(false);
+    const [menuError, setMenuError] = useState(false);
+    const [attempt, setAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
@@ -44,15 +63,15 @@ const HomePage = () => {
     useEffect(() => {
         const controller = new AbortController();
         const api = import.meta.env.VITE_API_URL;
-        axios.get(api + '/api/menu', { signal: controller.signal })
+        axios.get(api + '/api/menu', { timeout: 12000, signal: controller.signal })
             .then(({ data }) => setMenus(data.filter(item => item.isAvailable)))
-            .catch(err => { if (!axios.isCancel(err)) toast.error('Không tải được thực đơn.'); })
+            .catch(err => { if (!axios.isCancel(err)) setMenuError(true); })
             .finally(() => { if (!controller.signal.aborted) setLoading(false); });
         axios.get(api + '/api/vouchers/public', { signal: controller.signal })
             .then(({ data }) => setOffers(data))
             .catch(err => { if (!axios.isCancel(err)) console.warn('Không tải được ưu đãi công khai.'); });
         return () => controller.abort();
-    }, []);
+    }, [attempt]);
 
     const handleLogout = () => {
         localStorage.removeItem('token');
@@ -99,21 +118,23 @@ const HomePage = () => {
         toast.success('Đã thêm: ' + item.name);
     };
 
+    const query = normalizeSearch(searchTerm.trim());
     const filteredMenus = menus.filter(item => {
-        const matchSearch = item.name.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchSearch = normalizeSearch(item.name).includes(query);
         const matchCategory = filterCategory === 'ALL' || item.category === filterCategory;
         return matchSearch && matchCategory;
     });
 
     const openAR = (modelUrl) => {
+        void import('@google/model-viewer');
         setSelectedModel(modelUrl);
         setShowARModal(true);
     };
 
     return (
-        <div className="homepage-wrapper">
+        <div className="homepage-wrapper" ref={storefrontRef}>
             {/* 1. NAVBAR CLIENT */}
-            <Navbar expand="lg" className="client-navbar fixed-top">
+            <Navbar ref={headerRef} expand="lg" expanded={navOpen} onToggle={setNavOpen} className="client-navbar">
                 <Container>
                     <Navbar.Brand as={Link} to="/" className="brand-logo-client">
                         <div className="logo-icon">
@@ -129,10 +150,10 @@ const HomePage = () => {
 
                     <Navbar.Collapse id="basic-navbar-nav">
                         <Nav className="ms-auto align-items-center nav-client-items">
-                            <Nav.Link href="#menu" className="nav-link-client">Thực đơn</Nav.Link>
-                            {offers.length > 0 && <Nav.Link href="#offers" className="nav-link-client">Ưu đãi</Nav.Link>}
+                            <Nav.Link onClick={() => setNavOpen(false)} href="#menu" className="nav-link-client">Thực đơn</Nav.Link>
+                            {offers.length > 0 && <Nav.Link onClick={() => setNavOpen(false)} href="#offers" className="nav-link-client">Ưu đãi</Nav.Link>}
                             <Button type="button" className="client-quick-book d-none d-lg-inline-flex" onClick={() => setBookingOpen(true)}>Đặt bàn</Button>
-                            <Nav.Link href="#footer-section" className="nav-link-client">Liên hệ</Nav.Link>
+                            <Nav.Link onClick={() => setNavOpen(false)} href="#footer-section" className="nav-link-client">Liên hệ</Nav.Link>
 
                             <Nav.Link as={Link} to="/cart" className="cart-btn-client">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
@@ -176,55 +197,97 @@ const HomePage = () => {
             </Navbar>
 
             {/* 2. HERO BANNER */}
-            <section className="hero-banner">
+            <section className="hero-banner" aria-labelledby="hero-heading">
+                <img className="hero-photo" alt="" fetchPriority="high"
+                    src={`${import.meta.env.VITE_API_URL || ''}/uploads/seed/ga-nuong.jpg`} onError={handleImageError} />
                 <div className="hero-overlay">
-                    <Container className="text-center">
-                        <span className="hero-subtitle">Chào mừng đến với Viet Restaurant</span>
-                        <h1 className="hero-title">Hương Vị Việt <br /> Tinh Tế & Đẳng Cấp</h1>
-                        <p className="hero-desc">Trải nghiệm ẩm thực tuyệt vời ngay tại không gian sang trọng.</p>
+                    <Container>
+                        <span className="hero-subtitle">Viet Restaurant</span>
+                        <h1 className="hero-title" id="hero-heading">Món Việt,<br /><em>tròn vị nhà.</em></h1>
+                        <p className="hero-desc">Chọn món Việt yêu thích, hẹn một bữa ngon cùng gia đình và bạn bè.</p>
                         <div className="hero-actions">
-                            <Button type="button" onClick={() => setBookingOpen(true)} className="btn-hero-primary">ĐẶT BÀN NGAY</Button>
-                            <Button href="#menu" className="btn-hero-secondary">XEM THỰC ĐƠN</Button>
+                            <Button type="button" onClick={() => setBookingOpen(true)} variant="hero-primary">Đặt bàn ngay</Button>
+                            <Button href="#menu" variant="hero-secondary">Xem thực đơn</Button>
                         </div>
                     </Container>
                 </div>
             </section>
 
-            <HomeHighlights menus={menus} offers={offers} onAdd={addDish} />
+            <HomeHighlights
+                menus={menus}
+                offers={offers}
+                loading={loading}
+                cartQuantities={cartQuantities}
+                onAdd={addDish}
+                onIncrement={addToCart}
+                onDecrease={decreaseQuantity}
+            />
 
             {/* 3. MENU SECTION */}
             <section className="menu-section" id="menu">
                 <Container>
                     <div className="text-center mb-5">
-                        <h2 className="section-title">Thực Đơn Hôm Nay</h2>
+                        <h2 className="section-title">Thực đơn hôm nay</h2>
                         <div className="title-underline"></div>
                     </div>
 
                     <div className="menu-toolbar">
                         <div className="search-box">
                             <input
-                                type="text"
-                                placeholder="Bạn muốn ăn gì hôm nay?"
+                                type="search" aria-label="Tìm món trong thực đơn"
+                                placeholder="Tìm theo tên món"
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
                             />
                         </div>
 
-                        <div className="filter-group">
-                            <button className={`filter-btn ${filterCategory === 'ALL' ? 'active' : ''}`} onClick={() => setFilterCategory('ALL')}>Tất cả</button>
-                            <button className={`filter-btn ${filterCategory === 'DoAn' ? 'active' : ''}`} onClick={() => setFilterCategory('DoAn')}>Đồ ăn</button>
-                            <button className={`filter-btn ${filterCategory === 'DoUong' ? 'active' : ''}`} onClick={() => setFilterCategory('DoUong')}>Đồ uống</button>
+                        <div className="filter-group" role="group" aria-label="Danh mục thực đơn">
+                            {[['ALL', 'Tất cả'], ['DoAn', 'Đồ ăn'], ['DoUong', 'Đồ uống']].map(([value, label]) =>
+                                <button key={value} type="button" aria-pressed={filterCategory === value}
+                                    className={`filter-btn ${filterCategory === value ? 'active' : ''}`}
+                                    onClick={() => setFilterCategory(value)}>{label}</button>)}
                         </div>
+                        <Link className="menu-cart-link" to="/cart">
+                            {totalItems ? `Giỏ hàng · ${totalItems} phần` : 'Giỏ hàng'}
+                        </Link>
                     </div>
 
                     {loading ? (
-                        <div className="text-center py-5"><Spinner animation="border" variant="danger" /></div>
+                        <div role="status" aria-label="Đang tải thực đơn">
+                            <span className="visually-hidden">Đang tải thực đơn…</span>
+                            <div className="menu-grid" aria-hidden="true">
+                                {Array.from({ length: 8 }, (_, idx) => (
+                                    <div key={idx} className="menu-card menu-card-skeleton">
+                                        <div className="card-img-top skeleton-block" />
+                                        <div className="card-content">
+                                            <div className="skeleton-line skeleton-title" />
+                                            <div className="skeleton-line skeleton-rating" />
+                                            <div className="d-flex justify-content-between align-items-center mt-2">
+                                                <div className="skeleton-line skeleton-price" />
+                                                <div className="skeleton-circle" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ) : menuError ? (
+                        <div className="alert alert-warning text-center" role="alert">
+                            Không tải được thực đơn.
+                            <Button variant="link" onClick={() => {
+                                setMenuError(false);
+                                setLoading(true);
+                                setAttempt(value => value + 1);
+                            }}>Thử lại</Button>
+                        </div>
                     ) : (
                         <div className="menu-grid">
-                            {filteredMenus.length > 0 ? filteredMenus.map((item) => (
-                                <div key={item.id} className="menu-card">
+                            {filteredMenus.length > 0 ? filteredMenus.map((item, index) => {
+                                const qty = cartQuantities.get(item.id) || 0;
+                                return (
+                                <div key={item.id} className={`menu-card${qty > 0 ? ' menu-card-in-cart' : ''}`}>
                                     <div className="card-img-top">
-                                        <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} />
+                                        <img loading={index < 4 ? "eager" : "lazy"} decoding="async" src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} />
                                         <span className={`category-tag ${item.category === 'DoAn' ? 'tag-food' : 'tag-drink'}`}>
                                             {item.category === 'DoAn' ? 'Đồ ăn' : 'Đồ uống'}
                                         </span>
@@ -242,21 +305,51 @@ const HomePage = () => {
                                     </div>
                                     <div className="card-content">
                                         <h3 className="card-title">{item.name}</h3>
-                                        <small>{item.ratingCount ? `★ ${item.ratingAverage.toFixed(1)} (${item.ratingCount} đánh giá)` : 'Chưa có đánh giá'}</small>
-                                        <div className="d-flex justify-content-between align-items-center">
-                                            <span className="price-tag">{item.price.toLocaleString()}đ</span>
-                                            <button
-                                                className="btn-add-cart"
-                                                aria-label={'Thêm ' + item.name + ' vào giỏ'}
-                                                onClick={() => addDish(item)}
-                                            >
-                                            </button>
+                                        {item.ratingCount > 0 && <div className="card-rating">
+                                            <Star size={14} fill="var(--color-brass)" aria-hidden="true" />
+                                            <span>{item.ratingAverage.toFixed(1)} ({item.ratingCount} đánh giá)</span>
+                                        </div>}
+                                        <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                                            <span className="price-tag">{formatVnd(item.price)}</span>
+                                            {qty > 0 ? (
+                                                <div className="stepper14 home-menu-stepper" aria-label={'Số lượng ' + item.name + ' trong giỏ'}>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={'Giảm số lượng ' + item.name}
+                                                        onClick={() => decreaseQuantity(item.id)}
+                                                    >
+                                                        <Minus size={16} strokeWidth={2.5} aria-hidden="true" />
+                                                    </button>
+                                                    <output>{qty}</output>
+                                                    <button
+                                                        type="button"
+                                                        aria-label={'Tăng số lượng ' + item.name}
+                                                        onClick={() => addToCart(item)}
+                                                    >
+                                                        <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
+                                                    </button>
+                                                </div>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    className="btn-add-cart"
+                                                    aria-label={'Thêm ' + item.name + ' vào giỏ'}
+                                                    onClick={() => addDish(item)}
+                                                >
+                                                    <Plus size={20} strokeWidth={2.5} aria-hidden="true" />
+                                                </button>
+                                            )}
                                         </div>
                                     </div>
                                 </div>
-                            )) : (
+                                );
+                            }) : (
                                 <div className="text-center w-100 text-muted">
-                                    <h5>Không tìm thấy món ăn nào phù hợp!</h5>
+                                    <p role="status">{menus.length ? 'Không có món phù hợp với bộ lọc.' : 'Hiện chưa có món đang bán.'}</p>
+                                    {menus.length > 0 && <Button variant="outline-secondary" onClick={() => {
+                                        setSearchTerm('');
+                                        setFilterCategory('ALL');
+                                    }}>Xóa bộ lọc</Button>}
                                 </div>
                             )}
                         </div>
@@ -269,11 +362,11 @@ const HomePage = () => {
                 <Container>
                     <div className="booking-card-wrapper">
                         <div className="booking-info">
-                            <h3>ĐẶT BÀN TRỰC TUYẾN</h3>
+                            <h2>Đặt bàn trực tuyến</h2>
                             <p>Gửi yêu cầu và chờ nhà hàng xác nhận giữ chỗ.</p>
-                            <ul className="contact-list">
-                                <li><i>📍</i> Hutech Khu Công Nghệ Cao</li>
-                                <li><i>📞</i> 0967877911</li>
+                            <ul className="contact-list list-unstyled mb-0">
+                                <li><span className="contact-icon" aria-hidden="true"><MapPin size={20} /></span><span>Hutech Khu Công Nghệ Cao</span></li>
+                                <li><span className="contact-icon" aria-hidden="true"><Phone size={20} /></span><span>0967877911</span></li>
                             </ul>
                         </div>
 
@@ -284,44 +377,35 @@ const HomePage = () => {
                 </Container>
             </section>
 
-            {/* --- 5. NÚT KÍCH HOẠT VR360 (MỚI) --- */}
-            <section className="vr-trigger-section text-center text-white py-5" style={{
-                background: 'linear-gradient(rgba(0,0,0,0.7), rgba(0,0,0,0.7)), url(https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&w=2070&auto=format&fit=crop)',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                backgroundAttachment: 'fixed',
-                marginTop: '60px'
-            }}>
-                <Container>
-                    <h2 className="fw-bold mb-3 display-5">Khám Phá Không Gian 360°</h2>
-                    <p className="lead mb-4">Trải nghiệm thực tế ảo không gian nhà hàng sang trọng trước khi đặt bàn.</p>
-                    <Button
-                        variant="outline-light"
-                        size="lg"
-                        className="rounded-pill px-5 py-3 fw-bold border-2"
-                        onClick={() => setShowVRModal(true)}
-                    >
-                        <i className="bi bi-goggles fs-4 me-2"></i> BẮT ĐẦU THAM QUAN
-                    </Button>
-                </Container>
-            </section>
-
-            {/* --- 6. FOOTER CÓ GOOGLE MAP --- */}
             <footer className="client-footer" id="footer-section">
                 <Container>
                     <Row className="gy-4">
                         {/* Cột 1: Thông tin */}
                         <Col lg={5} md={6} className="text-start">
-                            <h2 className="footer-brand mb-3">Liên hệ Viet Restaurant</h2>
+                            <h2 className="footer-brand mb-3">Ghé Viet Restaurant</h2>
                             <address className="footer-contact mb-0">
-                                <p><i className="bi bi-geo-alt me-2 text-warning" aria-hidden="true"></i> Hutech Khu Công Nghệ Cao, TP.HCM</p>
-                                <p><i className="bi bi-telephone me-2 text-warning" aria-hidden="true"></i> <a href="tel:0967877911">0967.877.911</a></p>
-                                <p><i className="bi bi-envelope me-2 text-warning" aria-hidden="true"></i> <a href="mailto:thinhdev6604@gmail.com">thinhdev6604@gmail.com</a></p>
+                                <p className="footer-contact-row"><MapPin size={17} className="footer-contact-icon" aria-hidden="true" /><span>Hutech Khu Công Nghệ Cao, TP.HCM</span></p>
+                                <p className="footer-contact-row"><Phone size={17} className="footer-contact-icon" aria-hidden="true" /><a href="tel:0967877911">0967.877.911</a></p>
+                                <p className="footer-contact-row"><Mail size={17} className="footer-contact-icon" aria-hidden="true" /><a href="mailto:thinhdev6604@gmail.com">thinhdev6604@gmail.com</a></p>
                             </address>
+                            <div className="footer-visit-actions">
+                                <a href="https://www.google.com/maps/search/?api=1&query=HUTECH+Hi-Tech+Park+Campus" target="_blank" rel="noreferrer">
+                                    <MapPin size={18} aria-hidden="true" /> Chỉ đường
+                                </a>
+                                <button type="button" onClick={() => setShowVRModal(true)}>
+                                    <Compass size={18} aria-hidden="true" /> Tham quan 360°
+                                </button>
+                            </div>
                             <div className="d-flex gap-3 mt-3">
-                                <Button variant="outline-light" className="rounded-circle btn-social"><i className="bi bi-facebook"></i></Button>
-                                <Button variant="outline-light" className="rounded-circle btn-social"><i className="bi bi-instagram"></i></Button>
-                                <Button variant="outline-light" className="rounded-circle btn-social"><i className="bi bi-youtube"></i></Button>
+                                <a href="https://m.me/thinhkakakaka" target="_blank" rel="noreferrer" className="footer-social-link" aria-label="Nhắn tin qua Messenger">
+                                    <MessageCircle size={19} aria-hidden="true" />
+                                </a>
+                                <a href="tel:0967877911" className="footer-social-link" aria-label="Gọi điện đặt bàn">
+                                    <Phone size={19} aria-hidden="true" />
+                                </a>
+                                <a href="mailto:thinhdev6604@gmail.com" className="footer-social-link" aria-label="Gửi email liên hệ">
+                                    <Mail size={19} aria-hidden="true" />
+                                </a>
                             </div>
                         </Col>
 
@@ -342,7 +426,7 @@ const HomePage = () => {
                         </Col>
                     </Row>
                     <hr className="border-secondary my-4" />
-                    <p className="footer-copyright mb-0">© 2025 Đồ án Tốt nghiệp CNTT - Viet Restaurant.</p>
+                    <p className="footer-copyright mb-0">© {new Date().getFullYear()} Đồ án Tốt nghiệp CNTT - Viet Restaurant.</p>
                 </Container>
             </footer>
 
@@ -362,7 +446,7 @@ const HomePage = () => {
                 className="vr-modal"
             >
                 <Modal.Header closeButton className="bg-dark text-white border-0">
-                    <Modal.Title><i className="bi bi-arrows-move"></i> Tham quan Nhà hàng</Modal.Title>
+                    <Modal.Title className="d-inline-flex align-items-center gap-2"><Move size={20} aria-hidden="true" /><span>Tham quan Nhà hàng</span></Modal.Title>
                 </Modal.Header>
                 <Modal.Body className="p-0 bg-black">
                     {showVRModal && <VirtualTour />}
@@ -389,8 +473,8 @@ const HomePage = () => {
                         <div className="progress-bar hide" slot="progress-bar">
                             <div className="update-bar"></div>
                         </div>
-                        <Button slot="ar-button" variant="dark" className="position-absolute bottom-0 start-50 translate-middle-x mb-4 rounded-pill px-4 shadow">
-                            <i className="bi bi-phone-vibrate me-2"></i> Xem bằng AR
+                        <Button slot="ar-button" variant="dark" className="position-absolute bottom-0 start-50 translate-middle-x mb-4 rounded-pill px-4 shadow d-inline-flex align-items-center gap-2">
+                            <Smartphone size={18} aria-hidden="true" /><span>Xem bằng AR</span>
                         </Button>
                     </model-viewer>
                 </Modal.Body>

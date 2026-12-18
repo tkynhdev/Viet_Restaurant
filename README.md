@@ -82,8 +82,7 @@ cp .env.example .env
 # Run database migration
 npx prisma migrate deploy
 
-# Seed database
-npx prisma db seed
+# Optional demo reset only. See PROJECT_CONTEXT.md before setting CONFIRM_DEMO_RESET.
 
 # Start backend server
 npm run dev
@@ -296,7 +295,7 @@ Nếu có bất kỳ câu hỏi hay yêu cầu hỗ trợ, vui lòng liên hệ 
 ## Cấu hình xác thực và triển khai
 
 - Tạo JWT secret riêng cho mỗi môi trường. Với `NODE_ENV=production`, backend yêu cầu `JWT_SECRET` tối thiểu 32 ký tự và `FRONTEND_URL` là origin của frontend. Đổi secret sẽ yêu cầu người dùng đăng nhập lại.
-- Đặt `FIREBASE_PROJECT_ID` ở backend theo đúng project của `frontend/src/firebase.js`. Database hiện có cần được sao lưu và ghi nhận migration baseline sau khi đối chiếu schema. Xem [hướng dẫn bàn giao](PROJECT_CONTEXT_2.md#migration). Seed chỉ dùng cho cơ sở dữ liệu demo cần thiết lập lại vì script xóa dữ liệu cũ.
+- Đặt `FIREBASE_PROJECT_ID` ở backend theo đúng project của `frontend/src/firebase.js`. Database hiện có cần được sao lưu và ghi nhận migration baseline sau khi đối chiếu schema. Xem [hướng dẫn bàn giao](PROJECT_CONTEXT.md#migration). Seed chỉ dùng cho cơ sở dữ liệu demo cần thiết lập lại vì script xóa dữ liệu cũ.
 - Tài khoản có mật khẩu phải xác nhận mật khẩu hiện tại khi liên kết Google lần đầu. Tài khoản khách Google cũ dùng Gmail được giữ lại theo email Google đã xác minh. Tài khoản Google cũ thuộc nhóm khác cần quản trị viên xác nhận quyền sở hữu và hỗ trợ liên kết.
 - Docker Compose trong repo là cấu hình phát triển. Sao chép `.env.docker.example` thành `.env.docker`, điền mật khẩu MySQL và JWT secret, rồi chạy `docker compose --env-file .env.docker up --build`. Khi đưa lên production, cấp secrets qua môi trường của nền tảng, dùng HTTPS và cơ sở dữ liệu riêng. Thay các khóa từng xuất hiện trong source, kể cả lịch sử Git.
 - Cấp `VNP_TMN_CODE` và `VNP_HASH_SECRET` từ cấu hình merchant nếu dùng VNPAY. Môi trường thiếu một trong hai giá trị sẽ trả 503 cho API thanh toán VNPAY.

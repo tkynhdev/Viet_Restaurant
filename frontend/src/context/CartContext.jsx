@@ -54,6 +54,11 @@ export const CartProvider = ({ children }) => {
         ));
     };
 
+    const setAllChecked = useCallback((checked) => {
+        const nextChecked = Boolean(checked);
+        setCart(prev => prev.map(item => ({ ...item, checked: nextChecked })));
+    }, []);
+
     // Tính tổng tiền (CHỈ TÍNH NHỮNG MÓN CÓ checked = true)
     const totalPrice = cart
         .filter(item => item.checked)
@@ -62,7 +67,7 @@ export const CartProvider = ({ children }) => {
     const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
 
     return (
-        <CartContext.Provider value={{ cart, addToCart, decreaseQuantity, removeFromCart, removeOrderedItems, toggleCheck, totalPrice, totalItems }}>
+        <CartContext.Provider value={{ cart, addToCart, decreaseQuantity, removeFromCart, removeOrderedItems, toggleCheck, setAllChecked, totalPrice, totalItems }}>
             {children}
         </CartContext.Provider>
     );

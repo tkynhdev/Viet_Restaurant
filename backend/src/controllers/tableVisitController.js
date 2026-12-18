@@ -1,14 +1,18 @@
 const { PrismaClient } = require('@prisma/client');
-const { createHash } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 const { cartSchema, quoteCart, OrderError } = require('../utils/orderValidation');
-const { tableCode, validTableCode, lockTable, activeVisit, closeVisit, notifyTable } = require('../utils/tableVisits');
+const { tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
 const prisma = new PrismaClient();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function handle(handler) {
     return async (req, res) => {
         try {
-            await handler(req, res, Number(req.params.id));
+            const id = Number(req.params.id);
+            if (req.params.id !== undefined && (!Number.isSafeInteger(id) || id < 1 || id > 2147483647)) {
+                throw new OrderError(400, 'Mã bàn không hợp lệ.');
+            }
+            await handler(req, res, id);
         } catch (err) {
             if (!(err instanceof OrderError)) console.error('Table visit:', err);
             res.status(err.status || 500).json({ message: err.status ? err.message : 'Không thể xử lý lượt phục vụ.' });
@@ -27,8 +31,141 @@ exports.menu = handle(async (req, res, id) => {
     const table = await prisma.table.findUnique({ where: { id }, select: { name: true } });
     if (!table) throw new OrderError(404, 'Không tìm thấy bàn.');
     const visit = await activeVisit(prisma, id);
-    const menu = await prisma.menu.findMany({ where: { isAvailable: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
+    const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
     res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu });
+});
+
+exports.join = handle(async (req, res, id) => {
+    if (!validTableCode(id, req.params.code)) throw new OrderError(404, 'Mã QR không hợp lệ.');
+    const { visitId } = req.body;
+    const visit = await activeVisit(prisma, id);
+    if (!visit || visit.id !== visitId) throw new OrderError(409, 'Lượt phục vụ đã thay đổi. Hãy tải lại trang.');
+    res.set('Cache-Control', 'no-store').json({ token: visitToken(visit.id, randomUUID()) });
+});
+
+exports.resolveGuestVisit = async (visitId, token) => {
+    if (typeof visitId !== 'string' || !uuid.test(visitId) || !deviceFromVisitToken(visitId, token)) return null;
+    return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true } });
+};
+
+function deviceApproval(tx, visitId, deviceId) {
+    return tx.tableGuestApproval.findFirst({
+        where: { visitId, deviceId }, orderBy: { id: 'desc' },
+        select: { id: true, status: true, orderId: true }
+    });
+}
+
+const receipts = {
+    where: { status: 'TABLE_RECEIPT' },
+    select: { amount: true, bankCode: true, createdAt: true },
+    orderBy: { id: 'asc' }
+};
+
+function paidAmount(order) {
+    if (order.paymentStatus === 'PAID') return order.totalPrice;
+    return order.payments.reduce((sum, receipt) => sum + receipt.amount, 0);
+}
+
+exports.guestOrders = handle(async (req, res, id) => {
+    if (!validTableCode(id, req.params.code)) throw new OrderError(404, 'Mã QR không hợp lệ.');
+    const visit = await exports.resolveGuestVisit(req.params.visitId, req.headers['x-table-visit-token']);
+    if (visit?.tableId !== id) throw new OrderError(403, 'Lượt gọi món đã hết hiệu lực.');
+    const deviceId = deviceFromVisitToken(visit.id, req.headers['x-table-visit-token']);
+    const approval = await deviceApproval(prisma, visit.id, deviceId);
+    if (approval?.status !== 'APPROVED') {
+        return res.set('Cache-Control', 'no-store').json({
+            approval, orders: [], bill: { total: 0, paid: 0, due: 0 }, pendingRequests: []
+        });
+    }
+    const orders = await prisma.order.findMany({
+        where: { tableVisitId: visit.id },
+        orderBy: { id: 'asc' },
+        select: { payments: receipts, id: true, totalPrice: true, orderStatus: true, paymentStatus: true, items: { orderBy: { id: 'asc' }, select: {
+            id: true, quantity: true, price: true, menu: { select: { name: true } }
+        } } }
+    });
+    const bill = orders.reduce((totals, order) => {
+        if (order.orderStatus !== 'FAILED') {
+            totals.total += order.totalPrice;
+            totals.paid += paidAmount(order);
+        }
+        return totals;
+    }, { total: 0, paid: 0 });
+    const requests = await prisma.tableServiceRequest.findMany({
+        where: { visitId: visit.id, resolvedAt: null }, select: { kind: true }
+    });
+    res.set('Cache-Control', 'no-store').json({
+        approval,
+        orders: orders.map(order => {
+            const { payments, ...publicOrder } = order;
+            return { ...publicOrder, paidAmount: paidAmount(order) };
+        }),
+        bill: { ...bill, due: bill.total - bill.paid }, pendingRequests: requests.map(request => request.kind)
+    });
+});
+
+function notifyServiceRequest(io, visitId) {
+    notifyVisit(io, visitId);
+    io.to('operations').emit('table_service_requests_updated');
+}
+
+exports.requestService = handle(async (req, res, id) => {
+    if (!validTableCode(id, req.params.code)) throw new OrderError(404, 'Mã QR không hợp lệ.');
+    const { visitId } = req.params;
+    const { kind } = req.body;
+    if (!['SERVICE', 'PAYMENT'].includes(kind)) throw new OrderError(400, 'Yêu cầu không hợp lệ.');
+    const deviceId = uuid.test(visitId) && deviceFromVisitToken(visitId, req.headers['x-table-visit-token']);
+    if (!deviceId) throw new OrderError(403, 'Phiên gọi món không hợp lệ.');
+
+    const { request, created } = await prisma.$transaction(async tx => {
+        await lockTable(tx, id);
+        const visit = await activeVisit(tx, id);
+        if (visit?.id !== visitId) throw new OrderError(409, 'Lượt phục vụ đã kết thúc.');
+        if ((await deviceApproval(tx, visitId, deviceId))?.status !== 'APPROVED') {
+            throw new OrderError(403, 'Vui lòng chờ thu ngân duyệt đơn đầu tiên.');
+        }
+        const pending = await tx.tableServiceRequest.findFirst({ where: { visitId, kind, resolvedAt: null } });
+        if (pending) return { request: pending, created: false };
+        const recent = await tx.tableServiceRequest.findFirst({
+            where: { visitId, kind, resolvedAt: { gt: new Date(Date.now() - 60_000) } }, select: { id: true }
+        });
+        if (recent) throw new OrderError(429, 'Yêu cầu vừa được xử lý. Vui lòng đợi 1 phút trước khi gửi lại.');
+        const request = await tx.tableServiceRequest.create({ data: { visitId, kind } });
+        return { request, created: true };
+    });
+    if (created) notifyServiceRequest(req.app.get('socketio'), visitId);
+    res.status(created ? 201 : 200).json({ id: request.id, kind: request.kind });
+});
+
+exports.pendingRequests = handle(async (req, res) => {
+    const requests = await prisma.tableServiceRequest.findMany({
+        where: { resolvedAt: null, visit: { closedAt: null } },
+        select: { id: true, kind: true, requestedAt: true, visit: { select: {
+            table: { select: { id: true, name: true } }
+        } } },
+        orderBy: { requestedAt: 'asc' }
+    });
+    res.set('Cache-Control', 'no-store').json(requests);
+});
+
+exports.resolveRequest = handle(async (req, res, id) => {
+    const requestId = Number(req.params.requestId);
+    if (!Number.isSafeInteger(requestId) || requestId < 1 || requestId > 2147483647) {
+        throw new OrderError(400, 'Mã yêu cầu không hợp lệ.');
+    }
+    const visitId = await prisma.$transaction(async tx => {
+        await lockTable(tx, id);
+        const visit = await activeVisit(tx, id);
+        if (!visit) throw new OrderError(409, 'Lượt phục vụ đã kết thúc.');
+        const request = await tx.tableServiceRequest.findUnique({ where: { id: requestId } });
+        if (request?.visitId !== visit.id) throw new OrderError(404, 'Không tìm thấy yêu cầu của bàn.');
+        if (!request.resolvedAt) {
+            await tx.tableServiceRequest.update({ where: { id: requestId }, data: { resolvedAt: new Date() } });
+        }
+        return visit.id;
+    });
+    notifyServiceRequest(req.app.get('socketio'), visitId);
+    res.json({ id: requestId });
 });
 
 exports.send = handle(async (req, res, id) => {
@@ -41,29 +178,101 @@ exports.send = handle(async (req, res, id) => {
     if (error) throw new OrderError(400, 'Giỏ hàng hoặc số lượng không hợp lệ.');
     const normalized = value.map(({ id, quantity }) => ({ id, quantity })).sort((a, b) => a.id - b.id);
     const requestHash = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
-    const { order, created } = await prisma.$transaction(async tx => {
+    const deviceId = deviceFromVisitToken(visitId, req.headers['x-table-visit-token']);
+    if (!deviceId) throw new OrderError(403, 'Phiên gọi món không hợp lệ.');
+    const result = await prisma.$transaction(async tx => {
         const table = await lockTable(tx, id);
-        const visit = await tx.tableVisit.findUnique({ where: { id: visitId } });
-        if (visit?.tableId !== id) throw new OrderError(409, 'Lượt phục vụ không còn hiệu lực.');
-        const existing = await tx.order.findUnique({ where: { tableVisitId_requestId: { tableVisitId: visitId, requestId } } });
+        const visit = await activeVisit(tx, id);
+        if (visit?.id !== visitId || table.status !== 'OCCUPIED') throw new OrderError(409, 'Lượt phục vụ đã đóng.');
+        const key = { tableVisitId_requestId: { tableVisitId: visitId, requestId } };
+        const review = await tx.tableGuestApproval.findUnique({ where: { visitId_requestId: { visitId, requestId } } });
+        if (review) {
+            if (review.deviceId !== deviceId || review.requestHash !== requestHash) throw new OrderError(409, 'Mã gửi đã được dùng.');
+            return { id: review.orderId, approval: review.status, created: false };
+        }
+        const approval = await deviceApproval(tx, visitId, deviceId);
+        if (approval?.status === 'PENDING') throw new OrderError(409, 'Đơn đầu tiên đang chờ thu ngân duyệt.');
+        if (approval?.status !== 'APPROVED') {
+            const queued = await tx.tableGuestApproval.count({ where: { visitId, status: 'PENDING' } });
+            if (queued >= 12) throw new OrderError(429, 'Bàn có nhiều đơn chờ. Vui lòng báo thu ngân.');
+            const { totalPrice } = await quoteCart(tx, normalized);
+            await tx.tableGuestApproval.create({
+                data: { visitId, deviceId, requestId, requestHash, items: normalized, totalPrice }
+            });
+            return { approval: 'PENDING', created: true };
+        }
+        const existing = await tx.order.findUnique({ where: key });
         if (existing) {
             if (existing.requestHash !== requestHash) throw new OrderError(409, 'Mã gửi đã được dùng cho giỏ khác.');
-            return { order: existing, created: false };
+            return { id: existing.id, approval: 'APPROVED', created: false };
         }
-        if (visit.closedAt || table.status !== 'OCCUPIED') throw new OrderError(409, 'Lượt phục vụ đã đóng.');
         const { totalPrice, orderItems } = await quoteCart(tx, normalized);
         const order = await tx.order.create({
-            data: { tableId: id, tableVisitId: visitId, requestId, requestHash, totalPrice, items: { create: orderItems } }
+            data: { tableId: id, tableVisitId: visitId, requestId, requestHash, totalPrice,
+                orderStatus: 'CONFIRMED', items: { create: orderItems } }
         });
-        return { order, created: true };
+        return { id: order.id, approval: 'APPROVED', created: true };
+    }, { isolationLevel: 'ReadCommitted' });
+    if (result.created) {
+        const io = req.app.get('socketio');
+        if (result.id) io.to('staff').emit('new_order', { id: result.id });
+        notifyServiceRequest(io, visitId);
+    }
+    res.status(result.approval === 'PENDING' ? 202 : result.created ? 201 : 200)
+        .json({ id: result.id ?? null, approval: result.approval });
+});
+
+exports.pendingApprovals = handle(async (req, res) => {
+    const queue = await prisma.tableGuestApproval.findMany({
+        where: { status: 'PENDING', visit: { closedAt: null } },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true, items: true, totalPrice: true, createdAt: true,
+            visit: { select: { table: { select: { id: true, name: true } } } } }
     });
-    if (created) req.app.get('socketio').to('staff').emit('new_order', { id: order.id });
-    res.status(created ? 201 : 200).json({ id: order.id, totalPrice: order.totalPrice });
+    const ids = [...new Set(queue.flatMap(row => row.items.map(item => item.id)))];
+    const menu = await prisma.menu.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
+    const names = new Map(menu.map(item => [item.id, item.name]));
+    res.set('Cache-Control', 'no-store').json(queue.map(row => ({
+        ...row, items: row.items.map(item => ({ ...item, name: names.get(item.id) || 'Món đã xóa' }))
+    })));
+});
+
+exports.decideApproval = handle(async (req, res, id) => {
+    const approvalId = Number(req.params.approvalId);
+    const { approve } = req.body;
+    if (!Number.isSafeInteger(approvalId) || approvalId < 1 || typeof approve !== 'boolean') {
+        throw new OrderError(400, 'Yêu cầu duyệt không hợp lệ.');
+    }
+    const result = await prisma.$transaction(async tx => {
+        await lockTable(tx, id);
+        const active = await activeVisit(tx, id);
+        const review = await tx.tableGuestApproval.findUnique({ where: { id: approvalId } });
+        if (!review || active?.id !== review.visitId) throw new OrderError(409, 'Lượt phục vụ đã kết thúc.');
+        const status = approve ? 'APPROVED' : 'REJECTED';
+        if (review.status === status) return { visitId: review.visitId, orderId: review.orderId, created: false };
+        if (review.status !== 'PENDING') throw new OrderError(409, 'Yêu cầu đã được xử lý.');
+        let orderId = null;
+        if (approve) {
+            const { totalPrice, orderItems } = await quoteCart(tx, review.items);
+            if (totalPrice !== review.totalPrice) throw new OrderError(409, 'Giá món đã thay đổi. Hãy từ chối và nhờ khách gửi lại.');
+            const order = await tx.order.create({
+                data: { tableId: id, tableVisitId: review.visitId, requestId: review.requestId, requestHash: review.requestHash,
+                    totalPrice, orderStatus: 'CONFIRMED', items: { create: orderItems } }
+            });
+            orderId = order.id;
+        }
+        await tx.tableGuestApproval.update({ where: { id: review.id }, data: { status, orderId } });
+        return { visitId: review.visitId, orderId, created: Boolean(orderId) };
+    }, { isolationLevel: 'ReadCommitted' });
+    const io = req.app.get('socketio');
+    if (result.created) io.to('staff').emit('new_order', { id: result.orderId });
+    notifyServiceRequest(io, result.visitId);
+    res.json({ orderId: result.orderId });
 });
 
 function visitOrders(tx, tableVisitId) {
     return tx.order.findMany({ where: { tableVisitId }, orderBy: { id: 'asc' }, select: {
-        id: true, totalPrice: true, discount: true, voucherCode: true, orderStatus: true, paymentStatus: true, paymentMethod: true,
+        payments: receipts, id: true, totalPrice: true, discount: true, voucherCode: true, orderStatus: true, paymentStatus: true, paymentMethod: true,
         items: { select: { id: true, quantity: true, price: true, menu: { select: { name: true } } } }
     } });
 }
@@ -76,7 +285,7 @@ exports.summary = handle(async (req, res, id) => {
 
 exports.checkout = handle(async (req, res, id) => {
     const { visitId, orderIds, expectedDue, paymentMethod } = req.body;
-    if (typeof visitId !== 'string' || !uuid.test(visitId) || !Array.isArray(orderIds) || !Number.isSafeInteger(expectedDue) || !['CASH', 'BANK'].includes(paymentMethod)) {
+    if (typeof visitId !== 'string' || !uuid.test(visitId) || !Array.isArray(orderIds) || !Number.isSafeInteger(expectedDue) || !['CASH', 'BANK', 'MOMO'].includes(paymentMethod)) {
         throw new OrderError(400, 'Thông tin thanh toán lượt phục vụ không hợp lệ.');
     }
     const result = await prisma.$transaction(async tx => {
@@ -86,7 +295,7 @@ exports.checkout = handle(async (req, res, id) => {
         await tx.$queryRaw`SELECT id FROM \`Order\` WHERE tableVisitId = ${visit.id} FOR UPDATE`;
         const orders = await visitOrders(tx, visit.id);
         const due = orders.filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID')
-            .reduce((sum, order) => sum + order.totalPrice, 0);
+            .reduce((sum, order) => sum + order.totalPrice - paidAmount(order), 0);
         if (due !== expectedDue) throw new OrderError(409, 'Số tiền đã thay đổi. Vui lòng kiểm tra lại hóa đơn.');
         if (JSON.stringify(orders.map(order => order.id)) !== JSON.stringify(orderIds)) {
             throw new OrderError(409, 'Có đơn mới. Vui lòng kiểm tra lại hóa đơn.');
@@ -94,19 +303,41 @@ exports.checkout = handle(async (req, res, id) => {
         if (orders.some(order => order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID' && order.orderStatus !== 'FAILED')) {
             throw new OrderError(409, 'Bàn còn đơn chờ đối soát VNPAY.');
         }
-        await tx.order.updateMany({
-            where: { tableVisitId: visit.id, paymentMethod: { not: 'VNPAY' }, paymentStatus: { not: 'PAID' }, orderStatus: { not: 'FAILED' } },
-            data: { paymentStatus: 'PAID', paymentMethod }
-        });
+        const amount = req.body.amount ?? due;
+        if (!Number.isSafeInteger(amount) || amount < 0 || amount > due || (!amount && due)) {
+            throw new OrderError(400, 'Số tiền thu không hợp lệ.');
+        }
+        let remaining = amount;
+        for (const order of orders) {
+            if (order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') continue;
+            const outstanding = order.totalPrice - paidAmount(order);
+            const applied = Math.min(remaining, outstanding);
+            if (applied > 0) {
+                await tx.payment.create({ data: {
+                    orderId: order.id, amount: applied, bankCode: paymentMethod,
+                    status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id
+                } });
+                remaining -= applied;
+            }
+            if (applied === outstanding) {
+                const mixed = order.payments.some(receipt => receipt.bankCode !== paymentMethod);
+                await tx.order.update({ where: { id: order.id }, data: {
+                    paymentStatus: 'PAID', paymentMethod: mixed ? 'MIXED' : paymentMethod
+                } });
+            }
+        }
+        if (amount < due) return { table, orders: await visitOrders(tx, visit.id), closed: false };
         const closedTable = await closeVisit(tx, id, visit);
-        return { table: closedTable, orders: await visitOrders(tx, visit.id), name: table.name };
+        return { closed: true, table: closedTable, orders: await visitOrders(tx, visit.id), name: table.name };
     }, { isolationLevel: 'ReadCommitted' });
-    notifyTable(req.app.get('socketio'), result.table);
+    const io = req.app.get('socketio');
+    notifyTable(io, result.table);
+    notifyServiceRequest(io, visitId);
     res.json(result);
 });
 
 exports.history = handle(async (req, res, id) => {
-    const visits = await prisma.tableVisit.findMany({ where: { tableId: id, closedAt: { not: null } },
+    const visits = await prisma.tableVisit.findMany({ where: { tableId: id, closedAt: { not: null }, orders: { some: {} } },
         select: { id: true, closedAt: true }, orderBy: { closedAt: 'desc' }, take: 20 });
     res.json(visits);
 });
@@ -115,4 +346,53 @@ exports.receipt = handle(async (req, res, id) => {
     const visit = await prisma.tableVisit.findFirst({ where: { id: req.params.visitId, tableId: id, closedAt: { not: null } } });
     if (!visit) throw new OrderError(404, 'Không tìm thấy hóa đơn lượt phục vụ.');
     res.json({ visitId: visit.id, closed: true, closedAt: visit.closedAt, orders: await visitOrders(prisma, visit.id) });
+});
+
+exports.transfer = handle(async (req, res, id) => {
+    const { targetId, visitId, targetVisitId } = req.body;
+    if (!Number.isSafeInteger(targetId) || targetId === id || !uuid.test(visitId)) {
+        throw new OrderError(400, 'Chọn bàn khác để chuyển.');
+    }
+    const result = await prisma.$transaction(async tx => {
+        for (const key of [id, targetId].sort((a, b) => a - b)) await lockTable(tx, key);
+        const source = await activeVisit(tx, id);
+        const target = await activeVisit(tx, targetId);
+        if (source?.id !== visitId || (target?.id ?? null) !== targetVisitId) {
+            throw new OrderError(409, 'Lượt phục vụ đã thay đổi. Kiểm tra lại hai bàn.');
+        }
+        const destination = target || await openVisit(tx, targetId);
+        const booking = await tx.reservation.findUnique({ where: { seatedVisitId: visitId } });
+        if (booking) {
+            const other = await tx.reservation.findUnique({ where: { seatedVisitId: destination.id } });
+            const table = await tx.table.findUnique({ where: { id: targetId } });
+            const conflict = await tx.reservation.findFirst({ where: {
+                scheduledTableId: targetId, status: 'CONFIRMED', seatedVisitId: null,
+                date: { lt: booking.endAt || new Date(Date.now() + 90 * 60000) }, endAt: { gt: new Date() }
+            } });
+            if (conflict || other || table.capacity < booking.people) throw new OrderError(409, 'Bàn đích có lịch riêng hoặc không đủ chỗ.');
+            await tx.reservation.update({ where: { id: booking.id }, data: {
+                seatedVisitId: destination.id, scheduledTableId: targetId
+            } });
+        }
+        await tx.order.updateMany({ where: { tableVisitId: visitId },
+            data: { tableVisitId: destination.id, tableId: targetId } });
+        const pending = await tx.tableServiceRequest.findMany({ where: { visitId, resolvedAt: null } });
+        for (const request of pending) {
+            const duplicate = await tx.tableServiceRequest.findFirst({
+                where: { visitId: destination.id, kind: request.kind, resolvedAt: null }
+            });
+            await tx.tableServiceRequest.update({ where: { id: request.id },
+                data: duplicate ? { resolvedAt: new Date() } : { visitId: destination.id }
+            });
+        }
+        const oldTable = await closeVisit(tx, id, source);
+        return { oldTable, destination, table: await tx.table.findUnique({ where: { id: targetId } }) };
+    }, { isolationLevel: 'ReadCommitted' });
+    const io = req.app.get('socketio');
+    notifyTable(io, result.oldTable);
+    notifyTable(io, result.table);
+    notifyServiceRequest(io, visitId);
+    notifyVisit(io, result.destination.id);
+    io.to('operations').emit('reservation_status_updated', {});
+    res.json({ table: result.table });
 });

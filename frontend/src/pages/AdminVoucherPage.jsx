@@ -1,3 +1,4 @@
+import ManagementHeader from '../components/ManagementHeader';
 import { useEffect, useState } from 'react';
 import { Button, Container, Form, Modal, Table } from 'react-bootstrap';
 import axios from 'axios';
@@ -25,6 +26,7 @@ export default function AdminVoucherPage() {
     const [editing, setEditing] = useState(null);
     const [busy, setBusy] = useState(false);
     const [loadError, setLoadError] = useState('');
+    const [attempt, setAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
@@ -37,11 +39,11 @@ export default function AdminVoucherPage() {
 
     useEffect(() => {
         const controller = new AbortController();
-        axios.get(endpoint, { ...auth(), signal: controller.signal }).then(({ data }) => setRows(data)).catch(err => {
+        axios.get(endpoint, { ...auth(), timeout: 12000, signal: controller.signal }).then(({ data }) => setRows(data)).catch(err => {
             if (!axios.isCancel(err)) setLoadError(err.response?.data?.message || 'Không tải được voucher.');
         }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, []);
+    }, [attempt]);
 
     const edit = row => setEditing({ ...row, expiryDate: dateFormat.format(new Date(row.expiryDate)).replace(' ', 'T'), usageLimit: row.usageLimit ?? '' });
     const change = (field, value) => setEditing(old => ({ ...old, [field]: value }));
@@ -79,11 +81,11 @@ export default function AdminVoucherPage() {
 
     return <>
         <MyNavbar />
-        <Container className="py-4">
-            <div className="d-flex justify-content-between align-items-center mb-3">
-                <h1 className="h3">Voucher giảm giá</h1><Button onClick={() => setEditing(empty)}>Tạo voucher</Button>
-            </div>
-            <div className="d-flex flex-wrap gap-2 mb-3">
+        <Container className="management offers">
+                <ManagementHeader title="Ưu đãi" stats={!loading && !loadError && [['mã đang dùng',rows.filter(v => getVoucherState(v, now) === 'active').length],['mã đã hết hạn',rows.filter(v => getVoucherState(v, now) === 'expired').length]]}>
+                    <Button disabled={loading || !!loadError} onClick={() => setEditing(empty)}>Tạo voucher</Button>
+                </ManagementHeader>
+                <div className="management-filters">
                 <Form.Control type="search" className="w-auto flex-grow-1" aria-label="Tìm mã voucher" placeholder="Tìm theo mã"
                     value={query} onChange={e => setQuery(e.target.value)} />
                 <Form.Select className="w-auto" aria-label="Lọc trạng thái voucher" value={filter} onChange={e => setFilter(e.target.value)}>
@@ -92,20 +94,29 @@ export default function AdminVoucherPage() {
                 </Form.Select>
             </div>
             {loading && <p role="status">Đang tải voucher…</p>}
-            {!loading && !loadError && !visibleRows.length && <p role="status">Không có voucher phù hợp.</p>}
-            {loadError && <p role="alert" className="alert alert-danger">{loadError}</p>}
-            <Table responsive className="align-middle">
+            {!loading && !loadError && !visibleRows.length && <div className="offer-empty" role="status">
+                <h2>{rows.length ? 'Không tìm thấy mã phù hợp' : 'Chưa có mã ưu đãi'}</h2>
+                {rows.length ? <button type="button" onClick={() => {setFilter('all'); setQuery('');}}>Xóa bộ lọc</button>
+                    : <p>Chọn “Tạo voucher” để giảm theo phần trăm hoặc số tiền cho đơn hàng.</p>}
+            </div>}
+            {loadError && <p role="alert" className="alert alert-danger">{loadError}
+                <Button variant="link" onClick={() => {
+                    setLoadError('');
+                    setLoading(true);
+                    setAttempt(value => value + 1);
+                }}>Thử lại</Button></p>}
+            {visibleRows.length > 0 && <Table responsive className="align-middle offer-list">
                 <thead><tr><th>Mã</th><th>Mức giảm</th><th>Hết hạn (giờ VN)</th><th>Đã dùng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
                 <tbody>{visibleRows.map(({ row, state }) => <tr key={row.id}>
-                    <td>{row.code}</td><td>{row.discountValue.toLocaleString('vi-VN')}{row.discountType === 'PERCENT' ? '%' : ' ₫'}</td>
+                    <td><strong className="offer-code">{row.code}</strong></td><td>{row.discountValue.toLocaleString('vi-VN')}{row.discountType === 'PERCENT' ? '%' : ' ₫'}</td>
                     <td>{dateFormat.format(new Date(row.expiryDate))}</td><td>{row.usedCount} / {row.usageLimit ?? '∞'}</td>
-                    <td>{voucherStates[state]}{row.isPublic && <small className="d-block text-muted">Được phép hiện trên trang chủ</small>}</td>
+                    <td><span className={state === 'active' ? 'tag14 enabled' : 'tag14'}>{voucherStates[state]}</span>{row.isPublic && <small className="d-block text-muted">Được phép hiện trên trang chủ</small>}</td>
                     <td className="d-flex gap-2">
                         <Button size="sm" variant="outline-primary" disabled={busy} onClick={() => edit(row)}>Sửa</Button>
                         {row.isActive && <Button size="sm" variant="outline-secondary" disabled={busy} onClick={() => disable(row)}>Tắt</Button>}
                     </td>
                 </tr>)}</tbody>
-            </Table>
+            </Table>}
         </Container>
         {editing && <Modal show onHide={() => !busy && setEditing(null)}>
             <Form onSubmit={save}>

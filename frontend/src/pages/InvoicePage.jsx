@@ -6,6 +6,10 @@ import { Invoice } from '../components/Invoice'; // Tận dụng lại component
 
 const InvoicePage = () => {
     const { id } = useParams();
+    return <PrintableInvoice key={id} id={id} />;
+};
+
+const PrintableInvoice = ({ id }) => {
     const [order, setOrder] = useState(null);
 
     const [error, setError] = useState('');
@@ -13,7 +17,7 @@ const InvoicePage = () => {
         const controller = new AbortController();
         let timer;
         axios.get(import.meta.env.VITE_API_URL + '/api/orders/' + id, {
-            signal: controller.signal, headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
+            timeout: 12000, signal: controller.signal, headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
         }).then(({ data }) => {
             setOrder(data);
             timer = setTimeout(() => window.print(), 500);

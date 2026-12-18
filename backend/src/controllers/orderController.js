@@ -1,10 +1,10 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
-const { voucherCode, quoteVoucher } = require('../utils/voucher');
+const { releaseVoucher, voucherCode, quoteVoucher } = require('../utils/voucher');
 const { guestPaymentToken } = require('../utils/vnpay');
 const { createHash } = require('node:crypto');
 const { cartSchema, bookingSchema, quoteCart, OrderError, canTransitionOrder, isFutureBooking } = require('../utils/orderValidation');
-const { activeVisit, lockTable, openVisit, closeVisit, notifyTable } = require('../utils/tableVisits');
+const { activeVisit, lockTable, openVisit, closeVisit, notifyTable, notifyVisit } = require('../utils/tableVisits');
 
 // 1. Tạo đơn hàng (Khách đặt - Có hỗ trợ VNPAY/Tiền mặt/Đặt bàn)
 exports.createOrder = async (req, res) => {
@@ -46,7 +46,7 @@ exports.createOrder = async (req, res) => {
                 return res.status(409).json({ message: 'Mã yêu cầu đã dùng cho một đơn khác.' });
             }
             const { checkoutRequestId: _request, requestHash: _hash, ...data } = order;
-            const paymentToken = userId === null && method === 'VNPAY' ? guestPaymentToken(order.id) : undefined;
+            const paymentToken = userId === null && ['VNPAY', 'BANK', 'MOMO'].includes(method) ? guestPaymentToken(order.id) : undefined;
             return res.status(status).json({ ...data, paymentToken });
         };
         const previous = checkoutRequestId && await findPrevious();
@@ -116,7 +116,7 @@ exports.getMyOrders = async (req, res) => {
             orderBy: { createdAt: 'desc' },
             include: {
                 items: { include: { menu: true } },
-                payments: true,
+                payments: { select: { status: true, amount: true } },
                 reservation: true
             }
         });
@@ -239,7 +239,12 @@ exports.updateOrderStatus = async (req, res) => {
             if (linked.reservationId) {
                 await tx.$queryRaw`SELECT id FROM \`Reservation\` WHERE id = ${linked.reservationId} FOR UPDATE`;
             }
+            await tx.$queryRaw`SELECT id FROM \`Order\` WHERE id = ${key} FOR UPDATE`;
             const current = await tx.order.findUnique({ where: { id: key } });
+            if (current?.tableVisitId && (paymentStatus || orderStatus === 'FAILED') &&
+                await tx.payment.count({ where: { orderId: key, status: 'TABLE_RECEIPT' } })) {
+                throw new OrderError(409, 'Đơn đã thu tại bàn. Xem chi tiết tại màn hình thu ngân.');
+            }
             if (!current) throw new OrderError(404, 'Không tìm thấy đơn.');
             if (current.paymentMethod === 'VNPAY' && current.paymentStatus !== 'PAID' &&
                 (paymentStatus === 'PAID' || ['CONFIRMED', 'COOKING', 'COMPLETED'].includes(orderStatus))) {
@@ -253,6 +258,7 @@ exports.updateOrderStatus = async (req, res) => {
                 data: dataToUpdate
             });
             if (!result.count) throw new OrderError(409, 'Đơn vừa được cập nhật. Hãy thử lại.');
+            if (orderStatus === 'FAILED') await releaseVoucher(tx, current);
             const nextStatus = orderStatus || current.orderStatus;
             const nextPayment = paymentStatus || current.paymentStatus;
             let reservationChanged = false;
@@ -285,6 +291,7 @@ exports.updateOrderStatus = async (req, res) => {
 
         // Gửi thông báo cho Admin/Bếp để cập nhật giao diện
         io.to('staff').emit('order_updated', { id: updatedOrder.id });
+        notifyVisit(io, updatedOrder.tableVisitId);
 
         // Gửi thông báo riêng cho Khách hàng (nếu đơn có chủ)
         if (updatedOrder.userId) {
@@ -314,7 +321,7 @@ exports.assignTableToOrder = async (req, res) => {
     try {
         const tableId = Number(req.body.tableId);
         const id = Number(req.params.id);
-        const { table, oldTable, order } = await prisma.$transaction(async tx => {
+        const { table, oldTable, previousVisitId, order } = await prisma.$transaction(async tx => {
             const previous = await tx.order.findUnique({ where: { id } });
             if (!previous) throw new OrderError(404, 'Không tìm thấy đơn.');
             if (previous.reservationId) {
@@ -350,11 +357,16 @@ exports.assignTableToOrder = async (req, res) => {
                     oldTable = await closeVisit(tx, previous.tableId, oldVisit);
                 }
             }
-            return { table: await tx.table.findUnique({ where: { id: tableId } }), oldTable, order: await tx.order.findUnique({ where: { id } }) };
-        });
+            return { table: await tx.table.findUnique({ where: { id: tableId } }), oldTable, previousVisitId: previous.tableVisitId, order: await tx.order.findUnique({ where: { id } }) };
+        }, { isolationLevel: 'ReadCommitted' });
         const io = req.app.get("socketio");
         notifyTable(io, table);
-        if (oldTable) notifyTable(io, oldTable);
+        if (oldTable) {
+            notifyTable(io, oldTable);
+            io.to('operations').emit('table_service_requests_updated');
+        }
+        notifyVisit(io, previousVisitId);
+        notifyVisit(io, order.tableVisitId);
         io.to('staff').emit('order_updated', { id });
         res.json({ message: "Xếp bàn thành công!", data: order });
     } catch (err) {
@@ -405,6 +417,7 @@ exports.createPosOrder = async (req, res) => {
         const io = req.app.get('socketio');
         if (result.table) notifyTable(io, result.table);
         io.to('staff').emit('new_order', { id: result.order.id });
+        notifyVisit(io, result.order.tableVisitId);
         return reply(result.order, 201);
     } catch (err) {
         if (err.code === 'P2002') {

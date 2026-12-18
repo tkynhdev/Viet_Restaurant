@@ -1,11 +1,12 @@
+import ManagementHeader from '../components/ManagementHeader';
 import { useState, useEffect, useCallback } from 'react';
-import { Container, Button, Modal, Form, Badge, Row, Col } from 'react-bootstrap';
+import { Container, Button, Modal, Form, Row, Col } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { Box, Smartphone } from 'lucide-react';
 import MyNavbar from '../components/MyNavbar';
+import ConfirmModal from '../components/ConfirmModal';
 import './MenuPage.css';
-// --- 1. Import model-viewer (Bắt buộc) ---
-import '@google/model-viewer';
 import { handleImageError } from '../utils/imageFallback';
 
 const categoryLabels = { DoAn: 'Đồ ăn', DoUong: 'Đồ uống' };
@@ -16,6 +17,8 @@ const MenuPage = () => {
     const [categoryFilter, setCategoryFilter] = useState('');
     const [availability, setAvailability] = useState('all');
     const [changing, setChanging] = useState(null);
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [deleting, setDeleting] = useState(false);
     const [loadState, setLoadState] = useState('loading');
     const [menus, setMenus] = useState([]);
     const [showModal, setShowModal] = useState(false);
@@ -97,16 +100,25 @@ const MenuPage = () => {
         }
     };
 
-    const handleDelete = async (id) => {
-        if (window.confirm('Bạn có chắc chắn muốn xóa món này không?')) {
-            try {
-                await axios.delete(`${import.meta.env.VITE_API_URL}/api/menu/${id}`, config);
-                toast.success('Đã xóa món ăn!');
-                fetchMenus();
-            } catch (err) {
-                toast.error(err.response?.data?.message || 'Không thể xóa món này!');
-            }
+    const confirmDelete = async () => {
+        if (!deleteTarget || deleting) return;
+        setDeleting(true);
+        try {
+            await axios.delete(`${import.meta.env.VITE_API_URL}/api/menu/${deleteTarget.id}`, config);
+            toast.success('Đã xóa món ăn!');
+            setDeleteTarget(null);
+            fetchMenus();
+        } catch (err) {
+            toast.error(err.response?.data?.message || 'Không thể xóa món này!');
+        } finally {
+            setDeleting(false);
         }
+    };
+
+    const openAR = (modelUrl) => {
+        void import('@google/model-viewer');
+        setSelectedModel(modelUrl);
+        setShowARModal(true);
     };
 
     const handleShow = (item = null) => {
@@ -140,15 +152,13 @@ const MenuPage = () => {
     return (
         <>
             <MyNavbar />
-            <Container className="page-container">
-                <div className="page-header">
-                    <h1 className="page-title">Quản lý thực đơn</h1>
+            <Container className="management catalog">
+                <ManagementHeader title="Thực đơn" stats={loadState === 'ready' && [['đang bán',menus.filter(m => m.isAvailable).length], ['tạm ngừng',menus.filter(m => !m.isAvailable).length]]}>
                     <Button className="btn-add-new" onClick={() => handleShow(null)}>
                         + Thêm món mới
                     </Button>
-                </div>
-
-                <div className="d-flex flex-wrap gap-2 mb-3">
+                </ManagementHeader>
+                <div className="management-filters">
                     <Form.Control type="search" className="w-auto flex-grow-1" placeholder="Tìm tên món" aria-label="Tìm tên món"
                         value={query} onChange={e => setQuery(e.target.value)} />
                     <Form.Select className="w-auto" aria-label="Lọc danh mục món" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
@@ -162,7 +172,7 @@ const MenuPage = () => {
                 {loadState === 'loading' && <p role="status">Đang tải thực đơn…</p>}
                 {loadState === 'error' && <p role="alert">Không tải được thực đơn. <Button variant="link" onClick={fetchMenus}>Thử lại</Button></p>}
                 {loadState === 'ready' && filteredMenus.length === 0 && <p role="status">Không có món phù hợp.</p>}
-                <div className="menu-grid">
+                <div className="catalog-grid">
                     {filteredMenus.map((item) => (
                         <div className="food-card" key={item.id}>
                             <div className="card-image-wrapper">
@@ -182,17 +192,17 @@ const MenuPage = () => {
 
                                     {/* --- Badge AR (Mới) --- */}
                                     {item.model3dUrl && (
-                                        <span
-                                            className="badge-custom bg-info text-white"
+                                        <button
+                                            type="button"
+                                            className="badge-custom bg-info text-white border-0 d-inline-flex align-items-center gap-1"
                                             style={{ cursor: 'pointer' }}
                                             onClick={(e) => {
                                                 e.stopPropagation(); // Tránh click nhầm vào ảnh
-                                                setSelectedModel(item.model3dUrl);
-                                                setShowARModal(true);
+                                                openAR(item.model3dUrl);
                                             }}
                                         >
-                                            <i className="bi bi-box-seam me-1"></i> 3D View
-                                        </span>
+                                            <Box size={13} aria-hidden="true" /><span>Xem 3D</span>
+                                        </button>
                                     )}
                                 </div>
                             </div>
@@ -200,7 +210,7 @@ const MenuPage = () => {
                             <div className="card-body-custom">
                                 <div className="card-info">
                                     <h3 className="food-title">{item.name}</h3>
-                                    <p className="food-price">{item.price.toLocaleString()} đ</p>
+                                    <p className="food-price">{item.price.toLocaleString('vi-VN')} ₫</p>
                                 </div>
 
                                 <div className="card-actions flex-wrap">
@@ -212,7 +222,7 @@ const MenuPage = () => {
                                     <Button className="btn-action-edit" onClick={() => handleShow(item)}>
                                         Sửa
                                     </Button>
-                                    <Button className="btn-action-delete" onClick={() => handleDelete(item.id)}>
+                                    <Button className="btn-action-delete" onClick={() => setDeleteTarget(item)}>
                                         Xóa
                                     </Button>
                                 </div>
@@ -296,7 +306,7 @@ const MenuPage = () => {
                     </Modal.Header>
                     <Modal.Body className="p-0 bg-light" style={{ height: '500px' }}>
                         {/* Thẻ model-viewer của Google */}
-                        <model-viewer
+                        {showARModal && selectedModel && <model-viewer
                             src={selectedModel}
                             alt="A 3D model"
                             ar
@@ -309,12 +319,24 @@ const MenuPage = () => {
                             <div className="progress-bar hide" slot="progress-bar">
                                 <div className="update-bar"></div>
                             </div>
-                            <Button slot="ar-button" variant="primary" className="position-absolute bottom-0 start-50 translate-middle-x mb-4">
-                                👋 Xem trong không gian thực
+                            <Button slot="ar-button" variant="primary" className="position-absolute bottom-0 start-50 translate-middle-x mb-4 d-inline-flex align-items-center gap-2">
+                                <Smartphone size={18} aria-hidden="true" />
+                                <span>Xem trong không gian thực</span>
                             </Button>
-                        </model-viewer>
+                        </model-viewer>}
                     </Modal.Body>
                 </Modal>
+
+                <ConfirmModal
+                    show={Boolean(deleteTarget)}
+                    title="Xác nhận xóa món"
+                    message={deleteTarget ? `Bạn có chắc chắn muốn xóa món "${deleteTarget.name}" không?` : ''}
+                    confirmLabel="Xóa món"
+                    variant="danger"
+                    busy={deleting}
+                    onCancel={() => setDeleteTarget(null)}
+                    onConfirm={confirmDelete}
+                />
 
             </Container>
         </>

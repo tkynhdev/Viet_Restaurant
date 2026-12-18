@@ -26,23 +26,23 @@
     font-size: 0.75rem;
     padding: 4px 10px;
     border-radius: 20px;
-    text-transform: uppercase;
+    text-transform: none;
     font-weight: 700;
     letter-spacing: 0.5px;
     border: 1px solid #bbf7d0;
 }
 
 .btn-add-table {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none !important;
     padding: 10px 20px !important;
     font-weight: 600 !important;
     border-radius: 8px !important;
-    box-shadow: 0 4px 6px rgba(234, 88, 12, 0.2);
+    box-shadow: 0 4px 6px rgba(184, 67, 18, 0.22);
 }
 
 .btn-add-table:hover {
-    background-color: #c2410c !important;
+    background-color: var(--color-primary-hover) !important;
 }
 
 /* 2. Grid System (Sơ đồ bàn) */
@@ -188,7 +188,49 @@
 
 /* 7. Modal */
 .btn-save-modal {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none !important;
     width: 100%;
+}
+
+.floor-page .table-map-grid { grid-template-columns: repeat(auto-fill,minmax(min(100%,205px),1fr)); gap: 16px; }
+.floor-page .table-card-header { padding: 12px; color: #126047; background: #e6f7ef; }
+.floor-page .status-icon { display: none; }
+.floor-page .status-label { opacity: 1; }
+.floor-page .in-service { border-color: var(--color-primary-border); }
+.floor-page .in-service .table-card-header { background: var(--color-primary-soft); color: var(--color-primary-hover); }
+.floor-page .table-card-body { border: 0; display: grid; align-content: center; padding: 12px; }
+.floor-balance { text-align: center; color: var(--color-text-muted); font-size: .85rem; }
+.floor-balance span { display: block; }
+.floor-balance strong { color: var(--color-primary-hover); font-size: 1rem; }
+.floor-page .table-card-footer button { min-height: 44px; }
+@media(max-width: 575px) {
+    .floor-page .table-map-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+    .floor-page .table-card-footer { padding: 8px; }
+    .floor-page .table-card-footer button { font-size: .86rem; padding: 6px; }
+    .floor-page .table-name { overflow-wrap: anywhere; }
+}
+
+.service-wait-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #fff;
+    border: 1px solid #d6c596;
+    color: #5c4308;
+    font-size: 0.82rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+}
+
+.service-wait-badge.urgent {
+    background: #fee2e2;
+    border-color: #fca5a5;
+    color: #991b1b;
+}
+
+.service-resolve-btn {
+    min-height: 40px;
 }

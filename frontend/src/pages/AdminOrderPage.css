@@ -22,8 +22,8 @@
 }
 
 .header-meta {
-    background-color: #e0f2fe;
-    color: #0369a1;
+    background-color: var(--color-moss-tint);
+    color: var(--color-moss);
     padding: 6px 12px;
     border-radius: 6px;
     font-weight: 600;
@@ -37,7 +37,7 @@
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
     /* overflow: hidden; */
     overflow: visible;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--color-border);
 }
 
 .admin-table {
@@ -45,13 +45,13 @@
 }
 
 .admin-table thead {
-    background-color: #1f2937;
-    color: #f9fafb;
+    background-color: var(--color-moss);
+    color: var(--color-cream);
 }
 
 .admin-table th {
     font-weight: 600;
-    text-transform: uppercase;
+    text-transform: none;
     font-size: 0.75rem;
     letter-spacing: 0.5px;
     padding: 16px;
@@ -127,7 +127,7 @@
     border-radius: 20px;
     font-size: 0.75rem;
     font-weight: 700;
-    text-transform: uppercase;
+    text-transform: none;
     min-width: 100px;
 }
 
@@ -241,7 +241,7 @@
 
 .info-card-title {
     font-size: 0.85rem;
-    text-transform: uppercase;
+    text-transform: none;
     color: #6b7280;
     font-weight: 700;
     margin-bottom: 12px;
@@ -267,7 +267,7 @@
 
 .info-item .note {
     font-style: italic;
-    color: #ea580c;
+    color: var(--color-primary-hover);
 }
 
 .divider {
@@ -364,7 +364,48 @@
 
 .select-card-status {
     font-size: 0.75rem;
-    text-transform: uppercase;
+    text-transform: none;
     font-weight: 700;
     margin-top: 8px;
+}
+
+@media (max-width: 767.98px) {
+    .admin-page-container { padding: 0 14px 40px; }
+    .admin-page-container .table-responsive-custom,
+    .admin-page-container .table-responsive-custom > .table-responsive { border: 0; box-shadow: none; overflow: visible; }
+    .admin-table, .admin-table tbody { display: block; width: 100%; }
+    .admin-table thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+    .admin-table tbody tr {
+        display: block;
+        border: 1px solid #dae1e9;
+        border-radius: 14px;
+        padding: 6px 14px;
+        margin-bottom: 14px;
+        background: white;
+    }
+    .admin-table tbody td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 0;
+        text-align: right;
+        overflow-wrap: anywhere;
+        flex-wrap: wrap;
+        font-size: .9rem;
+    }
+    .admin-table tbody td::before { color: #526071; font-weight: 500; font-size: .85rem; }
+    .admin-table tbody td:first-child::before { content: "Mã"; }
+    .admin-table tbody td:nth-child(2)::before { content: "Khách hàng"; }
+    .orders-list td:nth-child(3)::before { content: "Đặt bàn"; }
+    .orders-list td:nth-child(4)::before { content: "Vị trí"; }
+    .orders-list td:nth-child(5)::before { content: "Thanh toán"; }
+    .orders-list td:nth-child(6)::before { content: "Bếp"; }
+    .reservations-list td:nth-child(3)::before { content: "Điện thoại"; }
+    .reservations-list td:nth-child(4)::before { content: "Giờ đến"; }
+    .reservations-list td:nth-child(5)::before { content: "Số khách"; }
+    .reservations-list td:nth-child(6)::before { content: "Ghi chú"; }
+    .reservations-list td:nth-child(7)::before { content: "Trạng thái"; }
+    .admin-table tbody td:last-child { justify-content: flex-end; }
+    .admin-table tbody td:last-child > div { flex-wrap: wrap; }
 }

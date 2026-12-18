@@ -5,9 +5,11 @@ import { toast } from 'react-toastify';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { signInWithPopup } from "firebase/auth";
 import { auth, googleProvider } from "../firebase";
+import { ArrowLeft } from 'lucide-react';
 import './LoginPage.css'; // Giữ nguyên import CSS của bạn
 
 const LoginPage = () => {
+    const [reveal, setReveal] = useState(false);
     const [isRegister, setIsRegister] = useState(false);
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
@@ -136,46 +138,39 @@ const LoginPage = () => {
                 </Form>
             </Modal>
             <div className="login-container">
-                {/* Cột hình ảnh (Branding) */}
-                <div className="login-visual-side">
-                    <div className="visual-overlay">
-                        <div className="brand-content">
-                            <h1 className="brand-title">VIET RESTAURANT</h1>
-                            <p className="brand-slogan">Tinh hoa ẩm thực Việt</p>
-                            <div className="brand-divider"></div>
-                            <p className="brand-desc">Nguyễn Đức Thịnh - Đồ Án Chuyên Ngành 2025.</p>
-                        </div>
-                    </div>
+                <div className="login-visual-side" style={{backgroundImage: `linear-gradient(0deg, rgba(14, 39, 30, 0.95) 0%, rgba(20, 53, 42, 0.48) 56%, rgba(20, 53, 42, 0.1) 100%),url("${import.meta.env.VITE_API_URL || ''}/uploads/seed/bun-cha.jpg")`}}>
+                    <p>Viet Restaurant</p>
+                    <h1>Một bữa ngon,<br/>một buổi sum vầy.</h1>
                 </div>
-
-                {/* Cột Form */}
                 <div className="login-form-side">
                     <div className="form-content">
+                        <a href="/" className="auth-home"><ArrowLeft size={16} aria-hidden="true" /><span>Về trang chủ</span></a>
                         <div className="form-header">
                             <h2 className="form-title">
-                                {isRegister ? 'Tạo tài khoản mới' : 'Đăng nhập hệ thống'}
+                                {isRegister ? 'Tạo tài khoản mới' : 'Chào bạn trở lại'}
                             </h2>
                             <p className="form-subtitle">
-                                {isRegister ? 'Nhập thông tin để bắt đầu quản lý' : 'Chào mừng bạn quay trở lại!'}
+                                {isRegister ? 'Lưu lịch đặt bàn và theo dõi những món bạn đã gọi.' : 'Đăng nhập vào Viet Restaurant.'}
                             </p>
                         </div>
 
                         <Form onSubmit={handleSubmit}>
-                            <Form.Group className="mb-4">
+                            <Form.Group className="mb-4" controlId="login-name">
                                 <Form.Label className="custom-label">Tên tài khoản</Form.Label>
                                 <Form.Control
-                                    type="text"
-                                    placeholder="Nhập username..."
+                                    type="text" autoComplete="username"
+                                    placeholder="Tên tài khoản"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
                                     className="custom-input"
                                     required
                                 />
                             </Form.Group>
-                            <Form.Group className="mb-4">
+                            <Form.Group className="mb-4" controlId="login-password">
+                                <button type="button" className="auth-link float-end" onClick={() => setReveal(!reveal)}>{reveal ? 'Ẩn' : 'Hiện'} mật khẩu</button>
                                 <Form.Label className="custom-label">Mật khẩu</Form.Label>
                                 <Form.Control
-                                    type="password"
+                                    type={reveal ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'}
                                     placeholder="••••••••"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
@@ -185,27 +180,26 @@ const LoginPage = () => {
                             </Form.Group>
 
                             <Button type="submit" className="btn-auth-submit">
-                                {isRegister ? 'Đăng Ký Ngay' : 'Đăng Nhập'}
+                                {isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}
                             </Button>
                         </Form>
 
                         <div className="auth-separator">
-                            <span>Hoặc tiếp tục với</span>
+                            <span>hoặc</span>
                         </div>
 
-                        <Button className="btn-google-auth" onClick={handleGoogleLogin}>
-                            <i className="bi bi-google"></i>
-                            <span>Google Account</span>
+                        <Button variant="light" className="btn-google-auth" onClick={handleGoogleLogin}>
+                            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                                <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z" />
+                            </svg>
+                            <span>Tiếp tục với Google</span>
                         </Button>
 
                         <div className="auth-footer">
                             <span className="text-muted">{isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
-                            <span
-                                className="auth-link"
-                                onClick={() => setIsRegister(!isRegister)}
-                            >
-                                {isRegister ? 'Đăng nhập ngay' : 'Đăng ký miễn phí'}
-                            </span>
+                            <button type="button" className="auth-link" onClick={() => { setReveal(false); setIsRegister(!isRegister); }}>
+                                {isRegister ? 'Đăng nhập' : 'Tạo tài khoản'}
+                            </button>
                         </div>
                     </div>
                 </div>

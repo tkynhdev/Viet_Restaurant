@@ -1,17 +1,31 @@
-import { useState, useEffect, useCallback } from 'react';
+import BankTransfer from '../components/BankTransfer';
+import { canShowBankTransfer } from '../utils/bankTransfer';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Container, Table, Badge, Card, Row, Col, Tab, Tabs, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
 import { checkoutKey, readCheckout, requestVnpayUrl, momoRecipient } from '../utils/checkoutPayment';
+import { ArrowLeft, CalendarX, CheckCheck, CheckCircle2, Flame, KeyRound, Users } from 'lucide-react';
+import { summarizeBookingStatus, summarizeOrderStatus } from '../utils/profileStatus';
 import './ProfilePage.css';
+
+const STATUS_ICONS = {
+    check: CheckCircle2,
+    'check-double': CheckCheck,
+    flame: Flame
+};
 
 const ProfilePage = () => {
     const [myBookings, setMyBookings] = useState([]);
     const [myOrders, setMyOrders] = useState([]);
     const [waitingVnpay, setWaitingVnpay] = useState(null);
+    const [bankOrderId, setBankOrderId] = useState(null);
+    const bankOrder = myOrders.find(order => order.id === bankOrderId && canShowBankTransfer(order));
     const [showMomo, setShowMomo] = useState(null);
+    const historyRequest = useRef(0);
+    const [historyReady, setHistoryReady] = useState(false);
     const [historyError, setHistoryError] = useState('');
     const navigate = useNavigate();
     const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -49,16 +63,22 @@ const ProfilePage = () => {
     });
 
     const fetchData = useCallback(async () => {
+        const request = ++historyRequest.current;
+        setHistoryError('');
         try {
             const token = localStorage.getItem('token');
             if (!token) return navigate('/login');
-            const config = { headers: { Authorization: `Bearer ${token}` } };
+            const config = { timeout: 12000, headers: { Authorization: `Bearer ${token}` } };
             const [bookings, orders] = await Promise.all([
                 axios.get(`${import.meta.env.VITE_API_URL}/api/reservations/mine`, config),
                 axios.get(`${import.meta.env.VITE_API_URL}/api/orders/mine`, config)
             ]);
+            if (request !== historyRequest.current) return;
+            setHistoryReady(true);
             setMyBookings(bookings.data);
             setMyOrders(orders.data);
+            setShowMomo(previous => previous && (orders.data.find(order => order.id === previous.id &&
+                order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && order.orderStatus !== 'FAILED') || null));
             setHistoryError('');
             const pending = readCheckout();
             if (pending && orders.data.some(order => order.id === pending.id &&
@@ -66,6 +86,10 @@ const ProfilePage = () => {
                 sessionStorage.removeItem(checkoutKey());
             }
         } catch (err) {
+            if (request !== historyRequest.current) return;
+            setHistoryReady(false);
+            setBankOrderId(null);
+            setShowMomo(null);
             if ([401, 403].includes(err.response?.status)) {
                 localStorage.removeItem('token');
                 localStorage.removeItem('user');
@@ -82,7 +106,7 @@ const ProfilePage = () => {
 
         if (userId) {
             const handleUpdate = () => {
-                toast.info(`🔔 Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!`);
+                toast.info('Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!');
                 fetchData();
             };
 
@@ -152,6 +176,10 @@ const ProfilePage = () => {
                     <Modal.Footer><Button type="submit" disabled={savingReview}>Lưu đánh giá</Button></Modal.Footer>
                 </Form>
             </Modal>}
+            {bankOrder && <Modal show centered onHide={() => setBankOrderId(null)}>
+                <Modal.Header closeButton><Modal.Title>VietQR · Đơn #{bankOrder.id}</Modal.Title></Modal.Header>
+                <Modal.Body><BankTransfer key={bankOrder.id} order={bankOrder} /></Modal.Body>
+            </Modal>}
             {showMomo && <Modal show onHide={() => setShowMomo(null)}>
                 <Modal.Header closeButton><Modal.Title>Thanh toán MoMo · Đơn #{showMomo.id}</Modal.Title></Modal.Header>
                 <Modal.Body>
@@ -164,9 +192,9 @@ const ProfilePage = () => {
             {/* Header */}
             <div className="profile-header">
                 <Container className="d-flex justify-content-between align-items-center">
-                    <h2 className="profile-title">👤 Hồ Sơ Của Tôi</h2>
+                    <div><small>VIET RESTAURANT</small><h1 className="profile-title">Hồ sơ của tôi</h1></div>
                     <button className="btn-back-home" onClick={() => navigate('/')}>
-                        <i className="bi bi-arrow-left"></i> Về Trang chủ
+                        <ArrowLeft size={16} aria-hidden="true" /><span>Về trang chủ</span>
                     </button>
                 </Container>
             </div>
@@ -183,12 +211,12 @@ const ProfilePage = () => {
                                 <h5 className="user-name">{user.username}</h5>
                                 <p className="user-email">{user.email || 'Chưa liên kết email'}</p>
                                 <span className={`user-role-badge role-${user.role?.toLowerCase()}`}>
-                                    {user.role}
+                                    {{ CUSTOMER: 'Khách hàng', STAFF: 'Nhân viên', CASHIER: 'Thu ngân', ADMIN: 'Quản trị viên', CHEF: 'Đầu bếp' }[user.role] || user.role}
                                 </span>
 
                                 <div className="user-actions">
                                     <Button className="btn-change-pass" onClick={() => setShowChangePasswordModal(true)}>
-                                        <i className="bi bi-key-fill me-2"></i> Đổi mật khẩu
+                                        <KeyRound size={16} aria-hidden="true" /><span>Đổi mật khẩu</span>
                                     </Button>
                                 </div>
                             </Card.Body>
@@ -197,21 +225,27 @@ const ProfilePage = () => {
 
                     {/* Cột phải: Lịch sử */}
                     <Col lg={9}>
+                        <div className="profile-shortcuts">
+                            <a href="/#menu">Xem thực đơn <span aria-hidden="true">→</span></a>
+                            <a href="/#booking">Đặt bàn <span aria-hidden="true">→</span></a>
+                            <a href="/cart">Giỏ hàng <span aria-hidden="true">→</span></a>
+                        </div>
                         <Card className="history-card">
                             <Card.Body>
                                 {historyError && <p role="alert" className="alert alert-danger">{historyError}
                                     <Button variant="link" onClick={fetchData}>Thử lại</Button></p>}
-                                <Tabs defaultActiveKey="orders" className="custom-tabs mb-4">
+                                {!historyReady && !historyError && <p role="status">Đang tải đơn hàng và lịch đặt bàn…</p>}
+                                {historyReady && <Tabs defaultActiveKey="orders" className="custom-tabs mb-4">
                                     {/* TAB ĐƠN HÀNG */}
-                                    <Tab eventKey="orders" title={<>🛒 Đơn hàng <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
+                                    <Tab eventKey="orders" title={<>Đơn hàng <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
                                         {myOrders.length === 0 ? (
                                             <div className="empty-state">
-                                                <i className="bi bi-cart-x"></i>
-                                                <p>Bạn chưa có đơn hàng nào.</p>
+                                                <img alt="" src={(import.meta.env.VITE_API_URL || '') + '/uploads/seed/pho-bo.jpg'} />
+                                                <p>Bạn chưa có đơn hàng nào.</p><a href="/#menu">Chọn món đầu tiên →</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
-                                                <Table hover className="history-table align-middle">
+                                                <Table hover className="history-table align-middle order-history">
                                                     <thead>
                                                         <tr>
                                                             <th>Mã đơn</th>
@@ -222,44 +256,44 @@ const ProfilePage = () => {
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        {myOrders.map(order => (
+                                                        {myOrders.map(order => {
+                                                            const badges = summarizeOrderStatus(order);
+                                                            return (
                                                             <tr key={order.id}>
                                                                 <td className="fw-bold text-muted">#{order.id}</td>
-                                                                <td className="text-secondary">{new Date(order.createdAt).toLocaleString()}</td>
-                                                                <td className="fw-bold text-primary">{order.totalPrice.toLocaleString()}đ</td>
+                                                                <td className="text-secondary">{new Date(order.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td>
+                                                                <td className="fw-bold text-primary">{order.totalPrice.toLocaleString('vi-VN')} ₫</td>
                                                                 <td>
                                                                     <div className="status-stack">
-                                                                        {/* Thanh toán */}
-                                                                        {order.payments?.some(payment => payment.status === 'REFUND_REQUIRED') &&
-                                                                            <span className="status-pill status-warning">VNPAY cần đối soát hoàn tiền</span>}
-                                                                        {order.paymentStatus === 'PAID' ?
-                                                                            <span className="status-pill status-success"><i className="bi bi-check-circle-fill"></i> Đã thanh toán</span> :
-                                                                            (order.paymentStatus === 'FAILED' ?
-                                                                                <span className="status-pill status-danger">Thất bại</span> :
-                                                                                <span className="status-pill status-warning">Chờ thanh toán</span>)
-                                                                        }
-
-                                                                        {/* Bếp */}
-                                                                        {order.orderStatus === 'CONFIRMED' && <span className="status-pill status-info">Đã xác nhận</span>}
-                                                                        {order.orderStatus === 'COOKING' && <span className="status-pill status-primary"><i className="bi bi-fire"></i> Đang nấu</span>}
-                                                                        {order.orderStatus === 'COMPLETED' && <span className="status-pill status-dark"><i className="bi bi-check2-all"></i> Hoàn tất</span>}
-                                                                        {order.orderStatus === 'FAILED' && <span className="status-pill status-danger">Đã hủy</span>}
+                                                                        {badges.map(badge => {
+                                                                            const Icon = badge.icon ? STATUS_ICONS[badge.icon] : null;
+                                                                            return (
+                                                                                <span key={badge.label} className={`status-pill status-${badge.tone}`}>
+                                                                                    {Icon && <Icon size={13} aria-hidden="true" />}
+                                                                                    <span>{badge.label}</span>
+                                                                                </span>
+                                                                            );
+                                                                        })}
                                                                     </div>
-                                                                    {order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID' && order.totalPrice > 0 && <>
-                                                                        {order.paymentMethod === 'VNPAY' && <Button size="sm" variant="outline-primary" className="mt-2"
-                                                                            disabled={waitingVnpay !== null} onClick={() => retryVnpay(order)}>
-                                                                            {waitingVnpay === order.id ? 'Đang mở…' : 'Thanh toán VNPAY'}
-                                                                        </Button>}
-                                                                        {order.paymentMethod === 'MOMO' && <Button size="sm" variant="outline-secondary" className="mt-2"
-                                                                            onClick={() => setShowMomo(order)}>Xem thông tin MoMo</Button>}
-                                                                    </>}
+                                                                    {order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID' && order.totalPrice > 0 && (
+                                                                        <div className="status-actions">
+                                                                            {order.paymentMethod === 'VNPAY' && <Button size="sm" variant="outline-primary"
+                                                                                disabled={waitingVnpay !== null} onClick={() => retryVnpay(order)}>
+                                                                                {waitingVnpay === order.id ? 'Đang mở…' : 'Thanh toán VNPAY'}
+                                                                            </Button>}
+                                                                            {canShowBankTransfer(order) && <Button size="sm" variant="outline-primary"
+                                                                                onClick={() => setBankOrderId(order.id)}>Xem mã VietQR</Button>}
+                                                                            {order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && <Button size="sm" variant="outline-secondary"
+                                                                                onClick={() => setShowMomo(order)}>Xem thông tin MoMo</Button>}
+                                                                        </div>
+                                                                    )}
                                                                 </td>
                                                                 <td>
                                                                     <ul className="item-list">
                                                                         {order.items.map((item, idx) => (
                                                                             <li key={idx}>
-                                                                                <span className="item-qty">{item.quantity}x</span> {item.menu.name}
-                                                                                {user.role === 'CUSTOMER' && order.orderStatus === 'COMPLETED' && (
+                                                                                <span className="item-qty">{item.quantity}x</span> {item.menu?.name || 'Món đã xóa'}
+                                                                                {user.role === 'CUSTOMER' && order.orderStatus === 'COMPLETED' && item.menu && (
                                                                                     <Button variant="link" size="sm" onClick={() => openReview(item.menu)}>Đánh giá</Button>
                                                                                 )}
                                                                             </li>
@@ -267,7 +301,8 @@ const ProfilePage = () => {
                                                                     </ul>
                                                                 </td>
                                                             </tr>
-                                                        ))}
+                                                            );
+                                                        })}
                                                     </tbody>
                                                 </Table>
                                             </div>
@@ -275,15 +310,15 @@ const ProfilePage = () => {
                                     </Tab>
 
                                     {/* TAB ĐẶT BÀN */}
-                                    <Tab eventKey="bookings" title={<>📅 Lịch đặt bàn <Badge bg="secondary" pill>{myBookings.length}</Badge></>}>
+                                    <Tab eventKey="bookings" title={<>Lịch đặt bàn <Badge bg="secondary" pill>{myBookings.length}</Badge></>}>
                                         {myBookings.length === 0 ? (
                                             <div className="empty-state">
-                                                <i className="bi bi-calendar-x"></i>
-                                                <p>Bạn chưa đặt bàn lần nào.</p>
+                                                <CalendarX size={44} className="mb-2 text-secondary" aria-hidden="true" />
+                                                <p>Bạn chưa đặt bàn lần nào.</p><a href="/#booking">Đặt bàn ngay →</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
-                                                <Table hover className="history-table align-middle">
+                                                <Table hover className="history-table align-middle booking-history">
                                                     <thead>
                                                         <tr>
                                                             <th>Thời gian đến</th>
@@ -292,26 +327,26 @@ const ProfilePage = () => {
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        {myBookings.map((item) => (
+                                                        {myBookings.map((item) => {
+                                                            const bookingStatus = summarizeBookingStatus(item.status);
+                                                            return (
                                                             <tr key={item.id}>
-                                                                <td className="fw-medium">{new Date(item.date).toLocaleString()}</td>
+                                                                <td className="fw-medium">{new Date(item.date).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</td>
                                                                 <td>
-                                                                    <span className="people-badge"><i className="bi bi-people-fill"></i> {item.people}</span>
+                                                                    <span className="people-badge d-inline-flex align-items-center gap-1"><Users size={14} aria-hidden="true" /> {item.people}</span>
                                                                 </td>
                                                                 <td>
-                                                                    {item.status === 'PENDING' && <span className="status-pill status-warning">Chờ duyệt</span>}
-                                                                    {item.status === 'CONFIRMED' && <span className="status-pill status-success">Đã xác nhận</span>}
-                                                                    {item.status === 'REJECTED' && <span className="status-pill status-danger">Đã hủy</span>}
-                                                                    {item.status === 'COMPLETED' && <span className="status-pill status-dark">Đã hoàn tất</span>}
+                                                                    <span className={`status-pill status-${bookingStatus.tone}`}>{bookingStatus.label}</span>
                                                                 </td>
                                                             </tr>
-                                                        ))}
+                                                            );
+                                                        })}
                                                     </tbody>
                                                 </Table>
                                             </div>
                                         )}
                                     </Tab>
-                                </Tabs>
+                                </Tabs>}
                             </Card.Body>
                         </Card>
                     </Col>

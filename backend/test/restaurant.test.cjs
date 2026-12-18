@@ -43,10 +43,10 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         child.stdout.on('data', bytes => { if (bytes.toString().includes('Socket.IO')) resolve(); });
     });
 
-    async function api(route, status, { method = 'GET', body, auth } = {}) {
+    async function api(route, status, { method = 'GET', body, auth, visitToken } = {}) {
         const response = await fetch('http://127.0.0.1:' + port + '/api/' + route, {
             method, signal: AbortSignal.timeout(6000),
-            headers: { 'content-type': 'application/json', ...(auth && { authorization: 'Bearer ' + auth }) },
+            headers: { 'content-type': 'application/json', ...(visitToken && { 'x-table-visit-token': visitToken }), ...(auth && { authorization: 'Bearer ' + auth }) },
             body: body && JSON.stringify(body)
         });
         const data = response.status === 204 ? null : await response.json();
@@ -129,7 +129,61 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const route = 'tables/'+table.id+'/qr/'+code;
         const { visitId } = await api(route, 200);
         assert.ok(visitId);
-        const second = await api(route, 201, { method:'POST', body:{ visitId, requestId:randomUUID(), cartItems } });
+        const body = { visitId, requestId:randomUUID(), cartItems };
+        const ordersRoute = route+'/visits/'+visitId+'/orders';
+        await api(route, 403, { method:'POST', body });
+        await api(ordersRoute, 403);
+        const join = () => api(route+'/join', 200, { method:'POST', body:{ visitId } });
+        const [phoneA, phoneB] = await Promise.all([join(), join()]);
+        assert.notEqual(phoneA.token, phoneB.token);
+        assert.deepEqual((await api(ordersRoute, 200, { visitToken:phoneB.token })).orders, []);
+        const waiting = await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
+        assert.equal(waiting.approval, 'PENDING');
+        await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
+        await api(route, 409, { method:'POST', body, visitToken:phoneB.token });
+        await api(route, 409, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneA.token });
+        await api('tables/qr-approvals', 403, { auth:auth.CUSTOMER });
+        const queue = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
+        assert.equal(queue.length, 1);
+        const approvalRoute = 'tables/'+table.id+'/visit/qr-approvals/'+queue[0].id;
+        const review = { method:'PATCH', body:{ approve:true }, auth:auth.CASHIER };
+        await api(approvalRoute, 403, { ...review, auth:auth.CHEF });
+        assert.ok((await api('orders/kitchen',200,{ auth:auth.CHEF })).every(row => row.id === first.id || row.table?.id !== table.id));
+        const resolutions = await Promise.all([api(approvalRoute, 200, review), api(approvalRoute, 200, review)]);
+        const second = { id: resolutions[0].orderId, totalPrice: queue[0].totalPrice };
+        assert.equal(resolutions[1].orderId, second.id);
+        assert.equal((await api(route, 200, { method:'POST', body, visitToken:phoneA.token })).id, second.id);
+        const shared = await api(ordersRoute, 200, { visitToken:phoneA.token });
+        assert.deepEqual(shared.orders.map(order => order.id), [first.id, second.id]);
+        assert.deepEqual((await api(ordersRoute, 200, { visitToken:phoneB.token })).orders, []);
+        await api(route, 202, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneB.token });
+        const [decline] = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
+        await api('tables/'+table.id+'/visit/qr-approvals/'+decline.id, 200, { ...review, body:{ approve:false } });
+        assert.equal((await api(ordersRoute, 200, { visitToken:phoneB.token })).approval.status, 'REJECTED');
+        const followup = { ...body, requestId:randomUUID() };
+        const third = await api(route, 201, { method:'POST', body:followup, visitToken:phoneA.token });
+        assert.equal(third.approval, 'APPROVED');
+        assert.equal((await api(route, 200, { method:'POST', body:followup, visitToken:phoneA.token })).id, third.id);
+        await api('orders/'+third.id, 200, {
+            method:'PUT', body:{ orderStatus:'FAILED' }, auth:auth.CASHIER
+        });
+        const serviceRoute = route+'/visits/'+visitId+'/requests';
+        const queueRoute = 'tables/service-requests';
+        const requestService = (kind, status, visitToken) => api(serviceRoute, status, {
+            method:'POST', body:{ kind }, visitToken
+        });
+        await requestService('SERVICE', 403);
+        const request = await requestService('SERVICE', 201, phoneA.token);
+        await requestService('SERVICE', 403, phoneB.token);
+        assert.equal((await requestService('SERVICE', 200, phoneA.token)).id, request.id);
+        const queued = await api(queueRoute, 200, { auth:auth.CASHIER });
+        assert.equal(queued.find(row => row.id === request.id).visit.table.id, table.id);
+        await api(queueRoute, 403, { auth:auth.CUSTOMER });
+        const resolution = 'tables/'+table.id+'/visit/requests/'+request.id;
+        await api(resolution, 403, { method:'PATCH', body:{}, auth:auth.CUSTOMER });
+        await api(resolution, 200, { method:'PATCH', body:{}, auth:auth.STAFF });
+        await requestService('SERVICE', 429, phoneA.token);
+        await requestService('PAYMENT', 201, phoneA.token);
         const kitchen = await api('orders/kitchen', 200, { auth: auth.CHEF });
         await api('orders/kitchen', 403, { auth: auth.CASHIER });
         assert.ok(kitchen.some(order => order.id === first.id && order.table.name === table.name));
@@ -139,14 +193,22 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         });
         await api('orders/'+first.id, 200, { method:'PUT', auth:auth.CASHIER, body:{ paymentStatus:'PAID', orderStatus:'CONFIRMED' } });
         await api('tables/'+table.id+'/visit/checkout', 409, {
-            method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id], expectedDue:first.totalPrice+second.totalPrice, paymentMethod:'BANK' }
+            method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id, third.id], expectedDue:first.totalPrice+second.totalPrice, paymentMethod:'BANK' }
         });
+        const beforeClose = await api(ordersRoute, 200, { visitToken:phoneA.token });
+        assert.deepEqual(beforeClose.bill, { total:first.totalPrice+second.totalPrice, paid:first.totalPrice, due:second.totalPrice });
+        assert.deepEqual(beforeClose.pendingRequests, ['PAYMENT']);
+        assert.equal(beforeClose.orders[0].orderStatus, 'CONFIRMED');
         const closed = await api('tables/'+table.id+'/visit/checkout', 200, {
-            method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id], expectedDue:second.totalPrice, paymentMethod:'BANK' }
+            method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id, third.id], expectedDue:second.totalPrice, paymentMethod:'BANK' }
         });
         assert.equal(closed.table.status, 'EMPTY');
+        await api(ordersRoute, 403, { visitToken:phoneB.token });
+        await requestService('PAYMENT', 409, phoneB.token);
+        assert.ok((await api(queueRoute, 200, { auth:auth.STAFF })).every(row => row.visit.table.id !== table.id));
+        await api(route, 409, { method:'POST', body, visitToken:phoneA.token });
         const receipt = await api('tables/'+table.id+'/history/'+visitId, 200, { auth:auth.CASHIER });
-        assert.ok(receipt.orders.every(order => order.paymentStatus === 'PAID'));
+        assert.ok(receipt.orders.filter(order => order.orderStatus !== 'FAILED').every(order => order.paymentStatus === 'PAID'));
         assert.equal(receipt.orders.find(order => order.id === first.id).paymentMethod, 'CASH');
         assert.equal(receipt.orders.find(order => order.id === second.id).paymentMethod, 'BANK');
     });
@@ -159,7 +221,12 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const act = (row, action, status) => api('reservations/'+row.id+'/'+action, status, {
             method:'PUT', auth:auth.CASHIER, body:{ tableId:table.id, minutes:90 }
         });
+        await act(c, 'arrival', 409);
         await act(a, 'schedule', 200);
+        await api('tables/'+table.id, 409, { method:'PUT', auth:auth.CASHIER, body:{ status:'OCCUPIED' } });
+        await api('orders/pos', 409, { method:'POST', auth:auth.CASHIER, body:{
+            items:cartItems, tableId:table.id, paymentMethod:'CASH', isPaid:false, requestId:randomUUID()
+        } });
         await act(b, 'schedule', 409);
         await act(large, 'schedule', 409);
         await act(c, 'schedule', 200);
@@ -181,6 +248,55 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         assert.ok(bookings.total >= 4);
     });
 
+    await t.test('partial receipts survive transfer and merge, retries cannot double charge', async () => {
+        const authOptions = { auth:auth.CASHIER };
+        const makeTable = suffix => db.table.create({ data:{ name:marker+suffix, capacity:6 } });
+        const [a, b, c] = await Promise.all(['a','b','c'].map(makeTable));
+        const pos = tableId => api('orders/pos', 201, { ...authOptions, method:'POST', body:{
+            items:cartItems, tableId, paymentMethod:'CASH', isPaid:false, requestId:randomUUID()
+        } });
+        const revenue = () => api('reports/revenue?from=2000-01-01&to=2099-12-31', 200, { auth:auth.ADMIN });
+        const before = await revenue();
+        const first = await pos(a.id);
+        const second = await pos(c.id);
+        const path = table => 'tables/'+table.id+'/visit';
+        const get = table => api(path(table), 200, authOptions);
+        const post = (table, action, body, status=200) => api(path(table)+'/'+action, status, { ...authOptions, method:'POST', body });
+        const { visitId } = await get(a);
+        const body = { visitId, orderIds:[first.id], expectedDue:first.totalPrice, amount:10000, paymentMethod:'CASH' };
+        assert.equal((await post(a, 'checkout', body)).closed, false);
+        await post(a, 'checkout', body, 409);
+        const floor = await api('tables/floor', 200, authOptions);
+        const current = floor.find(row => row.id === a.id);
+        assert.ok(current.openedAt);
+        assert.equal(current.due, first.totalPrice - 10000);
+        await api('tables/floor', 403, { auth:auth.STAFF });
+        const partial = await api('orders/'+first.id, 200, authOptions);
+        assert.equal(partial.payments.filter(row => row.status === 'TABLE_RECEIPT').reduce((sum,row) => sum + row.amount, 0), 10000);
+        assert.deepEqual(await revenue(), before);
+        await api('orders/'+first.id, 409, { ...authOptions, method:'PUT', body:{ paymentStatus:'PAID' } });
+        await post(a, 'transfer', { visitId, targetId:b.id, targetVisitId:null });
+        const moved = await get(b);
+        const target = await get(c);
+        await post(b, 'transfer', { visitId:moved.visitId, targetId:c.id, targetVisitId:target.visitId });
+        const merged = await get(c);
+        assert.equal(merged.orders.length, 2);
+        const closed = await post(c, 'checkout', { visitId:target.visitId, orderIds:merged.orders.map(row=>row.id),
+            expectedDue:first.totalPrice+second.totalPrice-10000, paymentMethod:'BANK' });
+        const invoices = await Promise.all([first, second].map(row => api('orders/'+row.id, 200, authOptions)));
+        const after = await revenue();
+        const total = invoices.reduce((sum, row) => sum + row.totalPrice, 0);
+        assert.equal(after.totalRevenue - before.totalRevenue, total);
+        assert.equal(after.totalOrders - before.totalOrders, 2);
+        for (const invoice of invoices) {
+            assert.equal(invoice.paymentStatus, 'PAID');
+            assert.equal(invoice.items.reduce((sum, item) => sum + item.price * item.quantity, 0) - invoice.discount, invoice.totalPrice);
+            assert.equal(invoice.payments.filter(row => row.status === 'TABLE_RECEIPT').reduce((sum,row) => sum + row.amount, 0), invoice.totalPrice);
+        }
+        assert.equal(closed.orders[0].paymentMethod, 'MIXED');
+        assert.equal(closed.orders[0].payments.reduce((sum, row)=>sum+row.amount,0),first.totalPrice);
+    });
+
     await t.test('voucher amount matches one VNPAY payment and review summary', async () => {
         const voucher = await api('vouchers', 201, { method:'POST', auth:auth.ADMIN, body: {
             code:marker, discountType:'PERCENT', discountValue:10, minOrderValue:0, usageLimit:1,
@@ -190,6 +306,17 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
             code:marker+'-PRIVATE', discountType:'FIXED', discountValue:1000, minOrderValue:0, usageLimit:null,
             expiryDate:new Date(Date.now()+600000).toISOString(), isActive:true
         }});
+        const canceled = await api('orders', 201, { method:'POST', auth:auth.CUSTOMER, body:{
+            cartItems, voucherCode:voucher.code, bookingInfo:{ name:marker, phone:'0900000000', date:'2099-01-01T12:00:00Z', people:2 }
+        } });
+        const booking = 'reservations/'+canceled.reservationId;
+        const setStatus = (status, expected=200) => api(booking, expected, { auth:auth.ADMIN, method:'PUT', body:{ status } });
+        await setStatus('CONFIRMED');
+        await setStatus('NO_SHOW', 409);
+        await db.reservation.update({ where:{ id:canceled.reservationId }, data:{ date:new Date(Date.now()-1800000) } });
+        await setStatus('NO_SHOW');
+        await setStatus('NO_SHOW');
+        assert.equal((await db.voucher.findUnique({ where:{code:voucher.code} })).usedCount, 0);
         const publicOffers = await api('vouchers/public', 200);
         assert.ok(publicOffers.some(offer => offer.code === voucher.code));
         assert.ok(!publicOffers.some(offer => offer.code === privateOffer.code));
@@ -256,8 +383,25 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         assert.ok(profile.some(item => item.id === order.id && item.paymentMethod === 'MOMO'));
     });
 
+    await t.test('checkout sync for customers and guest transfers', async () => {
+        const check = (order, auth, expected = 200) => api('orders/payment-status', expected, {
+            method: 'POST', auth, body: { orderId: order.id, paymentToken: order.paymentToken }
+        });
+        const guest = await api('orders', 201, { method: 'POST', body: { paymentMethod: 'BANK', cartItems } });
+        await check({ id: guest.id }, undefined, 404);
+        const result = await check(guest);
+        assert.equal(result.paymentStatus, 'UNPAID');
+        assert.equal(result.userId, undefined);
+        await api('orders/'+guest.id, 200, { method:'PUT', auth:auth.CASHIER, body:{ paymentStatus:'PAID', orderStatus:'CONFIRMED' } });
+        assert.equal((await check(guest)).paymentStatus, 'PAID');
+        const mine = await api('orders', 201, { method:'POST', auth:auth.CUSTOMER, body:{ paymentMethod:'MOMO', cartItems } });
+        await check(mine, auth.STAFF, 404);
+        assert.equal((await check(mine, auth.CUSTOMER)).paymentMethod, 'MOMO');
+    });
+
     await t.test('admin overview and reports use the Vietnam business date and exclude canceled orders', async () => {
         await db.order.createMany({ data: [
+            { createdAt: new Date('2019-12-31T17:00:00Z'), totalPrice: 70000, paymentStatus: 'PAID', orderStatus: 'COMPLETED' },
             { createdAt: new Date('2020-01-01T17:00:00Z'), totalPrice: 120000, paymentStatus: 'PAID', orderStatus: 'COMPLETED' },
             { createdAt: new Date('2020-01-02T17:00:00Z'), totalPrice: 70000, paymentStatus: 'PAID', orderStatus: 'COMPLETED' },
             { createdAt: new Date('2020-01-02T06:00:00Z'), totalPrice: 50000, paymentStatus: 'PAID', orderStatus: 'FAILED' }
@@ -265,11 +409,18 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const period = 'from=2020-01-02&to=2020-01-02';
         const report = await api('reports/revenue?' + period, 200, { auth: auth.ADMIN });
         assert.equal(report.totalRevenue, 120000);
+        assert.equal(report.previousRevenue, 70000);
+        assert.equal(report.trend.length, 12);
+        assert.equal(report.trend[0].revenue, 120000);
+        assert.equal(report.methods.CASH, 1);
         assert.equal(report.totalOrders, 1);
         assert.deepEqual(await api('reports/top-dishes?' + period, 200, { auth: auth.ADMIN }), []);
         await api('reports/revenue?from=2020-02-30&to=2020-03-01', 400, { auth: auth.ADMIN });
         const overview = await api('reports/overview', 200, { auth: auth.ADMIN });
         assert.equal(typeof overview.orders, 'number');
+        assert.equal(typeof overview.freeTables, 'number');
+        assert.ok(overview.recentOrders.length <= 5);
+        assert.ok(overview.recentOrders.every(order => Number.isInteger(order.id) && !('user' in order)));
         await api('reports/overview', 403, { auth: auth.STAFF });
 
         const route = 'menu/' + menu.id + '/availability';

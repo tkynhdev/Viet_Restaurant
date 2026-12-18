@@ -33,7 +33,36 @@ exports.getRevenueReport = async (req, res) => {
     const range = reportDates(req.query);
     if (!range) return res.status(400).json({ message: 'Khoảng ngày không hợp lệ.' });
     try {
-        res.json({ ...await revenue(range.createdAt), startDate: range.from, endDate: range.to });
+        const { gte, lt } = range.createdAt;
+        const days = (lt - gte) / 86400000;
+        const hours = days === 1 ? 2 : 24 * Math.ceil(days / 31);
+        const previousStart = new Date(gte.getTime() - (lt - gte));
+        // Prisma stores timestamps in UTC. Anchor each bucket at midnight in Vietnam.
+        const [rows, previous] = await prisma.$transaction([
+            prisma.$queryRaw`
+                SELECT FLOOR(TIMESTAMPDIFF(HOUR, ${gte}, createdAt) / ${hours}) AS bucket,
+                       paymentMethod, COUNT(*) AS orders, SUM(totalPrice) AS revenue
+                FROM \`Order\`
+                WHERE createdAt >= ${gte} AND createdAt < ${lt}
+                    AND paymentStatus = 'PAID' AND orderStatus <> 'FAILED'
+                GROUP BY bucket, paymentMethod`,
+            prisma.order.aggregate({ where: paidOrders({ gte: previousStart, lt: gte }), _sum: { totalPrice: true } })
+        ]);
+        const trend = Array.from({ length: Math.ceil(days * 24 / hours) }, (_, index) => ({
+            start: new Date(gte.getTime() + index * hours * 3600000), revenue: 0
+        }));
+        const methods = new Map();
+        for (const row of rows) {
+            trend[Number(row.bucket)].revenue += Number(row.revenue);
+            methods.set(row.paymentMethod, (methods.get(row.paymentMethod) || 0) + Number(row.orders));
+        }
+        res.json({
+            startDate: range.from, endDate: range.to, trend, hours,
+            totalRevenue: trend.reduce((sum, point) => sum + point.revenue, 0),
+            totalOrders: [...methods.values()].reduce((sum, count) => sum + count, 0),
+            previousRevenue: previous._sum.totalPrice ?? 0,
+            methods: Object.fromEntries(methods)
+        });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Không tải được báo cáo doanh thu.' });
@@ -43,7 +72,7 @@ exports.getRevenueReport = async (req, res) => {
 exports.getOverview = async (_req, res) => {
     const { createdAt } = reportDates({});
     try {
-        const [orders, reservations, tables, today] = await Promise.all([
+        const [orders, reservations, tables, today, freeTables, recentOrders] = await Promise.all([
             prisma.order.count({ where: { OR: [
                 { orderStatus: { in: ['PENDING', 'CONFIRMED', 'COOKING'] } },
                 { orderStatus: 'COMPLETED', paymentStatus: { not: 'PAID' } },
@@ -51,9 +80,14 @@ exports.getOverview = async (_req, res) => {
             ] } }),
             prisma.reservation.count({ where: { date: createdAt } }),
             prisma.table.count({ where: { status: 'OCCUPIED' } }),
-            revenue(createdAt)
+            revenue(createdAt),
+            prisma.table.count({ where: { status: 'EMPTY' } }),
+            prisma.order.findMany({
+                take: 5, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                select: { id: true, orderStatus: true, paymentStatus: true, totalPrice: true, createdAt: true }
+            })
         ]);
-        res.json({ orders, reservations, tables, revenue: today.totalRevenue, date: vietnamDate.format(createdAt.gte) });
+        res.json({ orders, reservations, tables, freeTables, recentOrders, revenue: today.totalRevenue, date: vietnamDate.format(createdAt.gte) });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Không tải được tổng quan.' });
@@ -69,11 +103,13 @@ exports.getTopSellingDishes = async (req, res) => {
             orderBy: [{ _sum: { quantity: 'desc' } }, { menuId: 'asc' }], take: 5
         });
         const menus = await prisma.menu.findMany({
-            where: { id: { in: topDishes.map(item => item.menuId) } }, select: { id: true, name: true }
+            where: { id: { in: topDishes.map(item => item.menuId) } }, select: { id: true, name: true, image: true }
         });
-        const names = new Map(menus.map(menu => [menu.id, menu.name]));
+        const byId = new Map(menus.map(menu => [menu.id, menu]));
         res.json(topDishes.map(item => ({
-            name: names.get(item.menuId) ?? 'Món không tồn tại',
+            id: item.menuId,
+            name: byId.get(item.menuId)?.name ?? 'Món không tồn tại',
+            image: byId.get(item.menuId)?.image ?? null,
             totalSold: item._sum.quantity ?? 0
         })));
     } catch (err) {

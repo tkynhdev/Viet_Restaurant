@@ -1,0 +1,117 @@
+.timekeeping-filters {
+    align-items: flex-end;
+}
+
+.timekeeping-filter-field {
+    min-width: 180px;
+}
+
+.timekeeping-filter-field .form-label {
+    font-size: 0.85rem;
+    font-weight: 650;
+    color: var(--color-text-muted);
+    margin-bottom: 6px;
+}
+
+.timekeeping-missing-toggle {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 4px;
+}
+
+.timekeeping-section {
+    margin-top: 22px;
+}
+
+.timekeeping-section-title {
+    font-size: 1.15rem;
+    font-weight: 750;
+    color: var(--color-moss);
+    margin-bottom: 12px;
+}
+
+.tag14.tag-warn {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.tag14.tag-danger {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.timekeeping-location {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 767.98px) {
+    .management.timekeeping .table-responsive {
+        background: transparent;
+        border: 0;
+    }
+
+    .timekeeping-filter-field {
+        flex: 1 1 100%;
+    }
+
+    .timekeeping-table,
+    .timekeeping-table tbody {
+        display: block;
+        width: 100%;
+    }
+
+    .timekeeping-table thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        overflow: hidden;
+    }
+
+    .timekeeping-table tr {
+        display: block;
+        background: #ffffff;
+        border: 1px solid var(--color-border);
+        border-radius: 14px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+    }
+
+    .management.timekeeping .timekeeping-table td {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        border: 0;
+        padding: 7px 0;
+        overflow-wrap: anywhere;
+    }
+
+    .management.timekeeping .timekeeping-table td:first-child {
+        justify-content: flex-start;
+        border-bottom: 1px solid #eef2f6;
+        padding-bottom: 10px;
+        margin-bottom: 4px;
+    }
+
+    .timekeeping-table td::before {
+        color: #526071;
+        font-size: 0.86rem;
+        font-weight: 600;
+    }
+
+    .timekeeping-summary-table td:nth-child(2)::before { content: 'Ngày có mặt'; }
+    .timekeeping-summary-table td:nth-child(3)::before { content: 'Đúng giờ'; }
+    .timekeeping-summary-table td:nth-child(4)::before { content: 'Đi trễ'; }
+    .timekeeping-summary-table td:nth-child(5)::before { content: 'Thiếu giờ ra'; }
+
+    .timekeeping-log-table td:nth-child(2)::before { content: 'Giờ vào'; }
+    .timekeeping-log-table td:nth-child(3)::before { content: 'Giờ ra'; }
+    .timekeeping-log-table td:nth-child(4)::before { content: 'Vị trí'; }
+    .timekeeping-log-table td:nth-child(5)::before { content: 'Trạng thái'; }
+
+    .timekeeping-location {
+        text-align: right;
+    }
+}

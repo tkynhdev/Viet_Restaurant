@@ -166,7 +166,40 @@ model TableVisit {
   closedAt DateTime?
   orders Order[]
 
+  requests TableServiceRequest[]
+  guestApprovals TableGuestApproval[]
+
   @@index([tableId, closedAt])
+}
+
+model TableGuestApproval {
+  id             Int        @id @default(autoincrement())
+  visitId        String
+  visit          TableVisit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  deviceId       String     @db.VarChar(36)
+  requestId      String     @db.VarChar(36)
+  requestHash    String     @db.VarChar(64)
+  items          Json
+  totalPrice     Int
+  status         String     @default("PENDING") @db.VarChar(16)
+  orderId        Int?
+  createdAt      DateTime   @default(now())
+
+  @@unique([visitId, requestId])
+  @@index([visitId, deviceId, status])
+  @@index([status, createdAt])
+}
+
+model TableServiceRequest {
+  id Int @id @default(autoincrement())
+  visitId String
+  visit TableVisit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  kind String @db.VarChar(16)
+  requestedAt DateTime @default(now())
+  resolvedAt DateTime?
+
+  @@index([visitId, kind, resolvedAt])
+  @@index([resolvedAt, requestedAt])
 }
 
 model Voucher {

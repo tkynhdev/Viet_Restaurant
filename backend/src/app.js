@@ -38,8 +38,12 @@ const timekeepingRoutes = require('./routes/timekeepingRoutes');
 // --- CẤU HÌNH RATE LIMITING ---
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 phút
-    max: 100, // Giới hạn 100 request/IP
-    message: 'Quá nhiều request từ IP này, thử lại sau.',
+    max: 600,
+    skip: req => req.method === 'GET' && (
+        req.path === '/tables/service-requests' ||
+        /^\/tables\/\d+\/qr\/[^/]+\/visits\/[^/]+\/orders$/.test(req.path)
+    ),
+    message: { message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' },
     standardHeaders: true,
     legacyHeaders: false,
 });
@@ -98,9 +102,19 @@ app.use('/api/payment', paymentLimiter, paymentRoutes); // Thêm paymentLimiter 
 app.use('/api/timekeeping', timekeepingRoutes);
 
 // --- XỬ LÝ KẾT NỐI SOCKET.IO ---
+const { resolveGuestVisit } = require('./controllers/tableVisitController');
+const { visitRoom } = require('./utils/tableVisits');
+
 io.use(async (socket, next) => {
     try {
-        const user = await resolveSession(socket.handshake.auth.token);
+        const { token, visitId, visitToken } = socket.handshake.auth;
+        if (visitId || visitToken) {
+            const visit = await resolveGuestVisit(visitId, visitToken);
+            if (!visit) return next(new Error('Unauthorized'));
+            socket.data.visitId = visit.id;
+            return next();
+        }
+        const user = await resolveSession(token);
         if (!user || !Number.isSafeInteger(user.id) || user.id <= 0 || !Number.isFinite(user.exp)) {
             return next(new Error('Unauthorized'));
         }
@@ -112,6 +126,10 @@ io.use(async (socket, next) => {
 });
 
 io.on('connection', async socket => {
+    if (socket.data.visitId) {
+        socket.join(visitRoom(socket.data.visitId));
+        return;
+    }
     const { id, role, exp } = socket.data.user;
     const remaining = exp * 1000 - Date.now();
     if (remaining <= 0) return socket.disconnect(true);

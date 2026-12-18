@@ -2,26 +2,65 @@
 
 /* --- Container Chính --- */
 .checkin-container {
-    background-color: #f8f9fa;
-    /* Nền sáng nhẹ */
+    background-color: var(--color-background, #f4f6f8);
     min-height: 100vh;
+}
+
+.checkin-chef-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    background: var(--color-surface, #ffffff);
+    border-bottom: 1px solid var(--color-border, #dfe5ec);
+    padding: 10px clamp(12px, 3vw, 28px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.checkin-chef-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--color-moss);
+    font-weight: 700;
+    text-decoration: none;
+    min-height: 44px;
+    padding: 6px 10px;
+    border-radius: 10px;
+}
+
+.checkin-chef-back:hover {
+    background: var(--color-moss-tint);
+    color: var(--color-primary);
 }
 
 /* --- Card trung tâm --- */
 .checkin-card {
     border-radius: 20px;
     overflow: hidden;
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 15px 35px rgba(20, 53, 42, 0.08);
+    border: 1px solid var(--color-border) !important;
     background: white;
     width: 100%;
     max-width: 600px;
 }
 
 .checkin-header {
-    background: linear-gradient(135deg, #0d6efd 0%, #0043a8 100%);
-    color: white;
+    background: linear-gradient(135deg, var(--color-moss) 0%, var(--color-moss-soft) 100%);
+    color: var(--color-cream);
+    border-bottom: 3px solid var(--color-brass);
     padding: 1.5rem;
     text-align: center;
+}
+
+.checkin-header h1 {
+    font-size: 1.25rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
 }
 
 /* --- Khu vực Camera (Quan trọng) --- */
@@ -79,7 +118,9 @@
 
 /* --- Trạng thái GPS --- */
 .gps-status {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 0.5rem 1rem;
     border-radius: 50px;
     font-weight: 600;
@@ -89,11 +130,15 @@
 
 /* --- Các nút bấm --- */
 .btn-checkin-action {
-    padding: 12px;
-    font-size: 1.1rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    border-radius: 8px;
+    padding: 12px 18px;
+    min-height: 48px;
+    font-size: 1.05rem;
+    letter-spacing: 0.2px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
     transition: transform 0.1s;
 }
 

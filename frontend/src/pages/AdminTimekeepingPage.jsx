@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Button, Container, Form, Table } from 'react-bootstrap';
 import axios from 'axios';
 import MyNavbar from '../components/MyNavbar';
+import ManagementHeader from '../components/ManagementHeader';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
+import './AdminTimekeepingPage.css';
 
 const timeZone = 'Asia/Ho_Chi_Minh';
 const formatTime = value => value ? new Date(value).toLocaleString('vi-VN', { timeZone }) : '—';
@@ -48,49 +50,121 @@ export default function AdminTimekeepingPage() {
     const logs = data?.logs.filter(log => (!employee || String(log.userId) === employee) &&
         (!missingOnly || !log.checkOutTime)) ?? [];
 
+    const stats = data && [
+        ['lượt chấm công', data.logs.length],
+        ['đi trễ', data.logs.filter(log => log.status === 'LATE').length],
+        ['thiếu giờ ra', data.logs.filter(log => !log.checkOutTime).length]
+    ];
+
     return <>
         <MyNavbar />
-        <Container className="py-4">
-            <h1 className="h3">Chấm công nhân viên</h1>
-            <div className="d-flex flex-wrap align-items-end gap-3 mb-3">
-            <Form.Group controlId="attendance-month">
-                <Form.Label>Tháng báo cáo</Form.Label>
-                <Form.Control type="month" className="w-auto" value={period} onChange={event => {
-                    setData(null); setError(''); setEmployee(''); setPeriod(event.target.value);
-                }} />
-            </Form.Group>
-            <Form.Group controlId="attendance-employee">
-                <Form.Label>Nhân viên</Form.Label>
-                <Form.Select value={employee} disabled={!data} onChange={event => setEmployee(event.target.value)}>
-                    <option value="">Tất cả nhân viên</option>
-                    {data?.summary.map(row => <option key={row.userId} value={row.userId}>{row.username}</option>)}
-                </Form.Select>
-            </Form.Group>
-            </div>
-            {error && <p role="alert" className="alert alert-danger">{error} <Button variant="link"
-                onClick={() => setReload(value => value + 1)}>Thử lại</Button></p>}
-            {!data && !error && <p>{period ? 'Đang tải bảng công…' : 'Hãy chọn tháng báo cáo.'}</p>}
-            {data && <>
-                <h3>Tổng hợp ngày công</h3>
-                <Table responsive>
-                    <thead><tr><th>Nhân viên</th><th>Ngày có mặt</th><th>Đúng giờ</th><th>Đi trễ</th><th>Thiếu giờ ra</th></tr></thead>
-                    <tbody>{summary.map(row => <tr key={row.userId}>
-                        <td>{row.username}</td><td>{row.daysPresent}</td><td>{row.onTime}</td><td>{row.late}</td><td>{row.missingCheckOut}</td>
-                    </tr>)}</tbody>
-                </Table>
-                <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center">
-                    <h3>Lịch sử vào–ra</h3>
+        <Container className="management timekeeping">
+            <ManagementHeader title="Chấm công nhân viên" stats={stats}>
+                <Button type="button" onClick={() => setReload(value => value + 1)}>Làm mới</Button>
+            </ManagementHeader>
+            <div className="management-filters timekeeping-filters">
+                <Form.Group controlId="attendance-month" className="timekeeping-filter-field">
+                    <Form.Label>Tháng báo cáo</Form.Label>
+                    <Form.Control type="month" value={period} onChange={event => {
+                        setData(null); setError(''); setEmployee(''); setPeriod(event.target.value);
+                    }} />
+                </Form.Group>
+                <Form.Group controlId="attendance-employee" className="timekeeping-filter-field">
+                    <Form.Label>Nhân viên</Form.Label>
+                    <Form.Select value={employee} disabled={!data} onChange={event => setEmployee(event.target.value)}>
+                        <option value="">Tất cả nhân viên</option>
+                        {data?.summary.map(row => <option key={row.userId} value={row.userId}>{row.username}</option>)}
+                    </Form.Select>
+                </Form.Group>
+                <div className="timekeeping-missing-toggle">
                     <Form.Check type="switch" id="attendance-missing" label="Chỉ xem lượt thiếu giờ ra"
                         checked={missingOnly} onChange={event => setMissingOnly(event.target.checked)} />
                 </div>
-                {!logs.length && <p role="status">Không có lượt chấm công phù hợp.</p>}
-                <Table responsive>
-                    <thead><tr><th>Nhân viên</th><th>Giờ vào</th><th>Giờ ra</th><th>Vị trí</th><th>Trạng thái</th></tr></thead>
-                    <tbody>{logs.map(log => <tr key={log.id}>
-                        <td>{log.user?.username}</td><td>{formatTime(log.checkIn)}</td><td>{log.checkOutTime ? formatTime(log.checkOutTime) : 'Chưa có giờ ra'}</td>
-                        <td>{log.location || '—'}</td><td>{log.status === 'LATE' ? 'Đi trễ' : 'Đúng giờ'}</td>
-                    </tr>)}</tbody>
-                </Table>
+            </div>
+            {error && <p role="alert" className="alert alert-danger">{error} <Button variant="link"
+                onClick={() => setReload(value => value + 1)}>Thử lại</Button></p>}
+            {!data && !error && <p role="status">{period ? 'Đang tải bảng công…' : 'Hãy chọn tháng báo cáo.'}</p>}
+            {data && <>
+                <section className="timekeeping-section" aria-labelledby="timekeeping-summary-heading">
+                    <h2 id="timekeeping-summary-heading" className="timekeeping-section-title">Tổng hợp ngày công</h2>
+                    {!summary.length ? (
+                        <div className="offer-empty" role="status">
+                            <p className="mb-0">Chưa có dữ liệu tổng hợp công trong kỳ này.</p>
+                        </div>
+                    ) : (
+                        <Table responsive className="align-middle timekeeping-table timekeeping-summary-table">
+                            <thead>
+                                <tr>
+                                    <th>Nhân viên</th>
+                                    <th>Ngày có mặt</th>
+                                    <th>Đúng giờ</th>
+                                    <th>Đi trễ</th>
+                                    <th>Thiếu giờ ra</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {summary.map(row => (
+                                    <tr key={row.userId}>
+                                        <td>
+                                            <strong className="staff-identity">
+                                                <span aria-hidden="true">{(row.username || 'N').slice(0, 1).toUpperCase()}</span>
+                                                {row.username}
+                                            </strong>
+                                        </td>
+                                        <td><strong>{row.daysPresent}</strong></td>
+                                        <td><span className="tag14 enabled">{row.onTime}</span></td>
+                                        <td><span className={`tag14 ${row.late > 0 ? 'tag-warn' : ''}`}>{row.late}</span></td>
+                                        <td><span className={`tag14 ${row.missingCheckOut > 0 ? 'tag-danger' : ''}`}>{row.missingCheckOut}</span></td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </Table>
+                    )}
+                </section>
+
+                <section className="timekeeping-section" aria-labelledby="timekeeping-logs-heading">
+                    <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+                        <h2 id="timekeeping-logs-heading" className="timekeeping-section-title mb-0">Lịch sử vào–ra</h2>
+                        <span className="text-secondary small">{logs.length} lượt</span>
+                    </div>
+                    {!logs.length ? (
+                        <div className="offer-empty" role="status">
+                            <p className="mb-0">Không có lượt chấm công phù hợp.</p>
+                        </div>
+                    ) : (
+                        <Table responsive className="align-middle timekeeping-table timekeeping-log-table">
+                            <thead>
+                                <tr>
+                                    <th>Nhân viên</th>
+                                    <th>Giờ vào</th>
+                                    <th>Giờ ra</th>
+                                    <th>Vị trí</th>
+                                    <th>Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {logs.map(log => (
+                                    <tr key={log.id}>
+                                        <td>
+                                            <strong className="staff-identity">
+                                                <span aria-hidden="true">{(log.user?.username || 'N').slice(0, 1).toUpperCase()}</span>
+                                                {log.user?.username || '—'}
+                                            </strong>
+                                        </td>
+                                        <td>{formatTime(log.checkIn)}</td>
+                                        <td>{log.checkOutTime ? formatTime(log.checkOutTime) : <span className="tag14 tag-warn">Chưa có giờ ra</span>}</td>
+                                        <td className="timekeeping-location">{log.location || '—'}</td>
+                                        <td>
+                                            {log.status === 'LATE'
+                                                ? <span className="tag14 tag-danger">Đi trễ</span>
+                                                : <span className="tag14 enabled">Đúng giờ</span>}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </Table>
+                    )}
+                </section>
             </>}
         </Container>
     </>;

@@ -21,7 +21,7 @@ export default defineConfig(({ mode, command }) => {
     define: { __QR_LAN_HOST__: JSON.stringify(command === 'serve' && env.VITE_QR_AUTO_LAN !== 'false' ? localNetworkHost() : '') },
     server: {
       host: true,
-      proxy: { '/api': apiTarget, '/uploads': apiTarget },
+      proxy: { '/api': apiTarget, '/uploads': apiTarget, '/socket.io': { target: apiTarget, ws: true } },
     },
   }
 })

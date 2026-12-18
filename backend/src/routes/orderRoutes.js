@@ -3,6 +3,7 @@ const router = express.Router();
 const orderController = require('../controllers/orderController');
 const { optionalVerifyToken, verifyToken, verifyStaff, verifyOperations } = require('../middleware/authMiddleware');
 
+router.post('/payment-status', optionalVerifyToken, require('../controllers/paymentController').checkoutStatus);
 router.post('/pos', verifyStaff, orderController.createPosOrder);
 router.post('/', optionalVerifyToken, orderController.createOrder);
 router.get('/kitchen', verifyStaff, orderController.getKitchenOrders);

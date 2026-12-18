@@ -19,18 +19,17 @@
 }
 
 .btn-add-new {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none !important;
     padding: 10px 24px !important;
     font-weight: 600;
     border-radius: 8px !important;
-    box-shadow: 0 4px 6px rgba(234, 88, 12, 0.2);
+    box-shadow: 0 4px 6px rgba(184, 67, 18, 0.22);
     transition: all 0.2s ease;
 }
 
 .btn-add-new:hover {
-    background-color: #c2410c !important;
-    /* Darker Orange */
+    background-color: var(--color-primary-hover) !important;
     transform: translateY(-2px);
 }
 
@@ -100,20 +99,18 @@
     border-radius: 20px;
     font-size: 0.75rem;
     font-weight: 700;
-    text-transform: uppercase;
+    text-transform: none;
     box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
 }
 
 .badge-food {
     background-color: #ffffff;
-    color: #f59e0b;
-    /* Yellow-500 */
+    color: var(--color-primary-hover);
 }
 
 .badge-drink {
     background-color: #ffffff;
-    color: #0ea5e9;
-    /* Sky-500 */
+    color: #0e5a7a;
 }
 
 .badge-out {
@@ -141,7 +138,7 @@
 
 .food-price {
     font-size: 1.25rem;
-    color: var(--color-primary, #ea580c);
+    color: var(--color-primary);
     font-weight: 800;
     margin-bottom: 16px;
 }
@@ -155,51 +152,49 @@
 }
 
 .btn-action-edit {
-    background-color: #fff7ed !important;
-    /* Orange-50 */
-    color: #ea580c !important;
-    border: 1px solid #fed7aa !important;
+    background-color: var(--color-primary-soft) !important;
+    color: var(--color-primary-hover) !important;
+    border: 1px solid var(--color-primary-border) !important;
     font-weight: 600 !important;
     transition: all 0.2s;
 }
 
 .btn-action-edit:hover {
-    background-color: #ea580c !important;
+    background-color: var(--color-primary) !important;
     color: white !important;
 }
 
 .btn-action-delete {
     background-color: white !important;
-    color: #ef4444 !important;
-    border: 1px solid #fee2e2 !important;
+    color: #b91c1c !important;
+    border: 1px solid #fecaca !important;
     font-weight: 600 !important;
 }
 
 .btn-action-delete:hover {
-    background-color: #ef4444 !important;
+    background-color: #b91c1c !important;
     color: white !important;
 }
 
 /* 4. Modal Styles */
 .btn-submit-modal {
-    background-color: var(--color-primary, #ea580c) !important;
+    background-color: var(--color-primary) !important;
     border: none;
     font-weight: 600;
 }
 
 .btn-submit-modal:hover {
-    background-color: #c2410c !important;
+    background-color: var(--color-primary-hover) !important;
 }
 
 .custom-switch .form-check-input:checked {
-    background-color: var(--color-primary, #ea580c);
-    border-color: var(--color-primary, #ea580c);
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
 }
 
 /* AR Badge Style */
 .badge-custom.bg-info {
-    background-color: #06b6d4 !important;
-    /* Cyan-500 */
+    background-color: var(--color-moss) !important;
     color: white !important;
     transition: transform 0.2s;
 }

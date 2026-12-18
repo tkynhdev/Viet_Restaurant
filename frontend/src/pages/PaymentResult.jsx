@@ -13,6 +13,7 @@ const PaymentResult = () => {
     const [status, setStatus] = useState('loading'); // loading, success, failed
 
     useEffect(() => {
+        const controller = new AbortController();
         const verifyPayment = async () => {
             try {
                 // Lấy tất cả tham số trên URL
@@ -25,7 +26,8 @@ const PaymentResult = () => {
                 }
 
                 // Gọi Backend kiểm tra chữ ký bảo mật
-                const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/payment/vnpay_return`, { params });
+                const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/payment/vnpay_return`, { params, signal: controller.signal, timeout: 12000 });
+                if (controller.signal.aborted) return;
 
                 if (['success', 'refund_required'].includes(res.data.status)) {
                     setStatus(res.data.status);
@@ -34,22 +36,22 @@ const PaymentResult = () => {
                         sessionStorage.removeItem(checkoutKey());
                     }
                 } else {
-                    setStatus(res.data.status === 'pending' ? 'pending' : 'failed');
+                    setStatus(['pending', 'failed'].includes(res.data.status) ? res.data.status : 'unknown');
                 }
-            } catch (err) {
-                console.error(err);
-                setStatus('failed');
+            } catch {
+                if (!controller.signal.aborted) setStatus('unknown');
             }
         };
 
         // Chạy hàm check ngay khi vào trang
         verifyPayment();
+        return () => controller.abort();
     }, [checkNumber, navigate, searchParams]);
 
     return (
         <div className="payment-result-wrapper">
             <Container className="d-flex justify-content-center align-items-center h-100">
-                <Card className="payment-card">
+                <Card className="payment-card"><div className="payment-brand">VIET RESTAURANT</div>
                     <Card.Body className="p-0">
 
                         {/* TRẠNG THÁI: LOADING */}
@@ -67,7 +69,7 @@ const PaymentResult = () => {
                                 <div className="icon-circle success-icon mb-4">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                 </div>
-                                <h3 className="status-title text-success">Thanh toán Thành công!</h3>
+                                <h3 className="status-title text-success">Thanh toán thành công</h3>
                                 <p className="status-desc">
                                     Cảm ơn bạn đã đặt món. <br />
                                     Đơn hàng đã được chuyển xuống bếp để chế biến ngay.
@@ -94,6 +96,13 @@ const PaymentResult = () => {
                             </div>
                         )}
 
+                        {status === 'unknown' && (
+                            <div className="status-content" role="alert">
+                                <h3>Chưa xác minh được giao dịch</h3>
+                                <p>Vui lòng kiểm tra lại kết quả. Nếu tài khoản đã bị trừ tiền, hãy liên hệ nhà hàng và không thanh toán lần nữa.</p>
+                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>Kiểm tra lại</Button>
+                            </div>
+                        )}
                         {status === 'pending' && (
                             <div className="status-content loading-state">
                                 <h3>Đang chờ VNPAY xác nhận</h3>
@@ -107,7 +116,7 @@ const PaymentResult = () => {
                                 <div className="icon-circle failed-icon mb-4">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                                 </div>
-                                <h3 className="status-title text-danger">Giao dịch Thất bại</h3>
+                                <h3 className="status-title text-danger">Giao dịch thất bại</h3>
                                 <p className="status-desc">
                                     Quá trình thanh toán bị lỗi hoặc đã bị hủy. <br />
                                     Vui lòng kiểm tra lại hoặc chọn phương thức khác.

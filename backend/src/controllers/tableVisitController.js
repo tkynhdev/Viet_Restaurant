@@ -1,7 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const { createHash, randomUUID } = require('node:crypto');
 const { cartSchema, quoteCart, OrderError } = require('../utils/orderValidation');
-const { tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
+const { checkPendingApprovals, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
 const prisma = new PrismaClient();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
@@ -307,6 +307,9 @@ exports.checkout = handle(async (req, res, id) => {
         if (!Number.isSafeInteger(amount) || amount < 0 || amount > due || (!amount && due)) {
             throw new OrderError(400, 'Số tiền thu không hợp lệ.');
         }
+        if (amount === due && orders.some(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus))) {
+            throw new OrderError(409, 'Bàn còn đơn chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.');
+        }
         let remaining = amount;
         for (const order of orders) {
             if (order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') continue;
@@ -360,6 +363,7 @@ exports.transfer = handle(async (req, res, id) => {
         if (source?.id !== visitId || (target?.id ?? null) !== targetVisitId) {
             throw new OrderError(409, 'Lượt phục vụ đã thay đổi. Kiểm tra lại hai bàn.');
         }
+        if (target) await checkPendingApprovals(tx, target.id);
         const destination = target || await openVisit(tx, targetId);
         const booking = await tx.reservation.findUnique({ where: { seatedVisitId: visitId } });
         if (booking) {

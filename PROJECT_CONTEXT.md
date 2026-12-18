@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 22 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 26 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -249,6 +249,12 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Frontend dùng build context frontend, Dockerfile.northflank, cổng 80. Truyền build arg VITE_API_URL là origin HTTPS thực của backend, bỏ dấu / cuối. Build lại khi đổi API. QR lấy origin trang đang mở.
 - Docker local đã qua 7 migration, seed 8 bàn và 15 món, chặn nạp lại, API menu và 15 ảnh tải được. Nginx trả trang React khi mở trực tiếp đường dẫn QR. 12 kịch bản API và 11 test frontend đạt. URL API thử build là địa chỉ giả, cần build lại trên cloud.
 
+## Đợt 26 · Chốt và đổi bàn
+
+- Chỉ trả bàn khi các đơn đã hoàn thành hoặc hủy và đã xử lý hết đơn QR chờ duyệt. Vẫn thu được một phần. Khi bếp làm xong, chọn Cập nhật đơn trong hộp thoại thu ngân.
+- Chặn đổi hoặc gộp khi bàn nguồn hoặc đích còn yêu cầu duyệt QR. Kiểm tra trong transaction để tránh mất yêu cầu và ghi nhận tiền khi chốt thất bại.
+- MySQL 8 tạm đạt 12 kịch bản API, frontend đạt lint, 11 test và build.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -268,3 +274,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 19 | Rà thêm màn hình và trạng thái chưa đo trên thiết bị thật. Hai lỗi thẻ Dashboard và bàn phím tab QR đã sửa và kiểm tra trên Chrome. |
 | 21 | Thử luồng duyệt đơn đầu với hai điện thoại thật và QR qua 4G trên bản triển khai thử. |
 | 22–25 | Kiểm tra Sandbox miễn phí, quyền GitHub, push nhánh demo khi được duyệt, deploy và thử QR qua 4G, CORS và Socket.IO. |
+| 26 | Kiểm tra trực quan cảnh báo thu ngân trên trình duyệt. |

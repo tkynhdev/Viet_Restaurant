@@ -36,7 +36,15 @@ async function openVisit(tx, tableId, reservationId = null) {
     return tx.tableVisit.create({ data: { tableId } });
 }
 
+async function checkPendingApprovals(tx, visitId) {
+    const pending = await tx.tableGuestApproval.findFirst({
+        where: { visitId, status: 'PENDING' }, select: { id: true }
+    });
+    if (pending) throw new OrderError(409, 'Hãy duyệt hoặc từ chối đơn QR đang chờ trước khi trả, đổi hoặc gộp bàn.');
+}
+
 async function closeVisit(tx, tableId, visit) {
+    if (visit) await checkPendingApprovals(tx, visit.id);
     if (visit) await tx.tableVisit.update({ where: { id: visit.id }, data: { closedAt: new Date() } });
     return tx.table.update({ where: { id: tableId }, data: { status: 'EMPTY' } });
 }
@@ -69,4 +77,4 @@ function notifyVisit(io, visitId) {
     if (visitId) io.to(visitRoom(visitId)).emit('visit_updated');
 }
 
-module.exports = { visitToken, deviceFromVisitToken, visitRoom, notifyVisit, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };
+module.exports = { checkPendingApprovals, visitToken, deviceFromVisitToken, visitRoom, notifyVisit, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };

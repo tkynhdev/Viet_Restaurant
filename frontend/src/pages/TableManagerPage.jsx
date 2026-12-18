@@ -275,6 +275,12 @@ const TableManagerPage = () => {
     const due = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID').reduce((sum, order) =>
         sum + order.totalPrice - order.payments.reduce((paid, row) => paid + row.amount, 0), 0);
 
+    const pendingAt = tableId => approvalQueue.some(row => row.visit.table.id === tableId);
+    const waitingHere = pendingAt(visit?.table.id);
+    const waitingThere = pendingAt(Number(destination));
+    const unfinished = visit?.orders.filter(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus)) ?? [];
+    const partialPayment = Number(installment) > 0 && Number(installment) < due;
+
     const openTable = async () => {
         if (openingTable || !visit) return;
         setOpeningTable(true);
@@ -411,7 +417,14 @@ const TableManagerPage = () => {
                                 {tables.filter(table => table.id !== visit.table.id).map(table =>
                                     <option key={table.id} value={table.id}>{table.name} · {table.status === 'EMPTY' ? 'Trống' : 'Đang dùng'}</option>)}
                             </Form.Select>
-                            <Button className="text-nowrap" variant="outline-secondary" disabled={settling || !destination} onClick={moveVisit}>Đổi / gộp bàn</Button>
+                            <Button className="text-nowrap" variant="outline-secondary" disabled={settling || !destination || waitingHere || waitingThere} onClick={moveVisit}>Đổi / gộp bàn</Button>
+                        </div>}
+                        {!visit.closed && (waitingHere || waitingThere) && <p className="alert alert-warning" role="alert">
+                            {waitingHere ? 'Bàn này' : 'Bàn đích'} có đơn QR chờ duyệt. Đóng cửa sổ và xử lý đơn trước khi {waitingHere ? 'trả, đổi hoặc gộp bàn' : 'gộp bàn'}.
+                        </p>}
+                        {!visit.closed && unfinished.length > 0 && <div className="alert alert-warning">
+                            Đơn {unfinished.map(order => '#' + order.id).join(', ')} chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.
+                            <Button variant="link" size="sm" onClick={() => showTableDetails(visit.table)}>Cập nhật đơn</Button>
                         </div>}
                         <h3 className="h6">{visit.closed ? 'Hóa đơn đã chốt' : 'Đơn trong lượt phục vụ'}</h3>
                         {visit.orders.length === 0 && <p className="text-muted">Bàn chưa gọi món.</p>}
@@ -449,7 +462,7 @@ const TableManagerPage = () => {
                     </Button>}
                     {visit?.visitId && !visit.closed && <>
                         <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id })}>Thêm món</Button>
-                        <Button disabled={settling} onClick={settle}>
+                        <Button disabled={settling || (!partialPayment && (waitingHere || unfinished.length > 0))} onClick={settle}>
                             {settling ? 'Đang xử lý…' : installment && Number(installment) < due ? 'Ghi nhận thu một phần' : due ? 'Thu ' + formatVnd(due) + ' và trả bàn' : 'Trả bàn'}
                         </Button>
                     </>}

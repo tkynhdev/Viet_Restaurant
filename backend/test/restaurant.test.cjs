@@ -148,7 +148,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const approvalRoute = 'tables/'+table.id+'/visit/qr-approvals/'+queue[0].id;
         const review = { method:'PATCH', body:{ approve:true }, auth:auth.CASHIER };
         await api(approvalRoute, 403, { ...review, auth:auth.CHEF });
-        assert.ok((await api('orders/kitchen',200,{ auth:auth.CHEF })).every(row => row.id === first.id || row.table?.id !== table.id));
+        assert.ok((await api('orders/kitchen',200,{ auth:auth.CHEF })).every(row => row.id === first.id || row.table?.name !== table.name));
         const resolutions = await Promise.all([api(approvalRoute, 200, review), api(approvalRoute, 200, review)]);
         const second = { id: resolutions[0].orderId, totalPrice: queue[0].totalPrice };
         assert.equal(resolutions[1].orderId, second.id);
@@ -199,6 +199,27 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         assert.deepEqual(beforeClose.bill, { total:first.totalPrice+second.totalPrice, paid:first.totalPrice, due:second.totalPrice });
         assert.deepEqual(beforeClose.pendingRequests, ['PAYMENT']);
         assert.equal(beforeClose.orders[0].orderStatus, 'CONFIRMED');
+        const finish = (order, orderStatus) => api('orders/'+order.id, 200, {
+            method:'PUT', auth:auth.CHEF, body:{ orderStatus }
+        });
+        const tryClose = () => api('tables/'+table.id+'/visit/checkout', 409, {
+            method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id, third.id], expectedDue:second.totalPrice, paymentMethod:'BANK' }
+        });
+        await tryClose();
+        await finish(first, 'COOKING');
+        await finish(second, 'COOKING');
+        await tryClose();
+        await finish(first, 'COMPLETED');
+        await finish(second, 'COMPLETED');
+        await api(route, 202, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneB.token });
+        await tryClose();
+        assert.equal(await db.payment.count({ where:{ orderId:second.id } }), 0);
+        const spare = await db.table.create({ data:{ name:marker+'spare', capacity:4 } });
+        await api('tables/'+table.id+'/visit/transfer', 409, { method:'POST', auth:auth.CASHIER,
+            body:{ visitId, targetId:spare.id, targetVisitId:null } });
+        assert.equal(await db.tableVisit.count({ where:{ tableId:spare.id } }), 0);
+        const [pending] = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
+        await api('tables/'+table.id+'/visit/qr-approvals/'+pending.id, 200, { ...review, body:{ approve:false } });
         const closed = await api('tables/'+table.id+'/visit/checkout', 200, {
             method:'POST', auth:auth.CASHIER, body:{ visitId, orderIds:[first.id, second.id, third.id], expectedDue:second.totalPrice, paymentMethod:'BANK' }
         });
@@ -278,9 +299,24 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         await post(a, 'transfer', { visitId, targetId:b.id, targetVisitId:null });
         const moved = await get(b);
         const target = await get(c);
+        const { code } = await api('tables/'+c.id+'/qr-code', 200, authOptions);
+        const qr = 'tables/'+c.id+'/qr/'+code;
+        const guest = await api(qr+'/join', 200, { method:'POST', body:{ visitId:target.visitId } });
+        await api(qr, 202, { method:'POST', visitToken:guest.token,
+            body:{ visitId:target.visitId, requestId:randomUUID(), cartItems } });
+        await post(b, 'transfer', { visitId:moved.visitId, targetId:c.id, targetVisitId:target.visitId }, 409);
+        assert.equal((await get(b)).visitId, moved.visitId);
+        assert.equal((await get(c)).orders.length, 1);
+        const [pending] = await api('tables/qr-approvals', 200, authOptions);
+        await api(path(c)+'/qr-approvals/'+pending.id, 200, { ...authOptions, method:'PATCH', body:{ approve:false } });
         await post(b, 'transfer', { visitId:moved.visitId, targetId:c.id, targetVisitId:target.visitId });
         const merged = await get(c);
         assert.equal(merged.orders.length, 2);
+        for (const order of merged.orders) {
+            for (const orderStatus of ['COOKING', 'COMPLETED']) {
+                await api('orders/'+order.id, 200, { method:'PUT', auth:auth.CHEF, body:{ orderStatus } });
+            }
+        }
         const closed = await post(c, 'checkout', { visitId:target.visitId, orderIds:merged.orders.map(row=>row.id),
             expectedDue:first.totalPrice+second.totalPrice-10000, paymentMethod:'BANK' });
         const invoices = await Promise.all([first, second].map(row => api('orders/'+row.id, 200, authOptions)));

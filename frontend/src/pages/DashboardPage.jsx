@@ -325,7 +325,8 @@ const DashboardPage = () => {
                                     <p className="stat-desc">{report.previousRevenue > 0 ?
                                         new Intl.NumberFormat('vi-VN', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format((report.totalRevenue - report.previousRevenue) / report.previousRevenue) + ' so với kỳ trước'
                                         : 'Kỳ trước ' + amount.format(report.previousRevenue ?? 0)}</p>
-                                    <p className="stat-desc">Theo ngày tạo đơn, chỉ tính đơn đã thu đủ và chưa hủy</p>
+                                    <p className="stat-desc">Theo từng lần thu, kể cả thu một phần (giờ Việt Nam)
+                                        {report.estimatedOrders > 0 && <span className="d-block">{report.estimatedOrders} đơn cũ dùng ngày tạo vì thiếu giờ thu.</span>}</p>
                                 </div>
                             </div>
 
@@ -333,7 +334,7 @@ const DashboardPage = () => {
                                 <div className="stat-content">
                                     <h4 className="stat-title">Đơn đã thu đủ</h4>
                                     <h2 className="stat-value">{report.totalOrders} <span className="unit">đơn</span></h2>
-                                    <p className="stat-desc">Mỗi đơn tính một lần, kể cả khi chia tiền</p>
+                                    <p className="stat-desc">Mỗi đơn tính một lần vào ngày thu đủ</p>
                                 </div>
                             </div>
                         </div>

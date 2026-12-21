@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 26 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 27 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -137,7 +137,7 @@ Giỏ hàng và Hồ sơ → Đơn hàng dùng chung thông tin chuyển khoản
 ## Đợt 11 · Kiểm tra trước bảo vệ
 
 - Trang chủ, Hồ sơ, voucher và sơ đồ bàn phân biệt đang tải, lỗi và danh sách trống. Trang kết quả VNPAY phân biệt mất kết nối với giao dịch thất bại. Đây là thay đổi hiển thị, chưa giải quyết trạng thái phê duyệt merchant.
-- Dashboard có nút làm mới. Báo cáo theo ngày tạo đơn tại Việt Nam, chỉ tính đơn đã thu đủ và chưa hủy. Hóa đơn bàn dùng cùng tên phương thức với hóa đơn đơn lẻ, ghi số đã thu và còn phải thu.
+- Dashboard có nút làm mới. Xem quy tắc doanh thu mới ở Đợt 27. Hóa đơn bàn dùng cùng tên phương thức với hóa đơn đơn lẻ, ghi số đã thu và còn phải thu.
 - Đã qua 12 kịch bản API với MySQL test riêng, gồm đối chiếu 2 hóa đơn sau thu một phần, chuyển và gộp bàn. 6 kiểm thử frontend, lint và build đạt. Chrome headless giả lập mất API đã kiểm tra trang chủ và kết quả thanh toán. Chưa chạy toàn bộ UI 5 vai trò trên máy thật.
 
 ### Kịch bản demo 5 vai trò (khoảng 10 phút)
@@ -169,7 +169,7 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 ## Đợt 13 · Trang chủ, báo cáo, thu ngân và bếp
 
 - Trang chủ dùng ảnh gà nướng có sẵn, chữ và nút mới, thẻ món và ưu đãi đồng bộ. Bổ sung viền khi dùng bàn phím và hỗ trợ giảm chuyển động.
-- Báo cáo doanh thu theo ngày tạo đơn ở Việt Nam. So với kỳ liền trước cùng số ngày. Khi chọn một ngày, mỗi cột là hai giờ. Tỷ lệ phương thức tính theo số đơn thu đủ, đơn MIXED tách riêng. Không dùng biểu đồ này để đối soát số tiền mỗi ngân hàng.
+- Báo cáo theo ngày thu tại Việt Nam. So với kỳ liền trước cùng số ngày. Khi chọn một ngày, mỗi cột là hai giờ. Tỷ lệ phương thức tính theo số đơn thu đủ, đơn MIXED tách riêng. Không dùng biểu đồ này để đối soát số tiền mỗi ngân hàng.
 - GET /api/tables/floor dành cho ADMIN và CASHIER. Sơ đồ hiện phút mở bàn và tiền chưa thu trừ các khoản đã nhận. Tải lại theo sự kiện và mỗi phút khi mở trang. Bếp đánh dấu chờ lâu sau 20 phút kể từ lúc tạo đơn, đồng hồ cập nhật mỗi 15 giây.
 - Đã qua 12 kịch bản API, 6 test frontend, lint và build. Chrome chạy hai lượt demo 5 vai trò với MySQL thử riêng, 4 đơn tổng 190.000 ₫. Đo 360, 390, 768, 1280 và 1366 px trên trang chủ, báo cáo, bàn và bếp. QR mở bằng đường dẫn trong trình duyệt.
 
@@ -260,6 +260,12 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Đợt 26 đã kiểm tra cảnh báo đơn chưa hoàn tất, khóa nút trả bàn và cho thu một phần. Tour 360° tải CSS và JS từ CDN, chuyển qua cả ba cảnh. Hồ sơ hiển thị nội dung MoMo và tải ảnh VietQR. Trang in tự gọi in và xuất một trang PDF mẫu rộng 80 mm.
 - Chấm công có thông báo lỗi tải model và camera, khóa nút khi chưa có camera và cho định vị lại. Đã thử luồng video ảo, từ chối camera, chặn tải model và GPS giả lập gần, xa, rồi trở lại quán. Lint và build đạt.
 - VNPAY Sandbox báo website chưa được phê duyệt (mã tra cứu zdhGqnaert). URL trả về đang dùng localhost. Gemini từ chối khóa với HTTP 400, API chat trả 503. Cần chủ tài khoản xử lý hai cấu hình này trước khi thử lại.
+
+## Đợt 27 · Báo cáo theo từng lần thu
+
+- Dashboard, kỳ trước, tổng quan và đầu vào dự báo dùng giờ Việt Nam. Cộng từng khoản TABLE_RECEIPT, DIRECT_RECEIPT và VNPAY thành công (trạng thái 1) theo thời điểm hệ thống ghi nhận. Loại đơn hủy và khoản chờ hoàn. POS thu ngay hoặc xác nhận thủ công tạo DIRECT_RECEIPT trong transaction.
+- Đơn thu đủ, cơ cấu phương thức và số món bán tính một lần vào ngày thu đủ. Đơn cũ đã thanh toán thiếu chứng từ dùng ngày tạo, Dashboard hiện số đơn ước tính trong kỳ. Dùng bảng Payment hiện có.
+- Đạt 14 kịch bản API trên MySQL 8, gồm thu qua nửa đêm, gửi lặp và đối chiếu dữ liệu dự báo bằng Gemini giả lập. 11 test frontend, lint và build đạt.
 
 ### Bảng việc chưa hoàn thành
 

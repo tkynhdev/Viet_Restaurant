@@ -2,6 +2,9 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 GoogleGenerativeAI.prototype.getGenerativeModel = function () {
     return {
+        async generateContent(prompt) {
+            return { response: { text: () => JSON.stringify({ prompt }) } };
+        },
         startChat() {
             return {
                 async sendMessage(message) {

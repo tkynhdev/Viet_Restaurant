@@ -294,7 +294,9 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         await api('tables/floor', 403, { auth:auth.STAFF });
         const partial = await api('orders/'+first.id, 200, authOptions);
         assert.equal(partial.payments.filter(row => row.status === 'TABLE_RECEIPT').reduce((sum,row) => sum + row.amount, 0), 10000);
-        assert.deepEqual(await revenue(), before);
+        const interim = await revenue();
+        assert.equal(interim.totalRevenue - before.totalRevenue, 10000);
+        assert.equal(interim.totalOrders, before.totalOrders);
         await api('orders/'+first.id, 409, { ...authOptions, method:'PUT', body:{ paymentStatus:'PAID' } });
         await post(a, 'transfer', { visitId, targetId:b.id, targetVisitId:null });
         const moved = await get(b);
@@ -435,6 +437,56 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         assert.equal((await check(mine, auth.CUSTOMER)).paymentMethod, 'MOMO');
     });
 
+    await t.test('direct payments are recorded once and included in the forecast', async () => {
+        const request = { method:'POST', auth:auth.CASHIER, body:{
+            items:cartItems, paymentMethod:'BANK', isPaid:true, requestId:randomUUID()
+        } };
+        const pos = await api('orders/pos', 201, request);
+        await api('orders/pos', 200, request);
+        const order = await api('orders', 201, { method:'POST', auth:auth.CUSTOMER,
+            body:{ cartItems, paymentMethod:'MOMO', requestId:randomUUID() } });
+        await db.order.update({ where:{ id:order.id }, data:{ createdAt:new Date('2017-01-01T00:00:00Z') } });
+        const confirm = { method:'PUT', auth:auth.CASHIER, body:{ paymentStatus:'PAID' } };
+        await api('orders/'+order.id, 200, confirm);
+        await api('orders/'+order.id, 200, confirm);
+        for (const orderId of [pos.id, order.id]) {
+            assert.equal(await db.payment.count({ where:{ orderId, status:'DIRECT_RECEIPT' } }), 1);
+        }
+        const options = { auth:auth.ADMIN };
+        const today = await api('reports/overview', 200, options);
+        const report = await api('reports/revenue', 200, options);
+        assert.equal(today.revenue, report.totalRevenue);
+        const forecast = await api('reports/forecast', 200, options);
+        assert.ok(forecast.prompt.includes('['+today.date+']: '+today.revenue+'đ. '+report.totalOrders+' đơn thu đủ'));
+    });
+
+    await t.test('split receipts cross Vietnam midnight and settle only once', async () => {
+        const order = await db.order.create({ data: {
+            createdAt:new Date('2018-05-01T01:00:00Z'), totalPrice:90000, paymentStatus:'PAID',
+            orderStatus:'COMPLETED', paymentMethod:'MIXED',
+            items:{ create:{ menuId:menu.id, quantity:2, price:45000 } },
+            payments:{ create:[
+                { amount:30000, status:'TABLE_RECEIPT', createdAt:new Date('2018-05-02T16:59:59Z') },
+                { amount:60000, status:'TABLE_RECEIPT', createdAt:new Date('2018-05-02T17:00:00Z') },
+                { amount:90000, status:'REFUND_REQUIRED', createdAt:new Date('2018-05-02T18:00:00Z') }
+            ] }
+        } });
+        const daily = (day, path='revenue') => api('reports/'+path+'?from='+day+'&to='+day, 200, { auth:auth.ADMIN });
+        assert.equal((await daily('2018-05-01')).totalRevenue, 0);
+        const partial = await daily('2018-05-02');
+        assert.equal(partial.trend[11].revenue, 30000);
+        assert.equal(partial.totalOrders, 0);
+        assert.deepEqual(await daily('2018-05-02','top-dishes'), []);
+        const final = await daily('2018-05-03');
+        assert.equal(final.previousRevenue, 30000);
+        assert.equal(final.totalRevenue, 60000);
+        assert.equal(final.methods.MIXED, 1);
+        assert.equal(final.totalOrders, 1);
+        assert.equal(final.estimatedOrders, 0);
+        assert.equal((await daily('2018-05-03','top-dishes'))[0].totalSold, 2);
+        assert.ok(order.id);
+    });
+
     await t.test('admin overview and reports use the Vietnam business date and exclude canceled orders', async () => {
         await db.order.createMany({ data: [
             { createdAt: new Date('2019-12-31T17:00:00Z'), totalPrice: 70000, paymentStatus: 'PAID', orderStatus: 'COMPLETED' },
@@ -444,6 +496,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         ] });
         const period = 'from=2020-01-02&to=2020-01-02';
         const report = await api('reports/revenue?' + period, 200, { auth: auth.ADMIN });
+        assert.equal(report.estimatedOrders, 1);
         assert.equal(report.totalRevenue, 120000);
         assert.equal(report.previousRevenue, 70000);
         assert.equal(report.trend.length, 12);

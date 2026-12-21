@@ -1,49 +1,46 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { GoogleGenerativeAI } = require("@google/generative-ai");
-const { subDays, format } = require('date-fns');
+const { receiptEvents } = require('../utils/receipts');
+const businessDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 // Khởi tạo Gemini (Giống hệt aiController của bạn)
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 exports.getForecast = async (req, res) => {
     // 1. CHUẨN BỊ DỮ LIỆU TỪ DB (30 ngày qua)
-    const today = new Date();
-    const thirtyDaysAgo = subDays(today, 30);
-
-
-    // Dữ liệu dùng để Fallback nếu AI lỗi
+    const midnight = new Date(businessDate.format(new Date()) + 'T00:00:00+07:00');
+    const day = 86400000;
+    const tomorrow = new Date(midnight.getTime() + day);
+    const range = { gte: new Date(midnight.getTime() - 29 * day), lt: tomorrow };
     const dailyStats = {};
 
     try {
-        const orders = await prisma.order.findMany({
-            where: {
-                createdAt: { gte: thirtyDaysAgo },
-                paymentStatus: 'PAID' // Chỉ lấy đơn đã trả tiền
-            },
-            include: { items: { include: { menu: true } } }
+        const receipts = await prisma.$queryRaw`SELECT * FROM (${receiptEvents(range)}) receipts`;
+        const dates = new Map();
+        for (const receipt of receipts) {
+            const date = businessDate.format(receipt.receivedAt);
+            dailyStats[date] ??= { revenue: 0, count: 0, items: Object.create(null) };
+            dailyStats[date].revenue += Number(receipt.amount);
+            if (Number(receipt.settled)) {
+                dailyStats[date].count++;
+                dates.set(receipt.orderId, date);
+            }
+        }
+        const items = await prisma.orderItem.findMany({
+            where: { orderId: { in: [...dates.keys()] } },
+            select: { orderId: true, quantity: true, menu: { select: { name: true } } }
         });
-
-        // Tổng hợp dữ liệu thành chuỗi text
-        orders.forEach(order => {
-            const dateStr = format(order.createdAt, 'yyyy-MM-dd');
-            if (!dailyStats[dateStr]) dailyStats[dateStr] = { revenue: 0, count: 0, items: {} };
-
-            dailyStats[dateStr].revenue += order.totalPrice;
-            dailyStats[dateStr].count += 1;
-
-
-            order.items.forEach(item => {
-                const n = item.menu ? item.menu.name : 'Món xóa';
-                dailyStats[dateStr].items[n] = (dailyStats[dateStr].items[n] || 0) + item.quantity;
-            });
-        });
+        for (const item of items) {
+            const totals = dailyStats[dates.get(item.orderId)].items;
+            totals[item.menu.name] = (totals[item.menu.name] || 0) + item.quantity;
+        }
 
         let dataString = "";
         Object.keys(dailyStats).sort().forEach(date => {
             const d = dailyStats[date];
             const top = Object.entries(d.items).sort(([, a], [, b]) => b - a).slice(0, 2).map(([n, q]) => `${n}(${q})`).join(',');
-            dataString += `[${date}]: ${d.revenue}đ. Top: ${top}\n`;
+            dataString += `[${date}]: ${d.revenue}đ. ${d.count} đơn thu đủ. Top: ${top}\n`;
         });
 
         if (!dataString) return res.json({ message: 'Chưa đủ dữ liệu bán hàng để dự báo.' });
@@ -51,7 +48,7 @@ exports.getForecast = async (req, res) => {
         // 2. CẤU HÌNH AI (Theo phong cách aiController của bạn)
         const systemInstruction = `
             Bạn là Chuyên gia Phân tích Kinh doanh F&B.
-            Nhiệm vụ: Dựa vào dữ liệu lịch sử, hãy dự báo doanh thu cho NGÀY MAI (${format(today, 'yyyy-MM-dd')}).
+            Nhiệm vụ: Dựa vào dữ liệu lịch sử, hãy dự báo doanh thu cho NGÀY MAI (${businessDate.format(tomorrow)}).
             
             YÊU CẦU OUTPUT:
             Chỉ trả về JSON thuần túy (không markdown), theo đúng mẫu sau:

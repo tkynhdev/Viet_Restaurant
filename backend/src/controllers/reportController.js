@@ -1,3 +1,4 @@
+const { receiptEvents } = require('../utils/receipts');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
@@ -18,15 +19,9 @@ function reportDates(query) {
     return { from, to, createdAt: { gte: start, lt: new Date(end.getTime() + 86400000) } };
 }
 
-function paidOrders(createdAt) {
-    return { paymentStatus: 'PAID', orderStatus: { not: 'FAILED' }, createdAt };
-}
-
-async function revenue(createdAt) {
-    const aggregate = await prisma.order.aggregate({
-        where: paidOrders(createdAt), _sum: { totalPrice: true }, _count: { _all: true }
-    });
-    return { totalRevenue: aggregate._sum.totalPrice ?? 0, totalOrders: aggregate._count._all };
+function revenue(range) {
+    return prisma.$queryRaw`
+        SELECT SUM(amount) AS totalRevenue FROM (${receiptEvents(range)}) receipts`;
 }
 
 exports.getRevenueReport = async (req, res) => {
@@ -40,13 +35,12 @@ exports.getRevenueReport = async (req, res) => {
         // Prisma stores timestamps in UTC. Anchor each bucket at midnight in Vietnam.
         const [rows, previous] = await prisma.$transaction([
             prisma.$queryRaw`
-                SELECT FLOOR(TIMESTAMPDIFF(HOUR, ${gte}, createdAt) / ${hours}) AS bucket,
-                       paymentMethod, COUNT(*) AS orders, SUM(totalPrice) AS revenue
-                FROM \`Order\`
-                WHERE createdAt >= ${gte} AND createdAt < ${lt}
-                    AND paymentStatus = 'PAID' AND orderStatus <> 'FAILED'
+                SELECT FLOOR(TIMESTAMPDIFF(HOUR, ${gte}, receivedAt) / ${hours}) AS bucket,
+                       paymentMethod, SUM(settled) AS orders, SUM(amount) AS revenue,
+                       SUM(estimated) AS estimatedOrders
+                FROM (${receiptEvents(range.createdAt)}) receipts
                 GROUP BY bucket, paymentMethod`,
-            prisma.order.aggregate({ where: paidOrders({ gte: previousStart, lt: gte }), _sum: { totalPrice: true } })
+            revenue({ gte: previousStart, lt: gte })
         ]);
         const trend = Array.from({ length: Math.ceil(days * 24 / hours) }, (_, index) => ({
             start: new Date(gte.getTime() + index * hours * 3600000), revenue: 0
@@ -54,13 +48,15 @@ exports.getRevenueReport = async (req, res) => {
         const methods = new Map();
         for (const row of rows) {
             trend[Number(row.bucket)].revenue += Number(row.revenue);
+            if (!Number(row.orders)) continue;
             methods.set(row.paymentMethod, (methods.get(row.paymentMethod) || 0) + Number(row.orders));
         }
         res.json({
             startDate: range.from, endDate: range.to, trend, hours,
             totalRevenue: trend.reduce((sum, point) => sum + point.revenue, 0),
             totalOrders: [...methods.values()].reduce((sum, count) => sum + count, 0),
-            previousRevenue: previous._sum.totalPrice ?? 0,
+            previousRevenue: Number(previous[0].totalRevenue ?? 0),
+            estimatedOrders: rows.reduce((sum, row) => sum + Number(row.estimatedOrders), 0),
             methods: Object.fromEntries(methods)
         });
     } catch (err) {
@@ -87,7 +83,7 @@ exports.getOverview = async (_req, res) => {
                 select: { id: true, orderStatus: true, paymentStatus: true, totalPrice: true, createdAt: true }
             })
         ]);
-        res.json({ orders, reservations, tables, freeTables, recentOrders, revenue: today.totalRevenue, date: vietnamDate.format(createdAt.gte) });
+        res.json({ orders, reservations, tables, freeTables, recentOrders, revenue: Number(today[0].totalRevenue ?? 0), date: vietnamDate.format(createdAt.gte) });
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Không tải được tổng quan.' });
@@ -98,10 +94,12 @@ exports.getTopSellingDishes = async (req, res) => {
     const range = reportDates(req.query);
     if (!range) return res.status(400).json({ message: 'Khoảng ngày không hợp lệ.' });
     try {
-        const topDishes = await prisma.orderItem.groupBy({
-            by: ['menuId'], where: { order: paidOrders(range.createdAt) }, _sum: { quantity: true },
-            orderBy: [{ _sum: { quantity: 'desc' } }, { menuId: 'asc' }], take: 5
-        });
+        const topDishes = await prisma.$queryRaw`
+            SELECT i.menuId, SUM(i.quantity) AS sold
+            FROM (${receiptEvents(range.createdAt)}) receipts
+            JOIN OrderItem i ON i.orderId = receipts.orderId
+            WHERE receipts.settled = 1
+            GROUP BY i.menuId ORDER BY sold DESC, i.menuId ASC LIMIT 5`;
         const menus = await prisma.menu.findMany({
             where: { id: { in: topDishes.map(item => item.menuId) } }, select: { id: true, name: true, image: true }
         });
@@ -110,7 +108,7 @@ exports.getTopSellingDishes = async (req, res) => {
             id: item.menuId,
             name: byId.get(item.menuId)?.name ?? 'Món không tồn tại',
             image: byId.get(item.menuId)?.image ?? null,
-            totalSold: item._sum.quantity ?? 0
+            totalSold: Number(item.sold)
         })));
     } catch (err) {
         console.error(err);

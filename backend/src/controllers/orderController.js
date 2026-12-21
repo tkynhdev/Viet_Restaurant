@@ -258,6 +258,12 @@ exports.updateOrderStatus = async (req, res) => {
                 data: dataToUpdate
             });
             if (!result.count) throw new OrderError(409, 'Đơn vừa được cập nhật. Hãy thử lại.');
+            if (paymentStatus === 'PAID' && current.paymentStatus !== 'PAID') {
+                await tx.payment.create({ data: {
+                    orderId: key, amount: current.totalPrice, bankCode: current.paymentMethod,
+                    status: 'DIRECT_RECEIPT'
+                } });
+            }
             if (orderStatus === 'FAILED') await releaseVoucher(tx, current);
             const nextStatus = orderStatus || current.orderStatus;
             const nextPayment = paymentStatus || current.paymentStatus;
@@ -409,6 +415,7 @@ exports.createPosOrder = async (req, res) => {
             const { totalPrice, orderItems } = await quoteCart(tx, cart);
             const order = await tx.order.create({ data: {
                 totalPrice, tableId, tableVisitId: visit?.id, paymentMethod,
+                payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT' } } : undefined,
                 paymentStatus: isPaid ? 'PAID' : 'UNPAID', posRequestId: requestId,
                 requestHash, items: { create: orderItems }
             } });

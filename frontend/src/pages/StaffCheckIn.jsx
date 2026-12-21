@@ -32,6 +32,9 @@ const StaffCheckIn = () => {
     };
 
     // --- STATE HỆ THỐNG ---
+    const [cameraReady, setCameraReady] = useState(false);
+    const [cameraError, setCameraError] = useState('');
+    const [loadFailed, setLoadFailed] = useState(false);
     const [modelsLoaded, setModelsLoaded] = useState(false);
     const [userFaceData, setUserFaceData] = useState(null); // Dữ liệu mặt gốc từ DB
     const [processing, setProcessing] = useState(false);
@@ -42,8 +45,10 @@ const StaffCheckIn = () => {
 
     // 2. HÀM KIỂM TRA GPS
     const checkGPS = useCallback(() => {
+        setGpsValid(null);
         if (!navigator.geolocation) {
-            toast.error("Trình duyệt không hỗ trợ GPS");
+            setGpsValid(false);
+            setLocationName('Trình duyệt không hỗ trợ GPS');
             return;
         }
         navigator.geolocation.getCurrentPosition(
@@ -65,7 +70,8 @@ const StaffCheckIn = () => {
                 console.error(err);
                 setGpsValid(false);
                 setLocationName("Không thể lấy vị trí (Bật GPS lên)");
-            }
+            },
+            { timeout: 12000, enableHighAccuracy: true }
         );
     }, []);
 
@@ -91,7 +97,7 @@ const StaffCheckIn = () => {
                     faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
                     faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
                 ]);
-                setModelsLoaded(true);
+
 
                 const token = localStorage.getItem('token');
                 if (!token) return navigate('/login');
@@ -105,11 +111,12 @@ const StaffCheckIn = () => {
                     setUserFaceData(floatArray);
                 }
 
+                setModelsLoaded(true);
                 checkGPS();
 
             } catch (err) {
                 console.error(err);
-                toast.error("Lỗi tải AI hoặc kết nối Server");
+                setLoadFailed(true);
             }
         };
         loadResources();
@@ -249,15 +256,28 @@ const StaffCheckIn = () => {
                         <div className="mb-4">
                             <h6 className="text-muted text-uppercase small fw-bold mb-2">1. Vị trí làm việc</h6>
                             {gpsValid === null && <Badge bg="warning" text="dark" className="gps-status"><MapPin size={15} aria-hidden="true" /> Đang định vị...</Badge>}
-                            {gpsValid === true && <Badge bg="success" className="gps-status"><CheckCircle2 size={15} aria-hidden="true" /> GPS Hợp lệ: {locationName}</Badge>}
-                            {gpsValid === false && <Badge bg="danger" className="gps-status"><XCircle size={15} aria-hidden="true" /> GPS Sai: {locationName}</Badge>}
+                            {gpsValid === true && <Badge bg="success" className="gps-status"><CheckCircle2 size={15} aria-hidden="true" /> GPS {locationName}</Badge>}
+                            {gpsValid === false && <Badge bg="danger" className="gps-status"><XCircle size={15} aria-hidden="true" /> {locationName}</Badge>}
+                            {gpsValid === false && <Button variant="link" onClick={checkGPS}>Định vị lại</Button>}
                         </div>
 
                         {/* 2. CAMERA - Sử dụng class .camera-wrapper và .face-guide-overlay */}
-                        {modelsLoaded ? (
+                        {loadFailed || cameraError ? (
+                            <div role="alert" className="alert alert-warning">
+                                {cameraError || 'Không tải được dữ liệu chấm công. Kiểm tra kết nối rồi thử lại.'}
+                                <Button variant="link" onClick={() => window.location.reload()}>Thử lại</Button>
+                            </div>
+                        ) : modelsLoaded ? (
                             <div className="camera-wrapper mx-auto mb-4">
                                 <Webcam
                                     audio={false}
+                                    onUserMedia={() => setCameraReady(true)}
+                                    onUserMediaError={() => {
+                                        setCameraReady(false);
+                                        setCameraError(window.isSecureContext
+                                            ? 'Không mở được camera. Kiểm tra quyền truy cập và thiết bị.'
+                                            : 'Mở trang qua HTTPS hoặc localhost để dùng camera.');
+                                    }}
                                     ref={webcamRef}
                                     screenshotFormat="image/jpeg"
                                     width="100%"
@@ -282,7 +302,7 @@ const StaffCheckIn = () => {
                                             variant="primary"
                                             size="lg"
                                             onClick={handleRegister}
-                                            disabled={processing}
+                                            disabled={!cameraReady || processing}
                                             className="btn-checkin-action w-100 fw-bold"
                                         >
                                             {processing ? <Spinner size="sm" /> : <><Camera size={19} aria-hidden="true" /><span>Chụp ảnh &amp; Lưu dữ liệu</span></>}
@@ -297,7 +317,7 @@ const StaffCheckIn = () => {
                                         variant={gpsValid ? "success" : "secondary"}
                                         size="lg"
                                         onClick={handleCheckIn}
-                                        disabled={!gpsValid || processing || !attendance || Boolean(attendance.record?.checkOutTime)}
+                                        disabled={!cameraReady || !gpsValid || processing || !attendance || Boolean(attendance.record?.checkOutTime)}
                                         className="btn-checkin-action w-100 fw-bold shadow-sm"
                                     >
                                         {processing ? <Spinner size="sm" /> : !attendance ? 'Đang tải ngày công…' : attendance.record?.checkOutTime ? 'Đã hoàn tất ngày công' : attendance.record ? 'Chấm ra' : 'Chấm vào'}

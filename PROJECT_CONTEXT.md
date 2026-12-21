@@ -255,6 +255,12 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Chặn đổi hoặc gộp khi bàn nguồn hoặc đích còn yêu cầu duyệt QR. Kiểm tra trong transaction để tránh mất yêu cầu và ghi nhận tiền khi chốt thất bại.
 - MySQL 8 tạm đạt 12 kịch bản API, frontend đạt lint, 11 test và build.
 
+### Kiểm tra bổ sung trên Chrome và MySQL 8 tạm
+
+- Đợt 26 đã kiểm tra cảnh báo đơn chưa hoàn tất, khóa nút trả bàn và cho thu một phần. Tour 360° tải CSS và JS từ CDN, chuyển qua cả ba cảnh. Hồ sơ hiển thị nội dung MoMo và tải ảnh VietQR. Trang in tự gọi in và xuất một trang PDF mẫu rộng 80 mm.
+- Chấm công có thông báo lỗi tải model và camera, khóa nút khi chưa có camera và cho định vị lại. Đã thử luồng video ảo, từ chối camera, chặn tải model và GPS giả lập gần, xa, rồi trở lại quán. Lint và build đạt.
+- VNPAY Sandbox báo website chưa được phê duyệt (mã tra cứu zdhGqnaert). URL trả về đang dùng localhost. Gemini từ chối khóa với HTTP 400, API chat trả 503. Cần chủ tài khoản xử lý hai cấu hình này trước khi thử lại.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -263,7 +269,7 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 7 | Chủ tài khoản kiểm tra VNPAY Sandbox báo website chưa được phê duyệt. Chưa có xác nhận IPN thực tế |
 | 7, 9 | So sánh VietQR giỏ hàng và Hồ sơ với ứng dụng ngân hàng, dừng trước khi chuyển tiền thật |
 | 8 | Thử chuyển/gộp bàn, chia theo món, NO_SHOW, hoàn voucher, MoMo thủ công và mở lại VNPAY trực tiếp trên giao diện |
-| 10 | Thử hủy đơn, mất mạng và cập nhật thanh toán giỏ hàng giữa hai thiết bị. Kiểm tra tour 360° qua CDN. AR và chấm công còn gói JS trên 500 KB |
+| 10 | Thử hủy đơn, mất mạng và cập nhật thanh toán giỏ hàng giữa hai thiết bị. AR và chấm công còn gói JS trên 500 KB |
 | 11, 12 | Đối chiếu bản in thật và kiểm tra thiết bị cảm ứng, nhất là bảng chấm công, voucher có nhiều dòng, tên dài và menu thu gọn |
 | Sau duyệt | CI, Vercel, Render, Aiven, dthynh.shop, IPN HTTPS và QR qua 4G vẫn hoãn. Chỉ push dev khi được duyệt |
 | 13 | Thử trong ca đông với nhiều bàn, đơn bếp trên 20 phút. |
@@ -274,4 +280,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 19 | Rà thêm màn hình và trạng thái chưa đo trên thiết bị thật. Hai lỗi thẻ Dashboard và bàn phím tab QR đã sửa và kiểm tra trên Chrome. |
 | 21 | Thử luồng duyệt đơn đầu với hai điện thoại thật và QR qua 4G trên bản triển khai thử. |
 | 22–25 | Kiểm tra Sandbox miễn phí, quyền GitHub, push nhánh demo khi được duyệt, deploy và thử QR qua 4G, CORS và Socket.IO. |
-| 26 | Kiểm tra trực quan cảnh báo thu ngân trên trình duyệt. |
+| 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |

@@ -10,6 +10,7 @@ const bookingSchema = Joi.object({
 
 const cartSchema = Joi.array().min(1).max(100).unique('id').items(Joi.object({
     id: Joi.number().integer().positive().max(2147483647).required(),
+    note: Joi.string().trim().max(160).allow('').optional(),
     quantity: Joi.number().integer().min(1).max(99).required()
 }).unknown(true)).required();
 
@@ -26,12 +27,12 @@ async function quoteCart(db, items) {
     const menus = await db.menu.findMany({ where: { id: { in: value.map(item => item.id) } } });
     const menuById = new Map(menus.map(menu => [menu.id, menu]));
     let totalPrice = 0;
-    const orderItems = value.map(({ id, quantity }) => {
+    const orderItems = value.map(({ id, quantity, note }) => {
         const menu = menuById.get(id);
         if (!menu?.isAvailable) throw new OrderError(409, 'Có món không tồn tại hoặc đã hết hàng.');
         if (!Number.isSafeInteger(menu.price) || menu.price < 0) throw new OrderError(409, 'Giá món phải là số nguyên VND.');
         totalPrice += menu.price * quantity;
-        return { menuId: id, quantity, price: menu.price };
+        return { menuId: id, quantity, note: note || null, price: menu.price };
     });
     if (!Number.isSafeInteger(totalPrice) || totalPrice > 2147483647) throw new OrderError(400, 'Tổng tiền vượt giới hạn.');
     return { totalPrice, orderItems };

@@ -113,6 +113,7 @@ model Order {
 model OrderItem {
   id       Int   @id @default(autoincrement())
   quantity Int
+  note String? @db.VarChar(160)
   price    Int
   orderId  Int
   order    Order @relation(fields: [orderId], references: [id])

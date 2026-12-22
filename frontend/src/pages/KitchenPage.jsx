@@ -136,6 +136,7 @@ const KitchenPage = ({ role }) => {
                                         <Card.Header className="kitchen-ticket-header">
                                             <div>
                                                 <h2>Đơn #{order.id}</h2>
+                                                {order.isAdditional && <span className="badge text-bg-warning">Gọi thêm</span>}
                                                 <div className="kitchen-ticket-table">
                                                     {order.table ? order.table.name : 'Chưa chọn bàn'}
                                                 </div>
@@ -154,7 +155,9 @@ const KitchenPage = ({ role }) => {
                                             <ul className="kitchen-items">
                                                 {order.items.map(item => (
                                                     <li key={item.id}>
-                                                        <span>{item.menu.name}</span>
+                                                        <span>{item.menu.name}
+                                                            {item.note && <small className="d-block text-break fw-bold">{item.note}</small>}
+                                                        </span>
                                                         <strong>×{item.quantity}</strong>
                                                     </li>
                                                 ))}

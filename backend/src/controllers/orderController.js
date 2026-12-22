@@ -31,7 +31,7 @@ exports.createOrder = async (req, res) => {
         }
         const code = suppliedCode != null && suppliedCode !== '' ? voucherCode(suppliedCode) : null;
         const requestHash = checkoutRequestId && createHash('sha256').update(JSON.stringify({
-            items: cart.map(({ id, quantity }) => ({ id, quantity })).sort((a, b) => a.id - b.id),
+            items: cart.map(({ id, quantity, note }) => ({ id, quantity, ...(note && { note }) })).sort((a, b) => a.id - b.id),
             booking, method, code, expectedTotal
         })).digest('hex');
         const include = {
@@ -140,11 +140,16 @@ exports.getKitchenOrders = async (req, res) => {
             select: {
                 id: true, createdAt: true, orderStatus: true, paymentStatus: true,
                 table: { select: { name: true } },
+                tableVisit: { select: { orders: {
+                    where: { orderStatus: { not: 'FAILED' } }, orderBy: { id: 'asc' }, take: 1, select: { id: true }
+                } } },
                 reservation: { select: { note: true } },
-                items: { orderBy: { id: 'asc' }, select: { id: true, quantity: true, menu: { select: { name: true } } } }
+                items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, menu: { select: { name: true } } } }
             }
         });
-        res.json(orders);
+        res.json(orders.map(({ tableVisit, ...order }) => ({
+            ...order, isAdditional: Boolean(tableVisit && tableVisit.orders[0]?.id < order.id)
+        })));
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Không tải được danh sách đơn bếp.' });
@@ -393,7 +398,7 @@ exports.createPosOrder = async (req, res) => {
     }
     const { error, value } = cartSchema.validate(items);
     if (error) return res.status(400).json({ message: 'Kiểm tra lại món và số lượng.' });
-    const cart = value.map(({ id, quantity }) => ({ id, quantity })).sort((a, b) => a.id - b.id);
+    const cart = value.map(({ id, quantity, note }) => ({ id, quantity, ...(note && { note }) })).sort((a, b) => a.id - b.id);
     const requestHash = createHash('sha256').update(JSON.stringify([req.user.id, tableId, isPaid, paymentMethod, cart])).digest('hex');
     const reply = (order, status) => {
         if (order.requestHash !== requestHash) return res.status(409).json({ message: 'Mã xác nhận đã dùng cho đơn khác.' });

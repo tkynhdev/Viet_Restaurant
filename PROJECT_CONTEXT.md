@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 27 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 28 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -267,6 +267,12 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Đơn thu đủ, cơ cấu phương thức và số món bán tính một lần vào ngày thu đủ. Đơn cũ đã thanh toán thiếu chứng từ dùng ngày tạo, Dashboard hiện số đơn ước tính trong kỳ. Dùng bảng Payment hiện có.
 - Đạt 14 kịch bản API trên MySQL 8, gồm thu qua nửa đêm, gửi lặp và đối chiếu dữ liệu dự báo bằng Gemini giả lập. 11 test frontend, lint và build đạt.
 
+## Đợt 28 · Gọi món tại bàn và thông báo
+
+- QR kiểm tra lại mỗi 5 giây khi bàn chưa mở. Giỏ và ghi chú tối đa 160 ký tự trên mỗi món được giữ khi tải lại cùng tab và cùng lượt. Migration 20261222090000_order_item_note đã áp dụng cho restaurant_db local.
+- Thu ngân thấy số phút chờ, ghi chú và có thể bật âm báo QR trên trang Bàn và thu ngân. Bếp thấy ghi chú, nhãn Gọi thêm sau đơn đầu chưa hủy trong lượt và cảnh báo từ 20 phút tính từ lúc tạo đơn.
+- Chrome 390 px trên DB tạm đã kiểm tra tự nhận bàn mở, giữ giỏ và ghi chú, duyệt, gọi thêm, hai lần kích hoạt Web Audio và cảnh báo khi mô phỏng trôi 21 phút. 14 kịch bản API và 11 test frontend đạt, lint và build đạt.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -287,3 +293,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 21 | Thử luồng duyệt đơn đầu với hai điện thoại thật và QR qua 4G trên bản triển khai thử. |
 | 22–25 | Kiểm tra Sandbox miễn phí, quyền GitHub, push nhánh demo khi được duyệt, deploy và thử QR qua 4G, CORS và Socket.IO. |
 | 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |
+| 28 | Thử âm báo trên loa tại quầy và thao tác gọi thêm bằng điện thoại thật. |

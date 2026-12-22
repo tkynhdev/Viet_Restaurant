@@ -28,6 +28,26 @@ const TableManagerPage = () => {
     const [showAddModal, setShowAddModal] = useState(false);
     const [newTable, setNewTable] = useState({ name: '', capacity: 4 });
 
+    const audio = useRef(null);
+    const [soundOn, setSoundOn] = useState(false);
+    async function toggleSound() {
+        if (audio.current) {
+            audio.current.close();
+            audio.current = null;
+            setSoundOn(false);
+            return;
+        }
+        try {
+            const context = new AudioContext();
+            await context.resume();
+            audio.current = context;
+            setSoundOn(true);
+        } catch {
+            toast.warning('Trình duyệt chưa cho phép phát âm thanh.');
+        }
+    }
+    useEffect(() => () => audio.current?.close(), []);
+
     const [approvalQueue, setApprovalQueue] = useState([]);
     const [deciding, setDeciding] = useState(null);
     const decisionBusy = useRef(false);
@@ -112,6 +132,18 @@ const TableManagerPage = () => {
         };
 
         const socket = createAuthenticatedSocket();
+        socket.on('qr_order_received', () => {
+            const context = audio.current;
+            if (!context || context.state !== 'running') return;
+            const tone = context.createOscillator();
+            const volume = context.createGain();
+            tone.frequency.value = 740;
+            volume.gain.setValueAtTime(0.12, context.currentTime);
+            volume.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.45);
+            tone.connect(volume).connect(context.destination);
+            tone.start();
+            tone.stop(context.currentTime + 0.5);
+        });
         socket.on('connect', fetchTables);
         socket.on('connect', loadServiceRequests);
         socket.on('table_service_requests_updated', loadServiceRequests);
@@ -331,8 +363,8 @@ const TableManagerPage = () => {
                     <h2 id="qr-approval-queue" className="h5">Đơn QR đầu tiên chờ duyệt</h2>
                     <p>Đối chiếu với khách đang ngồi tại bàn trước khi chuyển xuống bếp.</p>
                     {approvalQueue.map(request => <div className="border-top py-3" key={request.id}>
-                        <strong>{request.visit.table.name} · {formatVnd(request.totalPrice)}</strong>
-                        <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}</li>)}</ul>
+                        <strong>{request.visit.table.name} · {formatVnd(request.totalPrice)}</strong> · Đã chờ {minutesSince(now, request.createdAt)} phút
+                        <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
                         <div className="d-flex flex-wrap gap-2">
                             <Button disabled={deciding !== null} onClick={() => decideApproval(request, true)}>
                                 Duyệt và gửi bếp
@@ -437,7 +469,7 @@ const TableManagerPage = () => {
                             Đã thu {formatVnd(row.amount)} · {methodName(row.bankCode)} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                         </div>)}
                         {order.discount > 0 && <div>Giảm giá {order.voucherCode} · {formatVnd(order.discount)}</div>}
-                        <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}</li>)}</ul>
+                        <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
                     </div>)}
                     {visit?.visitId && <div className="mt-3 border-top pt-3">
                         <div>Tổng hóa đơn <strong>{formatVnd(visitTotal)}</strong></div>
@@ -476,6 +508,9 @@ const TableManagerPage = () => {
                             {tables.filter(t => t.status === 'EMPTY').length} bàn trống · {tables.filter(t => t.status === 'OCCUPIED').length} đang phục vụ
                         </p>}</div>
                     <div className="d-flex flex-wrap gap-2">
+                        <Button variant="outline-secondary" aria-pressed={soundOn} onClick={toggleSound}>
+                            {soundOn ? 'Tắt âm báo QR' : 'Bật âm báo QR'}
+                        </Button>
                         <Button onClick={() => setPos({})}>Tạo đơn mang về</Button>
                         {isAdmin && <Button variant="outline-secondary" onClick={() => setManageTables(previous => !previous)}>
                             {manageTables ? 'Xong quản lý bàn' : 'Quản lý bàn'}

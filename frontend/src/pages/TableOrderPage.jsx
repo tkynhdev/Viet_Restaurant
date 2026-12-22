@@ -56,6 +56,7 @@ export default function TableOrderPage() {
     const refreshSnapshot = useRef(null);
     const [visitEnded, setVisitEnded] = useState(false);
     const [menu, setMenu] = useState(null);
+    const [notes, setNotes] = useState({});
     const [quantities, setQuantities] = useState({});
     const [message, setMessage] = useState('');
     const [notice, setBottomNotice] = useState(null);
@@ -74,9 +75,14 @@ export default function TableOrderPage() {
 
     useEffect(() => {
         const controller = new AbortController();
-        axios.get(endpoint, { signal: controller.signal }).then(({ data }) => {
+        let retry;
+        const load = () => axios.get(endpoint, { signal: controller.signal, timeout: 12000 }).then(({ data }) => {
+            if (controller.signal.aborted) return;
+            if (!data.visitId) retry = setTimeout(load, 5000);
             const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
             const previous = draft ? JSON.parse(draft) : null;
+            const saved = data.visitId && sessionStorage.getItem('qr-cart:' + id + ':' + data.visitId);
+            const items = previous?.cartItems ?? (saved ? JSON.parse(saved) : []);
             const key = 'table-device:' + endpoint + ':' + data.visitId;
             const savedToken = data.visitId && localStorage.getItem(key);
             setGuestSession(savedToken ? { key, token: savedToken } : null);
@@ -86,14 +92,19 @@ export default function TableOrderPage() {
             setSnapshotError(false);
             setRequestMessage('');
             setBottomNotice(null);
-            setMenu(data);
+            setMenu({ ...data, endpoint });
+            setNotes(Object.fromEntries(items.map(item => [item.id, item.note || ''])));
             setPending(previous);
-            setQuantities(Object.fromEntries((previous?.cartItems ?? []).map(item => [item.id, item.quantity])));
+            setQuantities(Object.fromEntries(items.map(item => [item.id, item.quantity])));
             setMessage('');
         }).catch(error => {
             if (!axios.isCancel(error)) setMessage(error.response?.data?.message || 'Không thể tải thực đơn.');
         });
-        return () => controller.abort();
+        load();
+        return () => {
+            clearTimeout(retry);
+            controller.abort();
+        };
     }, [endpoint, id]);
 
     useEffect(() => {
@@ -156,7 +167,15 @@ export default function TableOrderPage() {
     }
 
     const cartItems = (menu?.menu ?? []).filter(item => quantities[item.id] > 0)
-        .map(item => ({ id: item.id, quantity: quantities[item.id] }));
+        .map(item => ({ id: item.id, quantity: quantities[item.id], note: notes[item.id]?.trim() || undefined }));
+    useEffect(() => {
+        if (!visitId || menu?.endpoint !== endpoint) return;
+        const key = 'qr-cart:' + id + ':' + visitId;
+        const selected = menu.menu.filter(item => quantities[item.id] > 0)
+            .map(item => ({ id: item.id, quantity: quantities[item.id], note: notes[item.id] }));
+        if (visitEnded || !selected.length) sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, JSON.stringify(selected));
+    }, [menu, endpoint, id, visitId, visitEnded, quantities, notes]);
     const total = (menu?.menu ?? []).reduce((sum, item) => sum + item.price * (quantities[item.id] || 0), 0);
 
     async function send(event) {
@@ -183,6 +202,7 @@ export default function TableOrderPage() {
             sessionStorage.removeItem(storageKey);
             setPending(null);
             setCartOnly(false);
+            setNotes({});
             setQuantities({});
             if (data.approval === 'PENDING') {
                 setSnapshot(previous => ({ ...previous, approval: { status: 'PENDING' }, orders: [],
@@ -229,7 +249,7 @@ export default function TableOrderPage() {
         </header>
         {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
         {menu && !menu.visitId && <div className="alert alert-warning">
-            Bàn chưa mở lượt phục vụ. Hãy nhờ nhân viên mở bàn rồi <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>tải lại thực đơn</button>.
+            Bàn chưa mở lượt phục vụ. Trang sẽ tự cập nhật khi nhân viên mở bàn. Bạn cũng có thể <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>tải lại thực đơn</button>.
         </div>}
         {visitEnded && <p role="status" className="alert alert-warning">
             Lượt phục vụ đã kết thúc. Nếu chuyển bàn, hãy quét mã QR tại bàn mới.
@@ -296,7 +316,7 @@ export default function TableOrderPage() {
                     <strong>Đơn #{order.id}</strong>
                     <span>{orderLabels[order.orderStatus] || order.orderStatus}</span>
                 </div>
-                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || 'Món đã xóa'}</li>)}</ul>
+                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || 'Món đã xóa'}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}
             {snapshot?.approval?.status === 'APPROVED' && <>
                 <dl className="border-top pt-3 mb-3">
@@ -335,7 +355,7 @@ export default function TableOrderPage() {
         </div>}
         <form onSubmit={send} className={bottomNotice ? 'has-bottom-notice' : ''} style={{ paddingBottom: '7rem' }}>
             {menu && !visibleItems.length && <p className="py-3">{cartOnly ? 'Giỏ hàng trống.' : 'Không tìm thấy món phù hợp.'}</p>}
-            {visibleItems.map(item => <div className="qr-dish" key={item.id}>
+            {visibleItems.map(item => <div className="qr-dish flex-wrap" key={item.id}>
                 <div className="d-flex align-items-center gap-2">
                     <img
                         src={item.image ? new URL(item.image, apiBase).href : FALLBACK_FOOD_IMAGE}
@@ -357,6 +377,13 @@ export default function TableOrderPage() {
                         disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
+                {quantities[item.id] > 0 && <input className="form-control w-100" type="text"
+                    aria-label={'Ghi chú ' + item.name} placeholder="Ghi chú món, ví dụ ít cay"
+                    maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
+                    onChange={event => {
+                        const value = event.target.value;
+                        setNotes(old => ({ ...old, [item.id]: value }));
+                    }} />}
             </div>)}
             <div className="fixed-bottom qr-bottom-dock mx-auto" style={{ maxWidth: 760 }}>
                 {bottomNotice && (

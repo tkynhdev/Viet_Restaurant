@@ -129,12 +129,14 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const route = 'tables/'+table.id+'/qr/'+code;
         const { visitId } = await api(route, 200);
         assert.ok(visitId);
-        const body = { visitId, requestId:randomUUID(), cartItems };
+        const body = { visitId, requestId:randomUUID(), cartItems:[{ ...cartItems[0], note:'Ít cay' }] };
         const ordersRoute = route+'/visits/'+visitId+'/orders';
         await api(route, 403, { method:'POST', body });
         await api(ordersRoute, 403);
         const join = () => api(route+'/join', 200, { method:'POST', body:{ visitId } });
         const [phoneA, phoneB] = await Promise.all([join(), join()]);
+        await api(route, 400, { method:'POST', visitToken:phoneA.token,
+            body:{ ...body, cartItems:[{ ...cartItems[0], note:'a'.repeat(161) }] } });
         assert.notEqual(phoneA.token, phoneB.token);
         assert.deepEqual((await api(ordersRoute, 200, { visitToken:phoneB.token })).orders, []);
         const waiting = await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
@@ -145,6 +147,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         await api('tables/qr-approvals', 403, { auth:auth.CUSTOMER });
         const queue = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
         assert.equal(queue.length, 1);
+        assert.equal(queue[0].items[0].note, 'Ít cay');
         const approvalRoute = 'tables/'+table.id+'/visit/qr-approvals/'+queue[0].id;
         const review = { method:'PATCH', body:{ approve:true }, auth:auth.CASHIER };
         await api(approvalRoute, 403, { ...review, auth:auth.CHEF });
@@ -186,6 +189,10 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         await requestService('PAYMENT', 201, phoneA.token);
         const kitchen = await api('orders/kitchen', 200, { auth: auth.CHEF });
         await api('orders/kitchen', 403, { auth: auth.CASHIER });
+        assert.equal(kitchen.find(order => order.id === first.id).isAdditional, false);
+        const added = kitchen.find(order => order.id === second.id);
+        assert.equal(added.isAdditional, true);
+        assert.equal(added.items[0].note, 'Ít cay');
         assert.ok(kitchen.some(order => order.id === first.id && order.table.name === table.name));
         assert.ok(kitchen.some(order => order.id === second.id && order.table.name === table.name));
         await api('tables/'+table.id+'/visit/checkout', 409, {

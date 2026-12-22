@@ -81,7 +81,7 @@ exports.guestOrders = handle(async (req, res, id) => {
         where: { tableVisitId: visit.id },
         orderBy: { id: 'asc' },
         select: { payments: receipts, id: true, totalPrice: true, orderStatus: true, paymentStatus: true, items: { orderBy: { id: 'asc' }, select: {
-            id: true, quantity: true, price: true, menu: { select: { name: true } }
+            id: true, note: true, quantity: true, price: true, menu: { select: { name: true } }
         } } }
     });
     const bill = orders.reduce((totals, order) => {
@@ -176,7 +176,7 @@ exports.send = handle(async (req, res, id) => {
     }
     const { error, value } = cartSchema.validate(cartItems);
     if (error) throw new OrderError(400, 'Giỏ hàng hoặc số lượng không hợp lệ.');
-    const normalized = value.map(({ id, quantity }) => ({ id, quantity })).sort((a, b) => a.id - b.id);
+    const normalized = value.map(({ id, quantity, note }) => ({ id, quantity, ...(note && { note }) })).sort((a, b) => a.id - b.id);
     const requestHash = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
     const deviceId = deviceFromVisitToken(visitId, req.headers['x-table-visit-token']);
     if (!deviceId) throw new OrderError(403, 'Phiên gọi món không hợp lệ.');
@@ -215,6 +215,7 @@ exports.send = handle(async (req, res, id) => {
     }, { isolationLevel: 'ReadCommitted' });
     if (result.created) {
         const io = req.app.get('socketio');
+        io.to('operations').emit('qr_order_received');
         if (result.id) io.to('staff').emit('new_order', { id: result.id });
         notifyServiceRequest(io, visitId);
     }
@@ -273,7 +274,7 @@ exports.decideApproval = handle(async (req, res, id) => {
 function visitOrders(tx, tableVisitId) {
     return tx.order.findMany({ where: { tableVisitId }, orderBy: { id: 'asc' }, select: {
         payments: receipts, id: true, totalPrice: true, discount: true, voucherCode: true, orderStatus: true, paymentStatus: true, paymentMethod: true,
-        items: { select: { id: true, quantity: true, price: true, menu: { select: { name: true } } } }
+        items: { select: { id: true, note: true, quantity: true, price: true, menu: { select: { name: true } } } }
     } });
 }
 

@@ -1,3 +1,4 @@
+import { t } from '../locale';
 import { useState } from 'react';
 import { Container } from 'react-bootstrap';
 import { Minus, Plus } from 'lucide-react';
@@ -23,10 +24,10 @@ export default function HomeHighlights({ menus, offers, loading = false, cartQua
     }
 
     return <>
-        {loading && featured.length === 0 && <section className="client-highlights client-featured" aria-label="Đang tải món nổi bật">
+        {loading && featured.length === 0 && <section className="client-highlights client-featured" aria-label={t("Đang tải món nổi bật")}>
             <Container>
                 <div className="client-section-heading">
-                    <h2>Món nổi bật</h2>
+                    <h2>{t("Món nổi bật")}</h2>
                 </div>
                 <div className="client-feature-grid" aria-hidden="true">
                     {Array.from({ length: 4 }, (_, idx) => (
@@ -47,8 +48,8 @@ export default function HomeHighlights({ menus, offers, loading = false, cartQua
         {featured.length > 0 && <section className="client-highlights client-featured" aria-labelledby="featured-title">
             <Container>
                 <div className="client-section-heading">
-                    <h2 id="featured-title">Món nổi bật</h2>
-                    <a href="#menu">Xem toàn bộ thực đơn <span aria-hidden="true">→</span></a>
+                    <h2 id="featured-title">{t("Món nổi bật")}</h2>
+                    <a href="#menu">{t("Xem toàn bộ thực đơn")} <span aria-hidden="true">→</span></a>
                 </div>
                 <div className="client-feature-grid">
                     {featured.map((item, index) => {
@@ -60,17 +61,17 @@ export default function HomeHighlights({ menus, offers, loading = false, cartQua
                                 <div className="client-feature-actions">
                                     <strong>{money.format(item.price)}</strong>
                                     {qty > 0 && onIncrement && onDecrease ? (
-                                        <div className="stepper14 client-feature-stepper" aria-label={'Số lượng ' + item.name + ' trong giỏ'}>
-                                            <button type="button" aria-label={'Giảm số lượng ' + item.name} onClick={() => onDecrease(item.id)}>
+                                        <div className="stepper14 client-feature-stepper" aria-label={t('Số lượng ') + item.name + t(' trong giỏ')}>
+                                            <button type="button" aria-label={t('Giảm số lượng ') + item.name} onClick={() => onDecrease(item.id)}>
                                                 <Minus size={15} strokeWidth={2.5} aria-hidden="true" />
                                             </button>
                                             <output>{qty}</output>
-                                            <button type="button" aria-label={'Tăng số lượng ' + item.name} onClick={() => onIncrement(item)}>
+                                            <button type="button" aria-label={t('Tăng số lượng ') + item.name} onClick={() => onIncrement(item)}>
                                                 <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
                                             </button>
                                         </div>
                                     ) : (
-                                        <button type="button" onClick={() => onAdd(item)} aria-label={'Thêm ' + item.name + ' vào giỏ'}>+ Thêm</button>
+                                        <button type="button" onClick={() => onAdd(item)} aria-label={t('Thêm ') + item.name + t(' vào giỏ')}>{t("+ Thêm")}</button>
                                     )}
                                 </div>
                             </div>
@@ -82,16 +83,16 @@ export default function HomeHighlights({ menus, offers, loading = false, cartQua
         {offers.length > 0 && <section className="client-highlights client-offers" id="offers" aria-labelledby="offers-title">
             <Container>
                 <div className="client-section-heading">
-                    <h2 id="offers-title">Ưu đãi đặt món</h2>
+                    <h2 id="offers-title">{t("Ưu đãi đặt món")}</h2>
                 </div>
                 <div className="client-offer-grid">
                     {offers.map(offer => <article key={offer.code} className="client-offer-card">
-                        <h3>Giảm {offer.discountType === 'PERCENT' ? offer.discountValue + '%' : money.format(offer.discountValue)}</h3>
-                        <p>{offer.minOrderValue ? 'Đơn từ ' + money.format(offer.minOrderValue) : 'Áp dụng cho mọi giá trị đơn'}</p>
-                        <p className="client-offer-date">Hạn dùng đến {dateFormat.format(new Date(offer.expiryDate))}</p>
+                        <h3>{t("Giảm")} {offer.discountType === 'PERCENT' ? offer.discountValue + '%' : money.format(offer.discountValue)}</h3>
+                        <p>{offer.minOrderValue ? t('Đơn từ ') + money.format(offer.minOrderValue) : t('Áp dụng cho mọi giá trị đơn')}</p>
+                        <p className="client-offer-date">{t("Hạn dùng đến")} {dateFormat.format(new Date(offer.expiryDate))}</p>
                         <div className="client-offer-code">
-                            <input id={'offer-code-' + offer.code} aria-label={'Mã ' + offer.code} value={offer.code} readOnly />
-                            <button type="button" onClick={() => copy(offer.code)}>{copiedCode === offer.code ? 'Đã sao chép' : 'Sao chép'}</button>
+                            <input id={'offer-code-' + offer.code} aria-label={t('Mã ') + offer.code} value={offer.code} readOnly />
+                            <button type="button" onClick={() => copy(offer.code)}>{copiedCode === offer.code ? t('Đã sao chép') : t('Sao chép')}</button>
                         </div>
                     </article>)}
                 </div>

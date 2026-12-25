@@ -1,3 +1,5 @@
+import { t, useLocale } from '../locale';
+import LanguageSwitch from '../components/LanguageSwitch';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
@@ -17,6 +19,7 @@ const orderLabels = {
 const serviceLabels = { SERVICE: 'Gọi nhân viên', PAYMENT: 'Yêu cầu thanh toán' };
 
 export default function TableOrderPage() {
+    useLocale();
     const { id, code } = useParams();
     const apiOrigin = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_URL || '');
     const endpoint = apiOrigin + '/api/tables/' + id + '/qr/' + code;
@@ -62,7 +65,7 @@ export default function TableOrderPage() {
     const [notice, setBottomNotice] = useState(null);
     const approvalStatus = snapshot?.approval?.status;
     const bottomNotice = notice?.waiting && approvalStatus !== 'PENDING'
-        ? approvalStatus === 'APPROVED' ? { type: 'success', text: 'Thu ngân đã duyệt. Bếp đã nhận đơn.' } : null
+        ? approvalStatus === 'APPROVED' ? { type: 'success', text: t('Thu ngân đã duyệt. Bếp đã nhận đơn.') } : null
         : notice;
     const [pending, setPending] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -109,7 +112,7 @@ export default function TableOrderPage() {
                 setMessage('');
             }).catch(error => {
                 if (controller.signal.aborted || axios.isCancel(error)) return;
-                setMessage(error.response?.data?.message || 'Không thể tải thực đơn.');
+                setMessage(error.response?.data?.message || t('Không thể tải thực đơn.'));
                 const status = error.response?.status;
                 waiting = !status || status >= 500 || status === 429;
                 if (waiting) retry = setTimeout(resume, status === 429 ? 60000 : 5000);
@@ -176,10 +179,10 @@ export default function TableOrderPage() {
                 headers: { 'X-Table-Visit-Token': token }, timeout: 12000
             });
             await refreshSnapshot.current?.();
-            setRequestMessage('Đã gửi yêu cầu tới nhân viên.');
+            setRequestMessage(t('Đã gửi yêu cầu tới nhân viên.'));
         } catch (error) {
             if (error.response?.status === 409) await refreshSnapshot.current?.();
-            setRequestMessage(error.response?.data?.message || 'Chưa gửi được yêu cầu. Vui lòng thử lại.');
+            setRequestMessage(error.response?.data?.message || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
         } finally {
             setRequestBusy(null);
         }
@@ -226,11 +229,11 @@ export default function TableOrderPage() {
             if (data.approval === 'PENDING') {
                 setSnapshot(previous => ({ ...previous, approval: { status: 'PENDING' }, orders: [],
                     bill: { total: 0, paid: 0, due: 0 }, pendingRequests: [] }));
-                setBottomNotice({ type: 'success', waiting: true, text: 'Đã gửi đơn. Vui lòng chờ thu ngân xác nhận.' });
+                setBottomNotice({ type: 'success', waiting: true, text: t('Đã gửi đơn. Vui lòng chờ thu ngân xác nhận.') });
             } else if (data.approval === 'REJECTED') {
-                setBottomNotice({ type: 'error', text: 'Đơn này đã bị từ chối. Vui lòng kiểm tra với thu ngân.' });
+                setBottomNotice({ type: 'error', text: t('Đơn này đã bị từ chối. Vui lòng kiểm tra với thu ngân.') });
             } else {
-                setBottomNotice({ type: 'success', text: 'Bếp đã nhận đơn #' + data.id + '. Bạn có thể gọi thêm món.' });
+                setBottomNotice({ type: 'success', text: t('Bếp đã nhận đơn #') + data.id + t('. Bạn có thể gọi thêm món.') });
             }
             void refreshSnapshot.current?.();
         } catch (error) {
@@ -245,7 +248,7 @@ export default function TableOrderPage() {
             if (error.response?.status === 409) void refreshSnapshot.current?.();
             setBottomNotice({
                 type: 'error',
-                text: error.response?.data?.message || 'Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.'
+                text: error.response?.data?.message || t('Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.')
             });
         } finally {
             sending.current = false;
@@ -262,28 +265,28 @@ export default function TableOrderPage() {
     const lines = payableLines(snapshot?.orders ?? []);
 
     return <main className="container qr14" style={{ maxWidth: 760 }}>
-        <header className="qr-intro"><small>VIET RESTAURANT</small>
-            <h1>{menu ? menu.table.name : 'Gọi món tại bàn'}</h1>
-            <span>Gọi món tại bàn · Thanh toán tại quầy</span>
+        <header className="qr-intro"><LanguageSwitch /><small>VIET RESTAURANT</small>
+            <h1>{menu ? menu.table.name : t('Gọi món tại bàn')}</h1>
+            <span>{t("Gọi món tại bàn · Thanh toán tại quầy")}</span>
         </header>
         {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
         {menu && !menu.visitId && <div className="alert alert-warning">
-            Bàn chưa mở lượt phục vụ. Trang sẽ tự cập nhật khi nhân viên mở bàn. Bạn cũng có thể <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>tải lại thực đơn</button>.
+            {t("Bàn chưa mở lượt phục vụ. Trang sẽ tự cập nhật khi nhân viên mở bàn. Bạn cũng có thể")} <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>{t("tải lại thực đơn")}</button>.
         </div>}
         {visitEnded && <p role="status" className="alert alert-warning">
-            Lượt phục vụ đã kết thúc. Nếu chuyển bàn, hãy quét mã QR tại bàn mới.
-            <button type="button" className="btn btn-link" onClick={() => location.reload()}>Tải lại trang</button>
+            {t("Lượt phục vụ đã kết thúc. Nếu chuyển bàn, hãy quét mã QR tại bàn mới.")}
+            <button type="button" className="btn btn-link" onClick={() => location.reload()}>{t("Tải lại trang")}</button>
         </p>}
         {visitId && !visitEnded && snapshot?.approval?.status !== 'APPROVED' &&
             <p role="status" className="alert alert-info">
                 {snapshot?.approval?.status === 'PENDING'
-                    ? 'Đơn đầu tiên đang chờ thu ngân xác nhận.'
+                    ? t('Đơn đầu tiên đang chờ thu ngân xác nhận.')
                     : snapshot?.approval?.status === 'REJECTED'
-                        ? 'Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.'
-                        : 'Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.'}
+                        ? t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')
+                        : t('Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.')}
             </p>}
         {token && !visitEnded && (
-            <div className="qr-tabs" role="tablist" aria-label="Chế độ xem tại bàn" onKeyDown={handleTabKey}>
+            <div className="qr-tabs" role="tablist" aria-label={t("Chế độ xem tại bàn")} onKeyDown={handleTabKey}>
                 <button
                     type="button"
                     role="tab"
@@ -295,7 +298,7 @@ export default function TableOrderPage() {
                     onClick={() => setActiveTab('menu')}
                 >
                     <UtensilsCrossed size={16} aria-hidden="true" />
-                    <span>Thực đơn</span>
+                    <span>{t("Thực đơn")}</span>
                     {itemCount > 0 && <span className="qr-tab-badge">{itemCount}</span>}
                 </button>
                 <button
@@ -309,7 +312,7 @@ export default function TableOrderPage() {
                     onClick={() => setActiveTab('orders')}
                 >
                     <ReceiptText size={16} aria-hidden="true" />
-                    <span>Món đã gọi &amp; Chia tiền</span>
+                    <span>{t("Món đã gọi & Chia tiền")}</span>
                     {snapshot?.orders?.length > 0 && (
                         <span className="qr-tab-badge">{snapshot.orders.length}</span>
                     )}
@@ -323,32 +326,32 @@ export default function TableOrderPage() {
             hidden={activeTab !== 'orders'}
             className="card card-body mb-4"
         >
-            <h2 id="table-orders" className="h5">Món cả bàn đã gọi</h2>
+            <h2 id="table-orders" className="h5">{t("Món cả bàn đã gọi")}</h2>
             {snapshotError && <p role="alert" className="alert alert-warning">
-                Chưa cập nhật được hóa đơn. <button type="button" className="btn btn-link p-0"
-                    onClick={() => refreshSnapshot.current?.()}>Thử lại</button>
+                {t("Chưa cập nhật được hóa đơn.")} <button type="button" className="btn btn-link p-0"
+                    onClick={() => refreshSnapshot.current?.()}>{t("Thử lại")}</button>
             </p>}
-            {snapshot === null && !snapshotError && <p className="mb-0 text-muted">Đang tải món đã gọi…</p>}
-            {snapshot?.orders.length === 0 && <p className="mb-0 text-muted">Bàn chưa gọi món.</p>}
+            {snapshot === null && !snapshotError && <p className="mb-0 text-muted">{t("Đang tải món đã gọi…")}</p>}
+            {snapshot?.orders.length === 0 && <p className="mb-0 text-muted">{t("Bàn chưa gọi món.")}</p>}
             {snapshot?.orders.map(order => <div key={order.id} className="border-top pt-2">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <strong>Đơn #{order.id}</strong>
-                    <span>{orderLabels[order.orderStatus] || order.orderStatus}</span>
+                    <strong>{t("Đơn #")}{order.id}</strong>
+                    <span>{t(orderLabels[order.orderStatus]) || order.orderStatus}</span>
                 </div>
-                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || 'Món đã xóa'}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
+                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}
             {snapshot?.approval?.status === 'APPROVED' && <>
                 <dl className="border-top pt-3 mb-3">
-                    <div className="d-flex justify-content-between"><dt>Tổng tạm tính</dt><dd>{formatVnd(snapshot.bill.total)}</dd></div>
-                    <div className="d-flex justify-content-between"><dt>Đã thanh toán</dt><dd>{formatVnd(snapshot.bill.paid)}</dd></div>
-                    <div className="d-flex justify-content-between"><dt>Còn phải trả</dt><dd>{formatVnd(snapshot.bill.due)}</dd></div>
+                    <div className="d-flex justify-content-between"><dt>{t("Tổng tạm tính")}</dt><dd>{formatVnd(snapshot.bill.total)}</dd></div>
+                    <div className="d-flex justify-content-between"><dt>{t("Đã thanh toán")}</dt><dd>{formatVnd(snapshot.bill.paid)}</dd></div>
+                    <div className="d-flex justify-content-between"><dt>{t("Còn phải trả")}</dt><dd>{formatVnd(snapshot.bill.due)}</dd></div>
                 </dl>
                 <div className="d-flex flex-wrap gap-2">
                     {Object.entries(serviceLabels).map(([kind, label]) => {
                         const pendingReq = snapshot.pendingRequests.includes(kind);
                         return <button key={kind} type="button" className="btn btn-outline-primary"
                             disabled={Boolean(requestBusy) || pendingReq} onClick={() => requestService(kind)}>
-                            {pendingReq ? label + ' · Đang chờ' : requestBusy === kind ? 'Đang gửi…' : label}
+                            {pendingReq ? t(label) + t(' · Đang chờ') : requestBusy === kind ? t('Đang gửi…') : t(label)}
                         </button>;
                     })}
                 </div>
@@ -365,15 +368,15 @@ export default function TableOrderPage() {
             hidden={Boolean(token) && activeTab !== 'menu'}
         >
         {menu && !cartOnly && <div className="d-flex flex-wrap gap-2 my-3">
-            <input type="search" aria-label="Tìm món" placeholder="Tìm món ăn, đồ uống" className="form-control"
+            <input type="search" aria-label={t("Tìm món")} placeholder={t("Tìm món ăn, đồ uống")} className="form-control"
                 value={search} onChange={event => setSearch(event.target.value)} />
-            {[['', 'Tất cả'], ['DoAn', 'Đồ ăn'], ['DoUong', 'Đồ uống']].map(([value, label]) =>
+            {[['', t('Tất cả')], ['DoAn', t('Đồ ăn')], ['DoUong', t('Đồ uống')]].map(([value, label]) =>
                 <button key={value} type="button" aria-pressed={category === value}
                     className={'btn rounded-pill ' + (category === value ? 'btn-dark' : 'btn-outline-secondary')}
                     onClick={() => setCategory(value)}>{label}</button>)}
         </div>}
         <form onSubmit={send} className={bottomNotice ? 'has-bottom-notice' : ''} style={{ paddingBottom: '7rem' }}>
-            {menu && !visibleItems.length && <p className="py-3">{cartOnly ? 'Giỏ hàng trống.' : 'Không tìm thấy món phù hợp.'}</p>}
+            {menu && !visibleItems.length && <p className="py-3">{cartOnly ? t('Giỏ hàng trống.') : t('Không tìm thấy món phù hợp.')}</p>}
             {visibleItems.map(item => <div className="qr-dish flex-wrap" key={item.id}>
                 <div className="d-flex align-items-center gap-2">
                     <img
@@ -385,19 +388,19 @@ export default function TableOrderPage() {
                     <div><strong>{item.name}</strong><div>{formatVnd(item.price)}</div></div>
                 </div>
                 <div className="stepper14">
-                    <button type="button" aria-label={'Giảm ' + item.name}
+                    <button type="button" aria-label={t('Giảm ') + item.name}
                         disabled={!visitId || busy || !!pending || !quantities[item.id]}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.max(0, old[item.id] - 1) }))}>−</button>
                     <input type="number" inputMode="numeric"
-                    aria-label={'Số lượng ' + item.name} min="0" max="99" step="1"
+                    aria-label={t('Số lượng ') + item.name} min="0" max="99" step="1"
                     value={quantities[item.id] ?? 0} disabled={!visitId || visitEnded || busy || Boolean(pending)}
                     onChange={event => setQuantities(previous => ({ ...previous, [item.id]: Number(event.target.value) }))} />
-                    <button type="button" aria-label={'Thêm ' + item.name}
+                    <button type="button" aria-label={t('Thêm ') + item.name}
                         disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
                 {quantities[item.id] > 0 && <input className="form-control w-100" type="text"
-                    aria-label={'Ghi chú ' + item.name} placeholder="Ghi chú món, ví dụ ít cay"
+                    aria-label={t('Ghi chú ') + item.name} placeholder={t("Ghi chú món, ví dụ ít cay")}
                     maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
                     onChange={event => {
                         const value = event.target.value;
@@ -426,13 +429,13 @@ export default function TableOrderPage() {
                                         setBottomNotice(null);
                                     }}
                                 >
-                                    Xem đơn đã gọi
+                                    {t("Xem đơn đã gọi")}
                                 </button>
                             )}
                             <button
                                 type="button"
                                 className="qr-notice-close"
-                                aria-label="Đóng thông báo"
+                                aria-label={t("Đóng thông báo")}
                                 onClick={() => setBottomNotice(null)}
                             >
                                 <X size={16} aria-hidden="true" />
@@ -444,10 +447,10 @@ export default function TableOrderPage() {
                     <button type="button" className="btn btn-light" onClick={event => {
                         setCartOnly(!cartOnly);
                         event.currentTarget.form.scrollIntoView();
-                    }}>{cartOnly ? 'Thực đơn' : 'Giỏ (' + itemCount + ')'}</button>
+                    }}>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</button>
                     <strong>{formatVnd(total)}</strong>
                     <button className="btn btn-primary" disabled={busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
-                        {busy ? 'Đang gửi…' : snapshot?.approval?.status === 'PENDING' ? 'Chờ duyệt' : pending ? 'Gửi lại' : 'Gửi món'}
+                        {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : t('Gửi món')}
                     </button>
                 </div>
             </div>

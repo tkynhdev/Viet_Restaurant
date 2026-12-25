@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 29 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 30 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -280,6 +280,11 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - API đã kiểm tra gửi lặp trên 24 phiên, hai người duyệt và chốt cùng bàn đồng thời. Mỗi bàn chỉ chốt một lần, trả về 200 và 409. Tổng 24 đơn và 1.260.180 đ. Đạt 15 kịch bản API, 11 test frontend, lint và build. Vẫn có gói JS trên 500 KB.
 - Thử lại trên Chrome với DB tạm bằng cách ngắt mạng trang khách lúc mở bàn, nối lại và duyệt đơn đầu. Ngắt mạng bếp, gọi thêm món có ghi chú riêng, chặn phản hồi sau khi máy chủ trả 201, mô phỏng 429 lần gửi lại đầu. Lần gửi tiếp vẫn giữ requestId ban đầu. Khi bếp có mạng lại, ghi chú chỉ xuất hiện một lần. Đã đạt trên trình duyệt mô phỏng.
 
+## Đợt 30A · Việt và Anh cho khách
+
+- Nút EN/VI trong menu trang chủ, đăng nhập, QR, hồ sơ và giỏ có món. Lưu restaurant-language trên trình duyệt. Từ điển en.json có 324 mục. Giữ nguyên dữ liệu món, ghi chú và tiền VND.
+- Chrome trên bản build cô lập đã kiểm tra giữ tên đăng nhập khi đổi ngôn ngữ, tải lại và mở trang chủ tiếng Anh. 12 test frontend, lint và build đạt.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -302,3 +307,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |
 | 28 | Thử âm báo trên loa tại quầy và thao tác gọi thêm bằng điện thoại thật. |
 | 29 | Bản sửa local chưa đưa lên cloud. Thử đổi Wi-Fi sang 4G trong lúc gửi món và kiểm tra trên máy bếp thật. |
+| 30 | Còn phần quản trị, nhân viên, trạng thái động, thông báo API, kết quả thanh toán và kiểm tra các màn hình còn lại. |

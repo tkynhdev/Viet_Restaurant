@@ -1,3 +1,5 @@
+import { t, useLocale } from '../locale';
+import LanguageSwitch from '../components/LanguageSwitch';
 import { useState } from 'react';
 import { Form, Button, Modal } from 'react-bootstrap';
 import axios from 'axios';
@@ -9,6 +11,7 @@ import { ArrowLeft } from 'lucide-react';
 import './LoginPage.css'; // Giữ nguyên import CSS của bạn
 
 const LoginPage = () => {
+    useLocale();
     const [reveal, setReveal] = useState(false);
     const [isRegister, setIsRegister] = useState(false);
     const [username, setUsername] = useState('');
@@ -51,7 +54,7 @@ const LoginPage = () => {
             if (isRegister) {
                 // Xử lý Đăng ký
                 await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/register`, { username, password });
-                toast.success('Đăng ký thành công! Vui lòng đăng nhập.');
+                toast.success(t('Đăng ký thành công! Vui lòng đăng nhập.'));
                 setIsRegister(false);
             } else {
                 // Xử lý Đăng nhập
@@ -59,7 +62,7 @@ const LoginPage = () => {
                 localStorage.setItem('token', res.data.token);
                 localStorage.setItem('user', JSON.stringify(res.data.user));
 
-                toast.success(`Chào mừng ${res.data.user.username}!`);
+                toast.success(t('Chào mừng') + ' ' + res.data.user.username + '!');
 
                 // --- SỬA: Gọi hàm điều hướng mới ---
                 setTimeout(() => {
@@ -67,7 +70,7 @@ const LoginPage = () => {
                 }, 1000);
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Có lỗi xảy ra');
+            toast.error(err.response?.data?.message || t('Có lỗi xảy ra'));
         }
     };
 
@@ -79,7 +82,7 @@ const LoginPage = () => {
 
         localStorage.setItem('token', res.data.token);
         localStorage.setItem('user', JSON.stringify(res.data.user));
-        toast.success('Đăng nhập Google thành công!');
+        toast.success(t('Đăng nhập Google thành công!'));
         redirectUser(res.data.user.role);
     };
 
@@ -94,7 +97,7 @@ const LoginPage = () => {
                 setLinkToken(idToken);
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Lỗi đăng nhập Google');
+            toast.error(err.response?.data?.message || t('Lỗi đăng nhập Google'));
         }
     };
 
@@ -111,7 +114,7 @@ const LoginPage = () => {
             await finishGoogleLogin(linkToken, linkPassword);
             cancelLink();
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không thể liên kết tài khoản.');
+            toast.error(err.response?.data?.message || t('Không thể liên kết tài khoản.'));
         } finally {
             setLinking(false);
         }
@@ -122,44 +125,44 @@ const LoginPage = () => {
             <Modal show={Boolean(linkToken)} onHide={linking ? undefined : cancelLink}>
                 <Form onSubmit={handleLink}>
                     <Modal.Header closeButton={!linking}>
-                        <Modal.Title>Xác nhận liên kết Google</Modal.Title>
+                        <Modal.Title>{t("Xác nhận liên kết Google")}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                         <Form.Group controlId="google-link-password">
-                            <Form.Label>Mật khẩu tài khoản hiện tại</Form.Label>
+                            <Form.Label>{t("Mật khẩu tài khoản hiện tại")}</Form.Label>
                             <Form.Control type="password" autoComplete="current-password" required
                                 value={linkPassword} onChange={event => setLinkPassword(event.target.value)} />
                         </Form.Group>
                     </Modal.Body>
                     <Modal.Footer>
-                        <Button variant="secondary" onClick={cancelLink} disabled={linking}>Hủy</Button>
-                        <Button type="submit" disabled={linking}>Liên kết tài khoản</Button>
+                        <Button variant="secondary" onClick={cancelLink} disabled={linking}>{t("Hủy")}</Button>
+                        <Button type="submit" disabled={linking}>{t("Liên kết tài khoản")}</Button>
                     </Modal.Footer>
                 </Form>
             </Modal>
             <div className="login-container">
                 <div className="login-visual-side" style={{backgroundImage: `linear-gradient(0deg, rgba(14, 39, 30, 0.95) 0%, rgba(20, 53, 42, 0.48) 56%, rgba(20, 53, 42, 0.1) 100%),url("${import.meta.env.VITE_API_URL || ''}/uploads/seed/bun-cha.jpg")`}}>
                     <p>Viet Restaurant</p>
-                    <h1>Một bữa ngon,<br/>một buổi sum vầy.</h1>
+                    <h1>{t("Một bữa ngon,")}<br/>{t("một buổi sum vầy.")}</h1>
                 </div>
                 <div className="login-form-side">
                     <div className="form-content">
-                        <a href="/" className="auth-home"><ArrowLeft size={16} aria-hidden="true" /><span>Về trang chủ</span></a>
+                        <LanguageSwitch /><a href="/" className="auth-home"><ArrowLeft size={16} aria-hidden="true" /><span>{t("Về trang chủ")}</span></a>
                         <div className="form-header">
                             <h2 className="form-title">
-                                {isRegister ? 'Tạo tài khoản mới' : 'Chào bạn trở lại'}
+                                {isRegister ? t('Tạo tài khoản mới') : t('Chào bạn trở lại')}
                             </h2>
                             <p className="form-subtitle">
-                                {isRegister ? 'Lưu lịch đặt bàn và theo dõi những món bạn đã gọi.' : 'Đăng nhập vào Viet Restaurant.'}
+                                {isRegister ? t('Lưu lịch đặt bàn và theo dõi những món bạn đã gọi.') : t('Đăng nhập vào Viet Restaurant.')}
                             </p>
                         </div>
 
                         <Form onSubmit={handleSubmit}>
                             <Form.Group className="mb-4" controlId="login-name">
-                                <Form.Label className="custom-label">Tên tài khoản</Form.Label>
+                                <Form.Label className="custom-label">{t("Tên tài khoản")}</Form.Label>
                                 <Form.Control
                                     type="text" autoComplete="username"
-                                    placeholder="Tên tài khoản"
+                                    placeholder={t("Tên tài khoản")}
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
                                     className="custom-input"
@@ -167,8 +170,8 @@ const LoginPage = () => {
                                 />
                             </Form.Group>
                             <Form.Group className="mb-4" controlId="login-password">
-                                <button type="button" className="auth-link float-end" onClick={() => setReveal(!reveal)}>{reveal ? 'Ẩn' : 'Hiện'} mật khẩu</button>
-                                <Form.Label className="custom-label">Mật khẩu</Form.Label>
+                                <button type="button" className="auth-link float-end" onClick={() => setReveal(!reveal)}>{reveal ? t('Ẩn') : t('Hiện')} {t("mật khẩu")}</button>
+                                <Form.Label className="custom-label">{t("Mật khẩu")}</Form.Label>
                                 <Form.Control
                                     type={reveal ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'}
                                     placeholder="••••••••"
@@ -180,25 +183,25 @@ const LoginPage = () => {
                             </Form.Group>
 
                             <Button type="submit" className="btn-auth-submit">
-                                {isRegister ? 'Tạo tài khoản' : 'Đăng nhập'}
+                                {isRegister ? t('Tạo tài khoản') : t('Đăng nhập')}
                             </Button>
                         </Form>
 
                         <div className="auth-separator">
-                            <span>hoặc</span>
+                            <span>{t("hoặc")}</span>
                         </div>
 
                         <Button variant="light" className="btn-google-auth" onClick={handleGoogleLogin}>
                             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                                 <path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.2-1.5 3.6-5.5 3.6-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-2H12z" />
                             </svg>
-                            <span>Tiếp tục với Google</span>
+                            <span>{t("Tiếp tục với Google")}</span>
                         </Button>
 
                         <div className="auth-footer">
-                            <span className="text-muted">{isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}</span>
+                            <span className="text-muted">{isRegister ? t('Đã có tài khoản?') : t('Chưa có tài khoản?')}</span>
                             <button type="button" className="auth-link" onClick={() => { setReveal(false); setIsRegister(!isRegister); }}>
-                                {isRegister ? 'Đăng nhập' : 'Tạo tài khoản'}
+                                {isRegister ? t('Đăng nhập') : t('Tạo tài khoản')}
                             </button>
                         </div>
                     </div>

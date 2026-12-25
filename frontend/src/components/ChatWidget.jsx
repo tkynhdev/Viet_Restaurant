@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import { useState, useRef, useEffect } from 'react';
 import { Button, Form, InputGroup } from 'react-bootstrap';
 import axios from 'axios';
@@ -7,9 +8,10 @@ import { toast } from 'react-toastify';
 import './ChatWidget.css';
 
 const ChatWidget = () => {
+    useLocale();
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState([
-        { sender: 'bot', text: 'Bạn muốn tìm món hay đặt bàn? Mình có thể gợi ý món theo số người và ngân sách.' }
+        { sender: 'bot', text: t('Bạn muốn tìm món hay đặt bàn? Mình có thể gợi ý món theo số người và ngân sách.') }
     ]);
     const chatField = useRef(null);
     const [input, setInput] = useState('');
@@ -60,7 +62,7 @@ const ChatWidget = () => {
             try {
                 const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/menu`);
                 setMenuList(res.data);
-            } catch (err) { console.error("Lỗi load menu chat:", err); }
+            } catch (err) { console.error(t("Lỗi load menu chat:"), err); }
         };
         fetchMenu();
     }, []);
@@ -128,7 +130,7 @@ const ChatWidget = () => {
                             replyText = replyText.replace(jsonString, '').trim();
 
                             // Nếu xóa xong mà hết chữ, thì thêm câu mặc định
-                            if (!replyText) replyText = "Dạ, em đã thêm món vào giỏ hàng rồi ạ! Anh/chị kiểm tra nhé.";
+                            if (!replyText) replyText = t("Dạ, em đã thêm món vào giỏ hàng rồi ạ! Anh/chị kiểm tra nhé.");
                         }
                     }
                 }
@@ -143,7 +145,7 @@ const ChatWidget = () => {
             const reply = data?.reply || data?.message;
             setMessages(prev => [...prev, {
                 sender: 'bot',
-                text: typeof reply === 'string' ? reply : 'Không kết nối được với trợ lý AI. Bạn có thể thử lại hoặc dùng biểu mẫu đặt bàn.',
+                text: typeof reply === 'string' ? reply : t('Không kết nối được với trợ lý AI. Bạn có thể thử lại hoặc dùng biểu mẫu đặt bàn.'),
                 showBookingLink: data?.code === 'CHAT_UNAVAILABLE' || !err.response
             }]);
         } finally {
@@ -163,11 +165,11 @@ const ChatWidget = () => {
                 timeout: 15000
             });
             const { id, status } = data.data;
-            const label = { PENDING: 'chờ nhà hàng duyệt', CONFIRMED: 'đã được duyệt', REJECTED: 'đã bị từ chối', COMPLETED: 'đã hoàn tất' };
-            setMessages(prev => [...prev, { sender: 'bot', text: 'Yêu cầu đặt bàn #' + id + ' · ' + (label[status] || 'đã tiếp nhận') + '.' }]);
+            const label = { PENDING: t('chờ nhà hàng duyệt'), CONFIRMED: t('đã được duyệt'), REJECTED: t('đã bị từ chối'), COMPLETED: t('đã hoàn tất') };
+            setMessages(prev => [...prev, { sender: 'bot', text: t('Yêu cầu đặt bàn #') + id + ' · ' + (label[status] || t('đã tiếp nhận')) + '.' }]);
             setBooking(null);
         } catch (err) {
-            setBookingError(err.response?.data?.message || 'Chưa nhận được phản hồi. Bạn có thể xác nhận lại yêu cầu này.');
+            setBookingError(err.response?.data?.message || t('Chưa nhận được phản hồi. Bạn có thể xác nhận lại yêu cầu này.'));
         } finally {
             confirmingRef.current = false;
             setConfirming(false);
@@ -198,7 +200,7 @@ const ChatWidget = () => {
                         <text x="24" y="27.2" textAnchor="middle" fill="#0068FF" fontFamily="Arial, Helvetica, sans-serif" fontSize="12" fontWeight="800">Zalo</text>
                     </svg>
                 </a>
-                <a href="tel:0967877911" className="contact-btn btn-phone" title="Gọi ngay">
+                <a href="tel:0967877911" className="contact-btn btn-phone" title={t("Gọi ngay")}>
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M20.01 15.38c-1.23 0-2.42-.2-3.53-.56a.977.977 0 0 0-1.01.24l-1.57 1.97c-2.83-1.49-5.15-3.8-6.62-6.62l1.97-1.57c.23-.24.31-.56.25-.87-.36-1.11-.56-2.3-.56-3.53 0-.54-.45-.99-.99-.99H4.19C3.65 3.46 3 3.93 3 5.46c0 9.71 7.89 17.6 17.6 17.6 1.52 0 1.99-.65 1.99-1.19v-3.81c0-.54-.45-.99-.99-.99z" /></svg>
                 </a>
             </div>
@@ -211,11 +213,11 @@ const ChatWidget = () => {
                             <img src={BOT_AVATAR} alt="Bot" onError={handleBotAvatarError} />
                         </div>
                         <div className="header-text">
-                            <strong>Trợ lý Viet Restaurant</strong>
-                            <span>AI · Gợi ý món và đặt bàn</span>
+                            <strong>{t("Trợ lý Viet Restaurant")}</strong>
+                            <span>{t("AI · Gợi ý món và đặt bàn")}</span>
                         </div>
                     </div>
-                    <button aria-label="Đóng trợ lý" className="btn-close-chat" onClick={() => setIsOpen(false)}>
+                    <button aria-label={t("Đóng trợ lý")} className="btn-close-chat" onClick={() => setIsOpen(false)}>
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                     </button>
                 </div>
@@ -226,29 +228,29 @@ const ChatWidget = () => {
                             {msg.sender === 'bot' && <img src={BOT_AVATAR} className="bot-avatar-msg" alt="Bot" onError={handleBotAvatarError} />}
                             <div className={`msg-bubble ${msg.sender}`}>
                                 {msg.text}
-                                {msg.showBookingLink && <div className="mt-2"><a href="/#booking" onClick={() => setIsOpen(false)}>Mở biểu mẫu đặt bàn</a></div>}
+                                {msg.showBookingLink && <div className="mt-2"><a href="/#booking" onClick={() => setIsOpen(false)}>{t("Mở biểu mẫu đặt bàn")}</a></div>}
                             </div>
                         </div>
                     ))}
 
                     {messages.length === 1 && !isTyping && <div className="quick-prompts">
-                        {['Gợi ý món cho 4 người', 'Món dưới 100.000 đồng', 'Đặt bàn tối nay'].map(text =>
+                        {[t('Gợi ý món cho 4 người'), t('Món dưới 100.000 đồng'), t('Đặt bàn tối nay')].map(text =>
                             <button type="button" key={text} onClick={() => { setInput(text); chatField.current?.focus(); }}>{text}</button>)}
                     </div>}
                     {booking && <div className="msg-row bot">
                         <div className="msg-bubble bot">
-                            <strong>Thông tin đặt bàn</strong>
+                            <strong>{t("Thông tin đặt bàn")}</strong>
                             <div>{booking.name} · {booking.phone}</div>
-                            <div>{booking.people} khách</div>
-                            <div>{new Date(booking.date).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} (giờ Việt Nam)</div>
+                            <div>{booking.people} {t("khách")}</div>
+                            <div>{new Date(booking.date).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })} {t("(giờ Việt Nam)")}</div>
                             {bookingError && <p className="text-danger my-2" role="alert">{bookingError}</p>}
                             <div className="d-flex flex-wrap gap-2 mt-2">
-                                <Button size="sm" onClick={confirmBooking} disabled={confirming}>{confirming ? 'Đang gửi…' : 'Xác nhận đặt bàn'}</Button>
+                                <Button size="sm" onClick={confirmBooking} disabled={confirming}>{confirming ? t('Đang gửi…') : t('Xác nhận đặt bàn')}</Button>
                                 <Button size="sm" variant="outline-secondary" disabled={confirming} onClick={() => {
                                     setBooking(null);
                                     setBookingError('');
-                                    setMessages(prev => [...prev, { sender: 'bot', text: 'Bạn có thể gửi thông tin đã sửa trong tin nhắn tiếp theo nhé.' }]);
-                                }}>Sửa thông tin</Button>
+                                    setMessages(prev => [...prev, { sender: 'bot', text: t('Bạn có thể gửi thông tin đã sửa trong tin nhắn tiếp theo nhé.') }]);
+                                }}>{t("Sửa thông tin")}</Button>
                             </div>
                         </div>
                     </div>}
@@ -266,8 +268,8 @@ const ChatWidget = () => {
                 <div className="chat-footer">
                     <Form onSubmit={handleSend} className="w-100">
                         <InputGroup className="chat-input-group">
-                            <Form.Control ref={chatField} aria-label="Tin nhắn" className="chat-input" placeholder="Hỏi món ăn, đặt bàn..." value={input} onChange={e => setInput(e.target.value)} />
-                            <Button aria-label="Gửi tin nhắn" className="btn-send-chat" type="submit" disabled={isTyping || confirming || !sessionId}>
+                            <Form.Control ref={chatField} aria-label={t("Tin nhắn")} className="chat-input" placeholder={t("Hỏi món ăn, đặt bàn...")} value={input} onChange={e => setInput(e.target.value)} />
+                            <Button aria-label={t("Gửi tin nhắn")} className="btn-send-chat" type="submit" disabled={isTyping || confirming || !sessionId}>
                                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
                             </Button>
                         </InputGroup>
@@ -277,7 +279,7 @@ const ChatWidget = () => {
 
             {/* NÚT MỞ CHATBOT (GIỮ NGUYÊN) */}
             <button
-                aria-label="Mở trợ lý đặt bàn" aria-expanded={isOpen} className={`chat-toggle-btn ${isOpen ? 'hide' : ''}`}
+                aria-label={t("Mở trợ lý đặt bàn")} aria-expanded={isOpen} className={`chat-toggle-btn ${isOpen ? 'hide' : ''}`}
                 onClick={() => setIsOpen(true)}
             >
                 <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="white" stroke="currentColor" strokeWidth="0" strokeLinecap="round" strokeLinejoin="round"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z" /></svg>

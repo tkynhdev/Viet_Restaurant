@@ -1,3 +1,5 @@
+import { t, useLocale } from '../locale';
+import LanguageSwitch from '../components/LanguageSwitch';
 import BankTransfer from '../components/BankTransfer';
 import { canShowBankTransfer } from '../utils/bankTransfer';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -18,6 +20,7 @@ const STATUS_ICONS = {
 };
 
 const ProfilePage = () => {
+    useLocale();
     const [myBookings, setMyBookings] = useState([]);
     const [myOrders, setMyOrders] = useState([]);
     const [waitingVnpay, setWaitingVnpay] = useState(null);
@@ -41,7 +44,7 @@ const ProfilePage = () => {
             const { data } = await axios.get(reviewApi + '/mine', reviewAuth());
             const previous = data.find(item => item.menuId === menu.id);
             setReview({ menu, rating: previous?.rating ?? 5, comment: previous?.comment ?? '' });
-        } catch (err) { toast.error(err.response?.data?.message || 'Không tải được đánh giá.'); }
+        } catch (err) { toast.error(err.response?.data?.message || t('Không tải được đánh giá.')); }
     };
 
     const saveReview = async event => {
@@ -50,9 +53,9 @@ const ProfilePage = () => {
         try {
             await axios.put(reviewApi + '/' + review.menu.id, { rating: review.rating, comment: review.comment }, reviewAuth());
             setReview(null);
-            toast.success('Đã lưu đánh giá.');
+            toast.success(t('Đã lưu đánh giá.'));
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không lưu được đánh giá.');
+            toast.error(err.response?.data?.message || t('Không lưu được đánh giá.'));
         } finally { setSavingReview(false); }
     };
 
@@ -96,7 +99,7 @@ const ProfilePage = () => {
                 navigate('/login', { replace: true, state: { from: '/profile' } });
                 return;
             }
-            setHistoryError('Không tải được lịch sử đơn hàng và đặt bàn.');
+            setHistoryError(t('Không tải được lịch sử đơn hàng và đặt bàn.'));
         }
     }, [navigate]);
 
@@ -106,7 +109,7 @@ const ProfilePage = () => {
 
         if (userId) {
             const handleUpdate = () => {
-                toast.info('Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!');
+                toast.info(t('Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!'));
                 fetchData();
             };
 
@@ -130,7 +133,7 @@ const ProfilePage = () => {
         try {
             window.location.assign(await requestVnpayUrl(order));
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không mở được VNPAY. Vui lòng thử lại.');
+            toast.error(err.response?.data?.message || t('Không mở được VNPAY. Vui lòng thử lại.'));
         } finally {
             setWaitingVnpay(null);
         }
@@ -139,7 +142,7 @@ const ProfilePage = () => {
     const handleChangePassword = async (e) => {
         e.preventDefault();
         if (passwordData.newPassword !== passwordData.confirmPassword) {
-            return toast.error('Mật khẩu mới không khớp!');
+            return toast.error(t('Mật khẩu mới không khớp!'));
         }
         try {
             const token = localStorage.getItem('token');
@@ -147,11 +150,11 @@ const ProfilePage = () => {
                 { oldPassword: passwordData.oldPassword, newPassword: passwordData.newPassword },
                 { headers: { Authorization: `Bearer ${token}` } }
             );
-            toast.success('Đổi mật khẩu thành công!');
+            toast.success(t('Đổi mật khẩu thành công!'));
             setShowChangePasswordModal(false);
             setPasswordData({ oldPassword: '', newPassword: '', confirmPassword: '' });
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Có lỗi xảy ra');
+            toast.error(err.response?.data?.message || t('Có lỗi xảy ra'));
         }
     };
 
@@ -163,38 +166,38 @@ const ProfilePage = () => {
         <div className="profile-page-wrapper">
             {review && <Modal show onHide={() => !savingReview && setReview(null)}>
                 <Form onSubmit={saveReview}>
-                    <Modal.Header closeButton={!savingReview}><Modal.Title>Đánh giá {review.menu.name}</Modal.Title></Modal.Header>
+                    <Modal.Header closeButton={!savingReview}><Modal.Title>{t("Đánh giá")} {review.menu.name}</Modal.Title></Modal.Header>
                     <Modal.Body>
-                        <Form.Group controlId="review-rating"><Form.Label>Điểm</Form.Label>
+                        <Form.Group controlId="review-rating"><Form.Label>{t("Điểm")}</Form.Label>
                             <Form.Select value={review.rating} onChange={e => setReview({ ...review, rating: Number(e.target.value) })}>
                                 {[5, 4, 3, 2, 1].map(value => <option key={value} value={value}>{value} sao</option>)}
                             </Form.Select></Form.Group>
-                        <Form.Group controlId="review-comment" className="mt-3"><Form.Label>Nhận xét</Form.Label>
+                        <Form.Group controlId="review-comment" className="mt-3"><Form.Label>{t("Nhận xét")}</Form.Label>
                             <Form.Control as="textarea" maxLength={500} value={review.comment} onChange={e => setReview({ ...review, comment: e.target.value })} />
                         </Form.Group>
                     </Modal.Body>
-                    <Modal.Footer><Button type="submit" disabled={savingReview}>Lưu đánh giá</Button></Modal.Footer>
+                    <Modal.Footer><Button type="submit" disabled={savingReview}>{t("Lưu đánh giá")}</Button></Modal.Footer>
                 </Form>
             </Modal>}
             {bankOrder && <Modal show centered onHide={() => setBankOrderId(null)}>
-                <Modal.Header closeButton><Modal.Title>VietQR · Đơn #{bankOrder.id}</Modal.Title></Modal.Header>
+                <Modal.Header closeButton><Modal.Title>{t("VietQR · Đơn #")}{bankOrder.id}</Modal.Title></Modal.Header>
                 <Modal.Body><BankTransfer key={bankOrder.id} order={bankOrder} /></Modal.Body>
             </Modal>}
             {showMomo && <Modal show onHide={() => setShowMomo(null)}>
-                <Modal.Header closeButton><Modal.Title>Thanh toán MoMo · Đơn #{showMomo.id}</Modal.Title></Modal.Header>
+                <Modal.Header closeButton><Modal.Title>{t("Thanh toán MoMo · Đơn #")}{showMomo.id}</Modal.Title></Modal.Header>
                 <Modal.Body>
-                    <p>Số nhận <strong>{momoRecipient}</strong></p>
-                    <p>Số tiền <strong>{showMomo.totalPrice.toLocaleString('vi-VN')} ₫</strong></p>
-                    <p>Nội dung <strong>ORDER {showMomo.id}</strong></p>
-                    <p className="mb-0">Nhà hàng sẽ xác nhận sau khi nhận tiền.</p>
+                    <p>{t("Số nhận")} <strong>{momoRecipient}</strong></p>
+                    <p>{t("Số tiền")} <strong>{showMomo.totalPrice.toLocaleString('vi-VN')} ₫</strong></p>
+                    <p>{t("Nội dung")} <strong>ORDER {showMomo.id}</strong></p>
+                    <p className="mb-0">{t("Nhà hàng sẽ xác nhận sau khi nhận tiền.")}</p>
                 </Modal.Body>
             </Modal>}
             {/* Header */}
             <div className="profile-header">
                 <Container className="d-flex justify-content-between align-items-center">
-                    <div><small>VIET RESTAURANT</small><h1 className="profile-title">Hồ sơ của tôi</h1></div>
+                    <LanguageSwitch /><div><small>VIET RESTAURANT</small><h1 className="profile-title">{t("Hồ sơ của tôi")}</h1></div>
                     <button className="btn-back-home" onClick={() => navigate('/')}>
-                        <ArrowLeft size={16} aria-hidden="true" /><span>Về trang chủ</span>
+                        <ArrowLeft size={16} aria-hidden="true" /><span>{t("Về trang chủ")}</span>
                     </button>
                 </Container>
             </div>
@@ -209,14 +212,14 @@ const ProfilePage = () => {
                                     <span>{user.username ? user.username.charAt(0).toUpperCase() : 'U'}</span>
                                 </div>
                                 <h5 className="user-name">{user.username}</h5>
-                                <p className="user-email">{user.email || 'Chưa liên kết email'}</p>
+                                <p className="user-email">{user.email || t('Chưa liên kết email')}</p>
                                 <span className={`user-role-badge role-${user.role?.toLowerCase()}`}>
-                                    {{ CUSTOMER: 'Khách hàng', STAFF: 'Nhân viên', CASHIER: 'Thu ngân', ADMIN: 'Quản trị viên', CHEF: 'Đầu bếp' }[user.role] || user.role}
+                                    {{ CUSTOMER: t('Khách hàng'), STAFF: t('Nhân viên'), CASHIER: t('Thu ngân'), ADMIN: t('Quản trị viên'), CHEF: t('Đầu bếp') }[user.role] || user.role}
                                 </span>
 
                                 <div className="user-actions">
                                     <Button className="btn-change-pass" onClick={() => setShowChangePasswordModal(true)}>
-                                        <KeyRound size={16} aria-hidden="true" /><span>Đổi mật khẩu</span>
+                                        <KeyRound size={16} aria-hidden="true" /><span>{t("Đổi mật khẩu")}</span>
                                     </Button>
                                 </div>
                             </Card.Body>
@@ -226,33 +229,33 @@ const ProfilePage = () => {
                     {/* Cột phải: Lịch sử */}
                     <Col lg={9}>
                         <div className="profile-shortcuts">
-                            <a href="/#menu">Xem thực đơn <span aria-hidden="true">→</span></a>
-                            <a href="/#booking">Đặt bàn <span aria-hidden="true">→</span></a>
-                            <a href="/cart">Giỏ hàng <span aria-hidden="true">→</span></a>
+                            <a href="/#menu">{t("Xem thực đơn")} <span aria-hidden="true">→</span></a>
+                            <a href="/#booking">{t("Đặt bàn")} <span aria-hidden="true">→</span></a>
+                            <a href="/cart">{t("Giỏ hàng")} <span aria-hidden="true">→</span></a>
                         </div>
                         <Card className="history-card">
                             <Card.Body>
                                 {historyError && <p role="alert" className="alert alert-danger">{historyError}
-                                    <Button variant="link" onClick={fetchData}>Thử lại</Button></p>}
-                                {!historyReady && !historyError && <p role="status">Đang tải đơn hàng và lịch đặt bàn…</p>}
+                                    <Button variant="link" onClick={fetchData}>{t("Thử lại")}</Button></p>}
+                                {!historyReady && !historyError && <p role="status">{t("Đang tải đơn hàng và lịch đặt bàn…")}</p>}
                                 {historyReady && <Tabs defaultActiveKey="orders" className="custom-tabs mb-4">
                                     {/* TAB ĐƠN HÀNG */}
-                                    <Tab eventKey="orders" title={<>Đơn hàng <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
+                                    <Tab eventKey="orders" title={<>{t("Đơn hàng")} <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
                                         {myOrders.length === 0 ? (
                                             <div className="empty-state">
                                                 <img alt="" src={(import.meta.env.VITE_API_URL || '') + '/uploads/seed/pho-bo.jpg'} />
-                                                <p>Bạn chưa có đơn hàng nào.</p><a href="/#menu">Chọn món đầu tiên →</a>
+                                                <p>{t("Bạn chưa có đơn hàng nào.")}</p><a href="/#menu">{t("Chọn món đầu tiên →")}</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
                                                 <Table hover className="history-table align-middle order-history">
                                                     <thead>
                                                         <tr>
-                                                            <th>Mã đơn</th>
-                                                            <th>Ngày đặt</th>
-                                                            <th>Tổng tiền</th>
-                                                            <th>Trạng thái</th>
-                                                            <th>Chi tiết món</th>
+                                                            <th>{t("Mã đơn")}</th>
+                                                            <th>{t("Ngày đặt")}</th>
+                                                            <th>{t("Tổng tiền")}</th>
+                                                            <th>{t("Trạng thái")}</th>
+                                                            <th>{t("Chi tiết món")}</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -279,12 +282,12 @@ const ProfilePage = () => {
                                                                         <div className="status-actions">
                                                                             {order.paymentMethod === 'VNPAY' && <Button size="sm" variant="outline-primary"
                                                                                 disabled={waitingVnpay !== null} onClick={() => retryVnpay(order)}>
-                                                                                {waitingVnpay === order.id ? 'Đang mở…' : 'Thanh toán VNPAY'}
+                                                                                {waitingVnpay === order.id ? t('Đang mở…') : t('Thanh toán VNPAY')}
                                                                             </Button>}
                                                                             {canShowBankTransfer(order) && <Button size="sm" variant="outline-primary"
-                                                                                onClick={() => setBankOrderId(order.id)}>Xem mã VietQR</Button>}
+                                                                                onClick={() => setBankOrderId(order.id)}>{t("Xem mã VietQR")}</Button>}
                                                                             {order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && <Button size="sm" variant="outline-secondary"
-                                                                                onClick={() => setShowMomo(order)}>Xem thông tin MoMo</Button>}
+                                                                                onClick={() => setShowMomo(order)}>{t("Xem thông tin MoMo")}</Button>}
                                                                         </div>
                                                                     )}
                                                                 </td>
@@ -292,9 +295,9 @@ const ProfilePage = () => {
                                                                     <ul className="item-list">
                                                                         {order.items.map((item, idx) => (
                                                                             <li key={idx}>
-                                                                                <span className="item-qty">{item.quantity}x</span> {item.menu?.name || 'Món đã xóa'}
+                                                                                <span className="item-qty">{item.quantity}x</span> {item.menu?.name || t('Món đã xóa')}
                                                                                 {user.role === 'CUSTOMER' && order.orderStatus === 'COMPLETED' && item.menu && (
-                                                                                    <Button variant="link" size="sm" onClick={() => openReview(item.menu)}>Đánh giá</Button>
+                                                                                    <Button variant="link" size="sm" onClick={() => openReview(item.menu)}>{t("Đánh giá")}</Button>
                                                                                 )}
                                                                             </li>
                                                                         ))}
@@ -310,20 +313,20 @@ const ProfilePage = () => {
                                     </Tab>
 
                                     {/* TAB ĐẶT BÀN */}
-                                    <Tab eventKey="bookings" title={<>Lịch đặt bàn <Badge bg="secondary" pill>{myBookings.length}</Badge></>}>
+                                    <Tab eventKey="bookings" title={<>{t("Lịch đặt bàn")} <Badge bg="secondary" pill>{myBookings.length}</Badge></>}>
                                         {myBookings.length === 0 ? (
                                             <div className="empty-state">
                                                 <CalendarX size={44} className="mb-2 text-secondary" aria-hidden="true" />
-                                                <p>Bạn chưa đặt bàn lần nào.</p><a href="/#booking">Đặt bàn ngay →</a>
+                                                <p>{t("Bạn chưa đặt bàn lần nào.")}</p><a href="/#booking">{t("Đặt bàn ngay →")}</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
                                                 <Table hover className="history-table align-middle booking-history">
                                                     <thead>
                                                         <tr>
-                                                            <th>Thời gian đến</th>
-                                                            <th>Số khách</th>
-                                                            <th>Trạng thái</th>
+                                                            <th>{t("Thời gian đến")}</th>
+                                                            <th>{t("Số khách")}</th>
+                                                            <th>{t("Trạng thái")}</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -356,26 +359,26 @@ const ProfilePage = () => {
             {/* Modal đổi mật khẩu */}
             <Modal show={showChangePasswordModal} onHide={() => setShowChangePasswordModal(false)} centered className="modal-custom">
                 <Modal.Header closeButton>
-                    <Modal.Title>Đổi mật khẩu bảo mật</Modal.Title>
+                    <Modal.Title>{t("Đổi mật khẩu bảo mật")}</Modal.Title>
                 </Modal.Header>
                 <Form onSubmit={handleChangePassword}>
                     <Modal.Body>
                         <Form.Group className="mb-3">
-                            <Form.Label>Mật khẩu hiện tại</Form.Label>
+                            <Form.Label>{t("Mật khẩu hiện tại")}</Form.Label>
                             <Form.Control type="password" name="oldPassword" value={passwordData.oldPassword} onChange={handleInputChange} required className="form-control-custom" />
                         </Form.Group>
                         <Form.Group className="mb-3">
-                            <Form.Label>Mật khẩu mới</Form.Label>
+                            <Form.Label>{t("Mật khẩu mới")}</Form.Label>
                             <Form.Control type="password" name="newPassword" value={passwordData.newPassword} onChange={handleInputChange} required className="form-control-custom" />
                         </Form.Group>
                         <Form.Group className="mb-3">
-                            <Form.Label>Xác nhận mật khẩu mới</Form.Label>
+                            <Form.Label>{t("Xác nhận mật khẩu mới")}</Form.Label>
                             <Form.Control type="password" name="confirmPassword" value={passwordData.confirmPassword} onChange={handleInputChange} required className="form-control-custom" />
                         </Form.Group>
                     </Modal.Body>
                     <Modal.Footer>
-                        <Button variant="light" onClick={() => setShowChangePasswordModal(false)}>Hủy bỏ</Button>
-                        <Button className="btn-save-pass" type="submit">Cập nhật mật khẩu</Button>
+                        <Button variant="light" onClick={() => setShowChangePasswordModal(false)}>{t("Hủy bỏ")}</Button>
+                        <Button className="btn-save-pass" type="submit">{t("Cập nhật mật khẩu")}</Button>
                     </Modal.Footer>
                 </Form>
             </Modal>

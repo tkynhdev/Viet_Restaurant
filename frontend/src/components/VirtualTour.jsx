@@ -1,3 +1,4 @@
+import { t } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import './VirtualTour.css'; // Import file CSS vừa tạo
 
@@ -32,8 +33,8 @@ const VirtualTour = () => {
         loadTour().then(() => active && setState('ready'), () => active && setState('error'));
         return () => { active = false; };
     }, []);
-    if (state === 'error') return <p role="alert">Không tải được tour 360°. Hãy đóng và mở lại để thử lại.</p>;
-    if (state === 'loading') return <p role="status">Đang tải tour 360°…</p>;
+    if (state === 'error') return <p role="alert">{t("Không tải được tour 360°. Hãy đóng và mở lại để thử lại.")}</p>;
+    if (state === 'loading') return <p role="status">{t("Đang tải tour 360°…")}</p>;
     return <TourViewer />;
 };
 
@@ -57,7 +58,7 @@ const TourViewer = () => {
                 "scenes": {
                     // --- CẢNH 1: CỔNG VÀO ---
                     "entrance": {
-                        "title": "Sảnh Chính & Cổng Vào",
+                        "title": t("Sảnh Chính & Cổng Vào"),
                         "hfov": 110,
                         "pitch": -3,
                         "yaw": 117,
@@ -68,7 +69,7 @@ const TourViewer = () => {
                                 "pitch": -2.1,
                                 "yaw": 132.9,
                                 "type": "scene",
-                                "text": "Đi vào Khu Bàn Tiệc",
+                                "text": t("Đi vào Khu Bàn Tiệc"),
                                 "sceneId": "dining"
                             }
                         ]
@@ -76,7 +77,7 @@ const TourViewer = () => {
 
                     // --- CẢNH 2: BÀN TIỆC (Trung tâm) ---
                     "dining": {
-                        "title": "Khu Vực Bàn Tiệc Chung",
+                        "title": t("Khu Vực Bàn Tiệc Chung"),
                         "hfov": 110,
                         "yaw": 5,
                         "type": "equirectangular",
@@ -86,7 +87,7 @@ const TourViewer = () => {
                                 "pitch": -0.6,
                                 "yaw": 37.1,
                                 "type": "scene",
-                                "text": "Ra lại Cổng chính",
+                                "text": t("Ra lại Cổng chính"),
                                 "sceneId": "entrance"
                             },
                             {
@@ -94,7 +95,7 @@ const TourViewer = () => {
                                 "pitch": 10,
                                 "yaw": 180,
                                 "type": "scene",
-                                "text": "Vào Phòng VIP", // Dẫn sang cảnh 3
+                                "text": t("Vào Phòng VIP"), // Dẫn sang cảnh 3
                                 "sceneId": "vip"
                             }
                         ]
@@ -102,7 +103,7 @@ const TourViewer = () => {
 
                     // --- CẢNH 3: PHÒNG VIP (MỚI) ---
                     "vip": {
-                        "title": "Phòng VIP Sang Trọng",
+                        "title": t("Phòng VIP Sang Trọng"),
                         "hfov": 100,
                         "yaw": 0,
                         "type": "equirectangular",
@@ -112,7 +113,7 @@ const TourViewer = () => {
                                 "pitch": 0,    
                                 "yaw": 180, 
                                 "type": "scene",
-                                "text": "Trở ra Bàn tiệc chung",
+                                "text": t("Trở ra Bàn tiệc chung"),
                                 "sceneId": "dining"
                             }
                         ]

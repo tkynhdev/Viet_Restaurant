@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 // 1. THÊM IMPORT CẦN THIẾT CHO AI VÀ UI
@@ -52,14 +53,14 @@ function RevenueDetails({ report }) {
     const labels = trend.map(point => date.format(new Date(point.start)));
     return <div className="report-pair">
         <section>
-            <h3>Diễn biến doanh thu</h3>
-            <p>{hours < 24 ? 'Mỗi 2 giờ' : hours === 24 ? 'Theo ngày' : 'Mỗi ' + hours / 24 + ' ngày'} · Kỳ trước {amount.format(previousRevenue)}</p>
+            <h3>{t("Diễn biến doanh thu")}</h3>
+            <p>{hours < 24 ? t('Mỗi 2 giờ') : hours === 24 ? t('Theo ngày') : t('Mỗi ') + hours / 24 + t(' ngày')} {t("· Kỳ trước")} {amount.format(previousRevenue)}</p>
             <strong className={delta < 0 ? 'text-danger' : 'text-success'}>
-                {delta === 0 ? 'Không đổi' : (delta > 0 ? 'Tăng ' : 'Giảm ') + amount.format(Math.abs(delta))} so với kỳ liền trước
+                {delta === 0 ? t('Không đổi') : (delta > 0 ? t('Tăng ') : t('Giảm ')) + amount.format(Math.abs(delta))} {t("so với kỳ liền trước")}
             </strong>
             {totalRevenue > 0 ? <div className="trend-chart">
-                <Bar aria-label="Doanh thu theo thời gian" data={{ labels, datasets: [{
-                    label: 'Doanh thu', data: trend.map(point => point.revenue),
+                <Bar aria-label={t("Doanh thu theo thời gian")} data={{ labels, datasets: [{
+                    label: t('Doanh thu'), data: trend.map(point => point.revenue),
                     backgroundColor: '#b84312', hoverBackgroundColor: '#96350c', maxBarThickness: 28, borderRadius: 5
                 }] }} options={{
                     maintainAspectRatio: false,
@@ -79,14 +80,14 @@ function RevenueDetails({ report }) {
                     scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, color: '#4a5d55' } },
                         y: { beginAtZero: true, grid: { color: '#e9efec' }, ticks: { maxTicksLimit: 4, color: '#4a5d55', callback: n => Intl.NumberFormat('vi-VN', { notation: 'compact' }).format(n) } } }
                 }} />
-            </div> : <p className="mt-4">Chưa phát sinh doanh thu trong kỳ.</p>}
+            </div> : <p className="mt-4">{t("Chưa phát sinh doanh thu trong kỳ.")}</p>}
         </section>
         <section>
-            <h3>Phương thức thanh toán</h3>
-            <p>Tỷ lệ theo số đơn đã thu đủ</p>
-            {!totalOrders && <p>Chưa có đơn đã thu đủ.</p>}
+            <h3>{t("Phương thức thanh toán")}</h3>
+            <p>{t("Tỷ lệ theo số đơn đã thu đủ")}</p>
+            {!totalOrders && <p>{t("Chưa có đơn đã thu đủ.")}</p>}
             {totalOrders > 0 && <div className="payment-donut15" aria-hidden="true">
-                <Doughnut data={{ labels: methodRows.map(([code]) => methodName(code)), datasets: [{
+                <Doughnut data={{ labels: methodRows.map(([code]) => t(methodName(code))), datasets: [{
                     data: methodRows.map(([, count]) => count), backgroundColor: paymentColors, borderWidth: 2, borderColor: '#ffffff'
                 }] }} options={{
                     animation: false,
@@ -101,7 +102,7 @@ function RevenueDetails({ report }) {
                             padding: 10,
                             cornerRadius: 8,
                             callbacks: {
-                                label: context => `${context.label}: ${context.parsed} đơn`
+                                label: context => `${context.label}: ${context.parsed} ${t('đơn')}`
                             }
                         }
                     }
@@ -109,8 +110,8 @@ function RevenueDetails({ report }) {
             </div>}
             <ul className="methods15">
                 {methodRows.map(([code, count], index) => <li key={code}>
-                    <span><i aria-hidden="true" style={{ background:paymentColors[index % paymentColors.length] }} />{methodName(code)}</span>
-                    <strong>{count} đơn · {Math.round(100 * count / totalOrders)}%</strong>
+                    <span><i aria-hidden="true" style={{ background:paymentColors[index % paymentColors.length] }} />{t(methodName(code))}</span>
+                    <strong>{count} {t("đơn ·")} {Math.round(100 * count / totalOrders)}%</strong>
                 </li>)}
             </ul>
         </section>
@@ -118,6 +119,7 @@ function RevenueDetails({ report }) {
 }
 
 const DashboardPage = () => {
+    useLocale();
     // --- STATE CŨ (GIỮ NGUYÊN) ---
     const [report, setReport] = useState({ totalRevenue: 0, totalOrders: 0 });
     const [topDishes, setTopDishes] = useState([]);
@@ -198,10 +200,10 @@ const DashboardPage = () => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reports/forecast`, config);
             setAiForecast(res.data);
-            if (!res.data.message) toast.success("AI đã phân tích xong!");
+            if (!res.data.message) toast.success(t("AI đã phân tích xong!"));
         } catch (err) {
             console.error(err);
-            toast.error("Lỗi khi gọi AI dự báo: " + (err.response?.data?.message || err.message));
+            toast.error(t("Lỗi khi gọi AI dự báo: ") + (err.response?.data?.message || err.message));
         } finally {
             setLoadingAI(false);
         }
@@ -212,18 +214,18 @@ const DashboardPage = () => {
             <MyNavbar />
             <Container className="dashboard-container">
                 <div className="dashboard-header">
-                    <h1 className="page-title">Tổng quan nhà hàng</h1>
-                    <Button size="sm" variant="outline-secondary" onClick={() => setReload(value => value + 1)}>Làm mới số liệu</Button>
+                    <h1 className="page-title">{t("Tổng quan nhà hàng")}</h1>
+                    <Button size="sm" variant="outline-secondary" onClick={() => setReload(value => value + 1)}>{t("Làm mới số liệu")}</Button>
                     <span className="current-date">{new Date().toLocaleDateString('vi-VN', { timeZone })}</span>
                 </div>
 
-                {overviewError && <Alert variant="danger">{overviewError} <Button variant="link" onClick={() => setReload(value => value + 1)}>Thử lại</Button></Alert>}
-                <Row xs={2} lg={4} className="g-3 mb-4" aria-label="Tình hình trong ca">
+                {overviewError && <Alert variant="danger">{t(overviewError)} <Button variant="link" onClick={() => setReload(value => value + 1)}>{t("Thử lại")}</Button></Alert>}
+                <Row xs={2} lg={4} className="g-3 mb-4" aria-label={t("Tình hình trong ca")}>
                     {[
-                        { label: 'Đơn cần xử lý', value: overview?.orders, href: '/admin/orders' },
-                        { label: 'Đặt bàn hôm nay', value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today' },
-                        { label: 'Bàn đang phục vụ', value: overview?.tables, detail: overview?.freeTables !== undefined ? overview.freeTables + ' bàn trống' : undefined, href: '/tables?status=OCCUPIED' },
-                        { label: 'Doanh thu hôm nay', value: overview && amount.format(overview.revenue), href: '#sales-report' }
+                        { label: t('Đơn cần xử lý'), value: overview?.orders, href: '/admin/orders' },
+                        { label: t('Đặt bàn hôm nay'), value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today' },
+                        { label: t('Bàn đang phục vụ'), value: overview?.tables, detail: overview?.freeTables !== undefined ? overview.freeTables + t(' bàn trống') : undefined, href: '/tables?status=OCCUPIED' },
+                        { label: t('Doanh thu hôm nay'), value: overview && amount.format(overview.revenue), href: '#sales-report' }
                     ].map(({ label, value, href, detail }) => {
                         const overviewLoading = !overview && !overviewError;
                         return (
@@ -234,7 +236,7 @@ const DashboardPage = () => {
                                     {overviewLoading ? (
                                         <div className="mt-1" role="status">
                                             <span className="dash-skeleton dash-skeleton-kpi" aria-hidden="true" />
-                                            <span className="visually-hidden">Đang tải {label}</span>
+                                            <span className="visually-hidden">{t("Đang tải")} {label}</span>
                                         </div>
                                     ) : href.startsWith('#') ?
                                         <a href={href} className="fs-4 fw-bold stretched-link" onClick={() => setDateRange({ from: getTodayString(), to: getTodayString() })} aria-label={label}>{value ?? '—'}</a> :
@@ -249,18 +251,18 @@ const DashboardPage = () => {
 
                 {/* BỘ LỌC NGÀY (GIỮ NGUYÊN) */}
                 <div className="filter-panel" id="sales-report">
-                    <h2 className="h5 filter-title">Báo cáo bán hàng</h2>
-                    <div className="range-presets15" aria-label="Khoảng ngày nhanh">
+                    <h2 className="h5 filter-title">{t("Báo cáo bán hàng")}</h2>
+                    <div className="range-presets15" aria-label={t("Khoảng ngày nhanh")}>
                         {periodOptions.map(([key, label]) => {
                             const range = rangeFor(key);
                             return <Button key={key} variant="light" size="sm"
                                 aria-pressed={dateRange.from === range.from && dateRange.to === range.to}
-                                onClick={() => setDateRange(range)}>{label}</Button>;
+                                onClick={() => setDateRange(range)}>{t(label)}</Button>;
                         })}
                     </div>
                     <div className="filter-inputs">
                         <Form.Group className="date-input-group" controlId="report-from">
-                            <Form.Label>Từ ngày</Form.Label>
+                            <Form.Label>{t("Từ ngày")}</Form.Label>
                             <Form.Control
                                 type="date"
                                 className="custom-date-control"
@@ -270,7 +272,7 @@ const DashboardPage = () => {
                         </Form.Group>
                         <div className="date-arrow" aria-hidden="true"><ArrowRight size={18} /></div>
                         <Form.Group className="date-input-group" controlId="report-to">
-                            <Form.Label>Đến ngày</Form.Label>
+                            <Form.Label>{t("Đến ngày")}</Form.Label>
                             <Form.Control
                                 type="date"
                                 className="custom-date-control"
@@ -282,12 +284,12 @@ const DashboardPage = () => {
                 </div>
 
                 {!dateRange.from || !dateRange.to || dateRange.from > dateRange.to ? (
-                    <Alert variant="warning">Chọn ngày bắt đầu và ngày kết thúc theo đúng thứ tự.</Alert>
+                    <Alert variant="warning">{t("Chọn ngày bắt đầu và ngày kết thúc theo đúng thứ tự.")}</Alert>
                 ) : reportError ? (
-                    <Alert variant="danger">{reportError} <Button variant="link" onClick={() => setReload(value => value + 1)}>Thử lại</Button></Alert>
+                    <Alert variant="danger">{t(reportError)} <Button variant="link" onClick={() => setReload(value => value + 1)}>{t("Thử lại")}</Button></Alert>
                 ) : loading ? (
-                    <div role="status" aria-label="Đang tổng hợp số liệu báo cáo">
-                        <span className="visually-hidden">Đang tổng hợp số liệu…</span>
+                    <div role="status" aria-label={t("Đang tổng hợp số liệu báo cáo")}>
+                        <span className="visually-hidden">{t("Đang tổng hợp số liệu…")}</span>
                         <div className="stats-grid" aria-hidden="true">
                             <div className="stat-card stat-skeleton">
                                 <div className="dash-skeleton dash-skeleton-sm" />
@@ -320,21 +322,21 @@ const DashboardPage = () => {
                         <div className="stats-grid">
                             <div className="stat-card revenue-card">
                                 <div className="stat-content">
-                                    <h4 className="stat-title">Tổng doanh thu</h4>
+                                    <h4 className="stat-title">{t("Tổng doanh thu")}</h4>
                                     <h2 className="stat-value">{report.totalRevenue.toLocaleString('vi-VN')} <span className="currency">đ</span></h2>
                                     <p className="stat-desc">{report.previousRevenue > 0 ?
-                                        new Intl.NumberFormat('vi-VN', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format((report.totalRevenue - report.previousRevenue) / report.previousRevenue) + ' so với kỳ trước'
-                                        : 'Kỳ trước ' + amount.format(report.previousRevenue ?? 0)}</p>
-                                    <p className="stat-desc">Theo từng lần thu, kể cả thu một phần (giờ Việt Nam)
-                                        {report.estimatedOrders > 0 && <span className="d-block">{report.estimatedOrders} đơn cũ dùng ngày tạo vì thiếu giờ thu.</span>}</p>
+                                        new Intl.NumberFormat('vi-VN', { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: 1 }).format((report.totalRevenue - report.previousRevenue) / report.previousRevenue) + t(' so với kỳ trước')
+                                        : t('Kỳ trước ') + amount.format(report.previousRevenue ?? 0)}</p>
+                                    <p className="stat-desc">{t("Theo từng lần thu, kể cả thu một phần (giờ Việt Nam)")}
+                                        {report.estimatedOrders > 0 && <span className="d-block">{report.estimatedOrders} {t("đơn cũ dùng ngày tạo vì thiếu giờ thu.")}</span>}</p>
                                 </div>
                             </div>
 
                             <div className="stat-card orders-card">
                                 <div className="stat-content">
-                                    <h4 className="stat-title">Đơn đã thu đủ</h4>
-                                    <h2 className="stat-value">{report.totalOrders} <span className="unit">đơn</span></h2>
-                                    <p className="stat-desc">Mỗi đơn tính một lần vào ngày thu đủ</p>
+                                    <h4 className="stat-title">{t("Đơn đã thu đủ")}</h4>
+                                    <h2 className="stat-value">{report.totalOrders} <span className="unit">{t("đơn")}</span></h2>
+                                    <p className="stat-desc">{t("Mỗi đơn tính một lần vào ngày thu đủ")}</p>
                                 </div>
                             </div>
                         </div>
@@ -342,23 +344,23 @@ const DashboardPage = () => {
                         <RevenueDetails report={report} />
                         <div className="report-pair">
                             <section>
-                                <div className="dashboard-list-title"><h3>Đơn mới nhất</h3><Link to="/admin/orders?view=all">Xem đơn hàng</Link></div>
-                                {!overview?.recentOrders?.length ? <p>{overviewError ? 'Chưa tải được đơn hàng.' : overview ? 'Chưa có đơn hàng.' : 'Đang tải đơn hàng…'}</p> :
+                                <div className="dashboard-list-title"><h3>{t("Đơn mới nhất")}</h3><Link to="/admin/orders?view=all">{t("Xem đơn hàng")}</Link></div>
+                                {!overview?.recentOrders?.length ? <p>{overviewError ? t('Chưa tải được đơn hàng.') : overview ? t('Chưa có đơn hàng.') : t('Đang tải đơn hàng…')}</p> :
                                     <ul className="dashboard-list15">{overview.recentOrders.map(order =>
-                                        <li key={order.id}><Link to={'/admin/orders?order=' + order.id}>Đơn #{order.id}</Link>
-                                            <span>{orderStatuses[order.orderStatus] || order.orderStatus} · {order.paymentStatus === 'PAID' ? 'Đã thu' : order.paymentStatus === 'FAILED' ? 'Thu thất bại' : 'Chưa thu đủ'}</span>
+                                        <li key={order.id}><Link to={'/admin/orders?order=' + order.id}>{t("Đơn #")}{order.id}</Link>
+                                            <span>{t(orderStatuses[order.orderStatus]) || order.orderStatus} · {order.paymentStatus === 'PAID' ? t('Đã thu') : order.paymentStatus === 'FAILED' ? t('Thu thất bại') : t('Chưa thu đủ')}</span>
                                             <strong>{amount.format(order.totalPrice)}</strong>
                                         </li>)}</ul>}
                             </section>
                             <section>
-                                <h3>Món bán chạy trong kỳ</h3>
-                                {!topDishes.length ? <p>Chưa có món bán trong khoảng ngày đã chọn.</p> :
+                                <h3>{t("Món bán chạy trong kỳ")}</h3>
+                                {!topDishes.length ? <p>{t("Chưa có món bán trong khoảng ngày đã chọn.")}</p> :
                                     <ol className="dashboard-list15 dishes15">{topDishes.map((dish, index) =>
                                         <li key={dish.id}>
                                             <span className="dish-rank15">{index + 1}</span>
                                             <img src={dish.image ? new URL(dish.image, new URL(import.meta.env.VITE_API_URL || '/', location.origin)).href : FALLBACK_FOOD_IMAGE}
                                                 alt="" width="44" height="44" onError={handleImageError} loading="lazy" />
-                                            <span>{dish.name}</span><strong>{dish.totalSold} phần</strong>
+                                            <span>{dish.name}</span><strong>{dish.totalSold} {t("phần")}</strong>
                                         </li>)}</ol>}
                             </section>
                         </div>
@@ -371,7 +373,7 @@ const DashboardPage = () => {
                             <Card.Header className="ai-header d-flex justify-content-between align-items-center">
                                 <div className="d-flex align-items-center gap-2 text-white">
 
-                                    <h5 className="mb-0">Dự báo kinh doanh</h5>
+                                    <h5 className="mb-0">{t("Dự báo kinh doanh")}</h5>
                                 </div>
                                 <Button
                                     className="btn-ai-analyze"
@@ -379,13 +381,13 @@ const DashboardPage = () => {
                                     onClick={handleGetForecast}
                                     disabled={loadingAI}
                                 >
-                                    {loadingAI ? <><Spinner as="span" animation="border" size="sm" className="me-2" />AI đang suy nghĩ...</> : 'Phân tích dữ liệu'}
+                                    {loadingAI ? <><Spinner as="span" animation="border" size="sm" className="me-2" />{t("AI đang suy nghĩ...")}</> : t('Phân tích dữ liệu')}
                                 </Button>
                             </Card.Header>
 
                             <Card.Body className="bg-light p-4">
                                 {!aiForecast ? (
-                                    <p className="text-secondary m-0">Dự báo doanh thu ngày mai dựa trên dữ liệu bán hàng 30 ngày gần nhất.</p>
+                                    <p className="text-secondary m-0">{t("Dự báo doanh thu ngày mai dựa trên dữ liệu bán hàng 30 ngày gần nhất.")}</p>
                                 ) : aiForecast.message ? <Alert variant="info">{aiForecast.message}</Alert> : (
                                     <Row className="g-4">
                                         {/* CỘT 1: XU HƯỚNG */}
@@ -393,18 +395,18 @@ const DashboardPage = () => {
                                             <Card className="ai-sub-card h-100">
                                                 <Card.Body>
                                                     <div className="ai-card-title text-trend">
-                                                        <TrendingUp size={20} aria-hidden="true" /> Xu hướng và dự báo
+                                                        <TrendingUp size={20} aria-hidden="true" /> {t("Xu hướng và dự báo")}
                                                     </div>
                                                     <Alert variant="primary" className="small mb-3 border-0" style={{ background: '#edf3f0', color: '#14352a' }}>
                                                         {aiForecast.trend_analysis}
                                                     </Alert>
 
                                                     <div className="forecast-box">
-                                                        <small className="text-muted fw-bold" style={{ fontSize: '0.75rem' }}>Doanh thu dự kiến ngày mai</small>
+                                                        <small className="text-muted fw-bold" style={{ fontSize: '0.75rem' }}>{t("Doanh thu dự kiến ngày mai")}</small>
                                                         <div className="forecast-money">
                                                             {aiForecast.forecast?.revenue_tomorrow?.toLocaleString('vi-VN')} đ
                                                         </div>
-                                                        <div className="badge bg-secondary pill px-3 py-2">{aiForecast.forecast?.order_count_tomorrow} đơn dự kiến</div>
+                                                        <div className="badge bg-secondary pill px-3 py-2">{aiForecast.forecast?.order_count_tomorrow} {t("đơn dự kiến")}</div>
                                                     </div>
                                                     <p className="ai-desc-text mt-3">
                                                         "{aiForecast.forecast?.reasoning}"
@@ -418,16 +420,16 @@ const DashboardPage = () => {
                                             <Card className="ai-sub-card h-100">
                                                 <Card.Body>
                                                     <div className="ai-card-title text-inventory">
-                                                        <Package size={20} aria-hidden="true" /> Tư vấn nhập kho
+                                                        <Package size={20} aria-hidden="true" /> {t("Tư vấn nhập kho")}
                                                     </div>
 
                                                     <div className="ai-advice-box">
-                                                        <strong className="d-block mb-2 text-dark">Hành động:</strong>
+                                                        <strong className="d-block mb-2 text-dark">{t("Hành động:")}</strong>
                                                         <span style={{ fontSize: '1.1rem', fontWeight: '500' }}>{aiForecast.inventory_advice?.action}</span>
                                                     </div>
 
                                                     <p className="text-secondary small mt-3">
-                                                        <strong>Chi tiết:</strong> {aiForecast.inventory_advice?.details}
+                                                        <strong>{t("Chi tiết:")}</strong> {aiForecast.inventory_advice?.details}
                                                     </p>
                                                 </Card.Body>
                                             </Card>
@@ -438,7 +440,7 @@ const DashboardPage = () => {
                                             <Card className="ai-sub-card h-100">
                                                 <Card.Body>
                                                     <div className="ai-card-title text-alert">
-                                                        <ShieldAlert size={20} aria-hidden="true" /> Lưu ý quan trọng
+                                                        <ShieldAlert size={20} aria-hidden="true" /> {t("Lưu ý quan trọng")}
                                                     </div>
 
                                                     {aiForecast.alert ? (
@@ -450,8 +452,8 @@ const DashboardPage = () => {
                                                             <div className="mb-2 d-flex justify-content-center" aria-hidden="true">
                                                                 <CheckCircle2 size={36} />
                                                             </div>
-                                                            <h6 className="fw-bold">Tuyệt vời!</h6>
-                                                            <p className="mb-0 small">Mọi chỉ số kinh doanh đều đang ổn định. Không có rủi ro bất thường.</p>
+                                                            <h6 className="fw-bold">{t("Tuyệt vời!")}</h6>
+                                                            <p className="mb-0 small">{t("Mọi chỉ số kinh doanh đều đang ổn định. Không có rủi ro bất thường.")}</p>
                                                         </div>
                                                     )}
                                                 </Card.Body>

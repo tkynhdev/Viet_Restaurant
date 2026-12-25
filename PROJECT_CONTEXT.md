@@ -285,6 +285,11 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Nút EN/VI trong menu trang chủ, đăng nhập, QR, hồ sơ và giỏ có món. Lưu restaurant-language trên trình duyệt. Từ điển en.json có 324 mục. Giữ nguyên dữ liệu món, ghi chú và tiền VND.
 - Chrome trên bản build cô lập đã kiểm tra giữ tên đăng nhập khi đổi ngôn ngữ, tải lại và mở trang chủ tiếng Anh. 12 test frontend, lint và build đạt.
 
+## Đợt 30B · Điều hướng, báo cáo và bếp (một phần)
+
+- Từ điển có 490 mục. Đã thêm chuyển ngôn ngữ trên thanh quản trị, bếp và trang kết quả thanh toán. Dịch thêm Dashboard, bảng công, nhãn trạng thái hồ sơ và hộp xác nhận chung.
+- Chrome trên bản build cô lập với API giả lập 503 đã kiểm tra đổi VI sang EN và xem lỗi trên Dashboard, bếp, bảng công, kết quả VNPAY. Chưa kiểm tra giao dịch thật. Lint, 12 test frontend và build đạt.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -307,4 +312,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |
 | 28 | Thử âm báo trên loa tại quầy và thao tác gọi thêm bằng điện thoại thật. |
 | 29 | Bản sửa local chưa đưa lên cloud. Thử đổi Wi-Fi sang 4G trong lúc gửi món và kiểm tra trên máy bếp thật. |
-| 30 | Còn phần quản trị, nhân viên, trạng thái động, thông báo API, kết quả thanh toán và kiểm tra các màn hình còn lại. |
+| 30 | Còn đơn, đặt bàn, POS, hóa đơn, thực đơn, ưu đãi, nhân sự, tự chấm công, thông báo API và kiểm tra với dữ liệu thật. |

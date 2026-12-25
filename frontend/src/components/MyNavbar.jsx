@@ -1,3 +1,5 @@
+import LanguageSwitch from '../components/LanguageSwitch';
+import { t, useLocale } from '../locale';
 import { Offcanvas, Dropdown } from 'react-bootstrap';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import './MyNavbar.css';
@@ -44,7 +46,7 @@ function ServiceBadge({ pendingCount }) {
         return () => { sequence++; socket.disconnect(); };
     }, [pendingCount]);
     const value = pendingCount ?? count;
-    return value > 0 ? <span className="badge bg-danger rounded-pill" aria-label={value + ' yêu cầu tại bàn'}>{value}</span> : null;
+    return value > 0 ? <span className="badge bg-danger rounded-pill" aria-label={value + t(' yêu cầu tại bàn')}>{value}</span> : null;
 }
 
 const roles = { ADMIN: 'Quản trị viên', CASHIER: 'Thu ngân', STAFF: 'Nhân viên' };
@@ -52,7 +54,7 @@ const groups = [
     { items: [['/dashboard', 'Tổng quan', <LayoutDashboard key="dash" size={18} strokeWidth={2} />, ['ADMIN']]] },
     { title: 'Vận hành', items: [
         ['/admin/orders', 'Đơn hàng', <ClipboardList key="orders" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']],
-        ['/admin/orders?tab=reservations', 'Đặt bàn', <CalendarCheck key="res" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']],
+        ['/admin/orders?tab=reservations', 'Lịch đặt bàn', <CalendarCheck key="res" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']],
         ['/tables', 'Bàn và thu ngân', <Grid2x2 key="tables" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER']],
         ['/kitchen', 'Màn hình bếp', <ChefHat key="kitchen" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
@@ -68,20 +70,21 @@ const groups = [
 ];
 
 function NavigationLinks({ groups, current, onNavigate }) {
-    return <nav aria-label="Quản trị nhà hàng">
+    return <nav aria-label={t("Quản trị nhà hàng")}>
         {groups.map(({ title, items }) => <section key={title ?? 'overview'}>
-            {title && <p className="admin-section-label">{title}</p>}
-            {items.map(([to, label, icon]) => <Link key={to} to={to} title={label} aria-label={label}
+            {title && <p className="admin-section-label">{t(title)}</p>}
+            {items.map(([to, label, icon]) => <Link key={to} to={to} title={t(label)} aria-label={t(label)}
                 aria-current={current === to ? 'page' : undefined}
                 className="admin-side-link" onClick={onNavigate}>
                 <span aria-hidden="true" className="admin-link-icon">{icon}</span>
-                <span className="admin-link-text">{label}</span>
+                <span className="admin-link-text">{t(label)}</span>
             </Link>)}
         </section>)}
     </nav>;
 }
 
 export default function MyNavbar({ pendingCount }) {
+    useLocale();
     const navigate = useNavigate();
     const { pathname, search } = useLocation();
     const [compact, setCompact] = useState(() => localStorage.getItem('restaurant-admin-sidebar') === 'compact');
@@ -94,7 +97,7 @@ export default function MyNavbar({ pendingCount }) {
     const allowed = groups.map(group => ({ ...group, items: group.items.filter(item => item[3].includes(user.role)) }))
         .filter(group => group.items.length);
     const firstPage = allowed[0].items[0][0];
-    const title = allowed.flatMap(group => group.items).find(item => item[0] === current)?.[1] || 'Quản trị';
+    const title = allowed.flatMap(group => group.items).find(item => item[0] === current)?.[1] || t('Quản trị');
     const brand = <Link className="admin-brand15" to={firstPage} aria-label="Viet Restaurant" onClick={() => setDrawer(false)}>
         <img src="/restaurant.svg" width="36" height="36" alt="" /><span>Viet Restaurant</span>
     </Link>;
@@ -112,31 +115,32 @@ export default function MyNavbar({ pendingCount }) {
             {brand}
             <NavigationLinks groups={allowed} current={current} />
             <button className="admin-side-link admin-collapse15" type="button" onClick={toggle}
-                aria-label={compact ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+                aria-label={compact ? t('Mở rộng thanh điều hướng') : t('Thu gọn thanh điều hướng')}
                 aria-expanded={!compact}>
                 <span className="admin-link-icon" aria-hidden="true">
                     {compact ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}
                 </span>
-                <span className="admin-link-text">Thu gọn</span>
+                <span className="admin-link-text">{t("Thu gọn")}</span>
             </button>
         </aside>
         <header className="admin-top15">
             <button type="button" className="admin-menu15" aria-expanded={drawer} onClick={() => setDrawer(true)}
-                aria-label="Mở menu quản trị"><Menu size={20} aria-hidden="true" /></button>
-            <span className="admin-location15">{title}</span>
-            {['ADMIN', 'CASHIER'].includes(user.role) && <Link className="admin-requests15" to="/tables" aria-label="Yêu cầu phục vụ tại bàn">
-                <span aria-hidden="true">Yêu cầu tại bàn</span><ServiceBadge pendingCount={pendingCount} />
+                aria-label={t("Mở menu quản trị")}><Menu size={20} aria-hidden="true" /></button>
+            <span className="admin-location15">{t(title)}</span>
+            {['ADMIN', 'CASHIER'].includes(user.role) && <Link className="admin-requests15" to="/tables" aria-label={t("Yêu cầu phục vụ tại bàn")}>
+                <span aria-hidden="true">{t("Yêu cầu tại bàn")}</span><ServiceBadge pendingCount={pendingCount} />
             </Link>}
-            <Dropdown align="end">
-                <Dropdown.Toggle variant="light" className="admin-account15" aria-label="Tài khoản">
+            <LanguageSwitch />
+                <Dropdown align="end">
+                <Dropdown.Toggle variant="light" className="admin-account15" aria-label={t("Tài khoản")}>
                     <span className="admin-avatar15" aria-hidden="true">{user.username?.[0]?.toUpperCase() || 'U'}</span>
-                    <span>{user.username || roles[user.role]} <small>{roles[user.role]}</small></span>
+                    <span>{user.username || t(roles[user.role])} <small>{t(roles[user.role])}</small></span>
                 </Dropdown.Toggle>
-                <Dropdown.Menu><Dropdown.Item as="button" onClick={logout}>Đăng xuất</Dropdown.Item></Dropdown.Menu>
+                <Dropdown.Menu><Dropdown.Item as="button" onClick={logout}>{t("Đăng xuất")}</Dropdown.Item></Dropdown.Menu>
             </Dropdown>
         </header>
         <Offcanvas show={drawer} onHide={() => setDrawer(false)} className="admin-drawer15">
-            <Offcanvas.Header closeButton closeVariant="white" closeLabel="Đóng menu">
+            <Offcanvas.Header closeButton closeVariant="white" closeLabel={t("Đóng menu")}>
                 <Offcanvas.Title>{brand}</Offcanvas.Title>
             </Offcanvas.Header>
             <Offcanvas.Body><NavigationLinks groups={allowed} current={current}

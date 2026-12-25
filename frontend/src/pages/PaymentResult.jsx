@@ -1,3 +1,5 @@
+import LanguageSwitch from '../components/LanguageSwitch';
+import { t, useLocale } from '../locale';
 import { useEffect, useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Container, Card, Button, Spinner } from 'react-bootstrap';
@@ -6,6 +8,7 @@ import { checkoutKey, readCheckout } from '../utils/checkoutPayment';
 import './PaymentResult.css'; // Import CSS
 
 const PaymentResult = () => {
+    useLocale();
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const signedIn = Boolean(localStorage.getItem('token'));
@@ -51,15 +54,16 @@ const PaymentResult = () => {
     return (
         <div className="payment-result-wrapper">
             <Container className="d-flex justify-content-center align-items-center h-100">
-                <Card className="payment-card"><div className="payment-brand">VIET RESTAURANT</div>
+                <Card className="payment-card"><LanguageSwitch />
+                <div className="payment-brand">VIET RESTAURANT</div>
                     <Card.Body className="p-0">
 
                         {/* TRẠNG THÁI: LOADING */}
                         {status === 'loading' && (
                             <div className="status-content loading-state">
                                 <Spinner animation="border" className="custom-spinner mb-4" />
-                                <h4 className="status-title">Đang xác thực giao dịch...</h4>
-                                <p className="status-desc">Hệ thống đang xử lý kết quả thanh toán từ ngân hàng. <br />Vui lòng không tắt trình duyệt.</p>
+                                <h4 className="status-title">{t("Đang xác thực giao dịch...")}</h4>
+                                <p className="status-desc">{t("Hệ thống đang xử lý kết quả thanh toán từ ngân hàng.")} <br />{t("Vui lòng không tắt trình duyệt.")}</p>
                             </div>
                         )}
 
@@ -69,18 +73,18 @@ const PaymentResult = () => {
                                 <div className="icon-circle success-icon mb-4">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                                 </div>
-                                <h3 className="status-title text-success">Thanh toán thành công</h3>
+                                <h3 className="status-title text-success">{t("Thanh toán thành công")}</h3>
                                 <p className="status-desc">
-                                    Cảm ơn bạn đã đặt món. <br />
-                                    Đơn hàng đã được chuyển xuống bếp để chế biến ngay.
+                                    {t("Cảm ơn bạn đã đặt món.")} <br />
+                                    {t("Đơn hàng đã được chuyển xuống bếp để chế biến ngay.")}
                                 </p>
 
                                 <div className="action-buttons">
                                     {signedIn && <Button className="btn-primary-action" onClick={() => navigate('/profile')}>
-                                        Xem đơn hàng của tôi
+                                        {t("Xem đơn hàng của tôi")}
                                     </Button>}
                                     <Button className="btn-secondary-action" onClick={() => navigate('/')}>
-                                        Quay về trang chủ
+                                        {t("Quay về trang chủ")}
                                     </Button>
                                 </div>
                             </div>
@@ -88,26 +92,26 @@ const PaymentResult = () => {
 
                         {status === 'refund_required' && (
                             <div className="status-content failed-state">
-                                <h3>Giao dịch cần đối soát</h3>
-                                <p>VNPAY đã ghi nhận giao dịch. Nhà hàng cần kiểm tra khoản tiền này để xử lý hoàn tiền.</p>
+                                <h3>{t("Giao dịch cần đối soát")}</h3>
+                                <p>{t("VNPAY đã ghi nhận giao dịch. Nhà hàng cần kiểm tra khoản tiền này để xử lý hoàn tiền.")}</p>
                                 <Button onClick={() => navigate(signedIn ? '/profile' : '/#footer-section')}>
-                                    {signedIn ? 'Xem đơn hàng của tôi' : 'Liên hệ nhà hàng'}
+                                    {signedIn ? t('Xem đơn hàng của tôi') : t('Liên hệ nhà hàng')}
                                 </Button>
                             </div>
                         )}
 
                         {status === 'unknown' && (
                             <div className="status-content" role="alert">
-                                <h3>Chưa xác minh được giao dịch</h3>
-                                <p>Vui lòng kiểm tra lại kết quả. Nếu tài khoản đã bị trừ tiền, hãy liên hệ nhà hàng và không thanh toán lần nữa.</p>
-                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>Kiểm tra lại</Button>
+                                <h3>{t("Chưa xác minh được giao dịch")}</h3>
+                                <p>{t("Vui lòng kiểm tra lại kết quả. Nếu tài khoản đã bị trừ tiền, hãy liên hệ nhà hàng và không thanh toán lần nữa.")}</p>
+                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>{t("Kiểm tra lại")}</Button>
                             </div>
                         )}
                         {status === 'pending' && (
                             <div className="status-content loading-state">
-                                <h3>Đang chờ VNPAY xác nhận</h3>
-                                <p>Hệ thống sẽ cập nhật đơn khi nhận đối soát từ VNPAY.</p>
-                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>Kiểm tra lại</Button>
+                                <h3>{t("Đang chờ VNPAY xác nhận")}</h3>
+                                <p>{t("Hệ thống sẽ cập nhật đơn khi nhận đối soát từ VNPAY.")}</p>
+                                <Button onClick={() => { setStatus('loading'); setCheckNumber(value => value + 1); }}>{t("Kiểm tra lại")}</Button>
                             </div>
                         )}
                         {/* TRẠNG THÁI: THẤT BẠI */}
@@ -116,18 +120,18 @@ const PaymentResult = () => {
                                 <div className="icon-circle failed-icon mb-4">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                                 </div>
-                                <h3 className="status-title text-danger">Giao dịch thất bại</h3>
+                                <h3 className="status-title text-danger">{t("Giao dịch thất bại")}</h3>
                                 <p className="status-desc">
-                                    Quá trình thanh toán bị lỗi hoặc đã bị hủy. <br />
-                                    Vui lòng kiểm tra lại hoặc chọn phương thức khác.
+                                    {t("Quá trình thanh toán bị lỗi hoặc đã bị hủy.")} <br />
+                                    {t("Vui lòng kiểm tra lại hoặc chọn phương thức khác.")}
                                 </p>
 
                                 <div className="action-buttons">
                                     <Button className="btn-primary-action btn-retry" onClick={() => navigate(signedIn ? '/profile' : '/cart')}>
-                                        {signedIn ? 'Xem đơn để thanh toán lại' : 'Quay lại giỏ hàng'}
+                                        {signedIn ? t('Xem đơn để thanh toán lại') : t('Quay lại giỏ hàng')}
                                     </Button>
                                     <Button className="btn-secondary-action" onClick={() => navigate('/')}>
-                                        Về trang chủ
+                                        {t("Về trang chủ")}
                                     </Button>
                                 </div>
                             </div>

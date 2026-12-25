@@ -1,3 +1,4 @@
+import { t } from '../locale';
 import { Button, Modal } from 'react-bootstrap';
 
 /**
@@ -5,10 +6,10 @@ import { Button, Modal } from 'react-bootstrap';
  */
 export default function ConfirmModal({
     show,
-    title = 'Xác nhận thao tác',
+    title = t('Xác nhận thao tác'),
     message,
-    confirmLabel = 'Xác nhận',
-    cancelLabel = 'Hủy',
+    confirmLabel = t('Xác nhận'),
+    cancelLabel = t('Hủy'),
     variant = 'primary',
     busy = false,
     onConfirm,
@@ -37,7 +38,7 @@ export default function ConfirmModal({
                     disabled={busy}
                     onClick={onConfirm}
                 >
-                    {busy ? 'Đang xử lý…' : confirmLabel}
+                    {busy ? t('Đang xử lý…') : confirmLabel}
                 </Button>
             </Modal.Footer>
         </Modal>

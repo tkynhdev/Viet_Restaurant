@@ -273,7 +273,7 @@ const ProfilePage = () => {
                                                                             return (
                                                                                 <span key={badge.label} className={`status-pill status-${badge.tone}`}>
                                                                                     {Icon && <Icon size={13} aria-hidden="true" />}
-                                                                                    <span>{badge.label}</span>
+                                                                                    <span>{t(badge.label)}</span>
                                                                                 </span>
                                                                             );
                                                                         })}
@@ -339,7 +339,7 @@ const ProfilePage = () => {
                                                                     <span className="people-badge d-inline-flex align-items-center gap-1"><Users size={14} aria-hidden="true" /> {item.people}</span>
                                                                 </td>
                                                                 <td>
-                                                                    <span className={`status-pill status-${bookingStatus.tone}`}>{bookingStatus.label}</span>
+                                                                    <span className={`status-pill status-${bookingStatus.tone}`}>{t(bookingStatus.label)}</span>
                                                                 </td>
                                                             </tr>
                                                             );

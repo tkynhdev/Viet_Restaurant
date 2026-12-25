@@ -14,7 +14,7 @@ assert.match(database, /^(restaurant_ci|phase4_test_[a-f0-9]{32})$/, 'Set TEST_D
 process.env.VNP_TMN_CODE = 'LOCALCI';
 process.env.VNP_HASH_SECRET = randomBytes(32).toString('hex');
 
-test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000 }, async t => {
+test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000 }, async t => {
     const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
     const secret = randomBytes(32).toString('hex');
     const marker = randomUUID().slice(0, 8);
@@ -541,4 +541,58 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 30000
         const revoked = jwt.decode(auth.STAFF);
         assert.equal(revoked.id,staff.id);
     });
+    await t.test('busy shift: shared Wi-Fi, lost responses and concurrent cashiers', async () => {
+        const report = () => api('reports/revenue', 200, { auth:auth.ADMIN });
+        const before = await report();
+        const cashier = { auth:auth.CASHIER };
+        const count = 12;
+        const tables = await Promise.all(Array.from({ length:count }, async (_, index) => {
+            const table = await db.table.create({ data:{ name:marker+'rush'+index, capacity:4 } });
+            const path = 'tables/'+table.id;
+            await api(path, 200, { ...cashier, method:'PUT', body:{ status:'OCCUPIED' } });
+            const { code } = await api(path+'/qr-code', 200, cashier);
+            const route = path+'/qr/'+code;
+            const { visitId } = await api(route, 200);
+            await Promise.all([1, 2].map(async quantity => {
+                const { token } = await api(route+'/join', 200, { method:'POST', body:{ visitId } });
+                const body = { visitId, requestId:randomUUID(), cartItems:[{ id:menu.id, quantity }] };
+                const send = () => api(route, 202, { method:'POST', visitToken:token, body });
+                await Promise.all([send(), send()]);
+            }));
+            return { path, visitId, table };
+        }));
+        const queue = await api('tables/qr-approvals', 200, cashier);
+        assert.equal(queue.length, count*2);
+        await Promise.all(tables.map(async ({ path, visitId, table }) => {
+            const pending = queue.filter(row => row.visit.table.id === table.id);
+            assert.equal(pending.length, 2);
+            for (const row of pending) {
+                const approve = token => api(path+'/visit/qr-approvals/'+row.id, 200, {
+                    auth:token, method:'PATCH', body:{ approve:true }
+                });
+                const results = await Promise.all([approve(auth.CASHIER), approve(auth.ADMIN)]);
+                assert.equal(results[0].orderId, results[1].orderId);
+            }
+            const { orders } = await api(path+'/visit', 200, cashier);
+            assert.equal(orders.length, 2);
+            for (const order of orders) {
+                for (const orderStatus of ['COOKING','COMPLETED']) {
+                    await api('orders/'+order.id, 200, { method:'PUT', auth:auth.CHEF, body:{ orderStatus } });
+                }
+            }
+            const body = { visitId, orderIds:orders.map(row=>row.id), expectedDue:menu.price*3, paymentMethod:'CASH' };
+            const settle = token => fetch('http://127.0.0.1:'+port+'/api/'+path+'/visit/checkout', {
+                method:'POST', headers:{ authorization:'Bearer '+token, 'content-type':'application/json' },
+                body:JSON.stringify(body), signal:AbortSignal.timeout(10000)
+            });
+            const responses = await Promise.all([settle(auth.CASHIER), settle(auth.ADMIN)]);
+            assert.deepEqual(responses.map(r=>r.status).sort(), [200,409]);
+            assert.equal(await db.payment.count({ where:{ orderId:{ in:body.orderIds } } }), 2);
+            assert.equal((await db.table.findUnique({ where:{ id:table.id } })).status, 'EMPTY');
+        }));
+        const after = await report();
+        assert.equal(after.totalRevenue-before.totalRevenue, count*menu.price*3);
+        assert.equal(after.totalOrders-before.totalOrders, count*2);
+    });
+
 });

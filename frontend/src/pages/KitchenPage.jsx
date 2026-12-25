@@ -26,7 +26,7 @@ const KitchenPage = ({ role }) => {
         try {
             const token = localStorage.getItem('token');
             const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/orders/kitchen', {
-                headers: { Authorization: 'Bearer ' + token }, signal: controller.signal
+                headers: { Authorization: 'Bearer ' + token }, signal: controller.signal, timeout: 10000
             });
             if (controller.signal.aborted) return;
             setOrders(data.sort((a, b) => Number(b.orderStatus === 'COOKING') - Number(a.orderStatus === 'COOKING')));
@@ -34,6 +34,7 @@ const KitchenPage = ({ role }) => {
         } catch (err) {
             if (!controller.signal.aborted) setLoadError(err.response?.data?.message || 'Không tải được danh sách đơn bếp.');
         } finally {
+            if (request.current === controller) request.current = null;
             if (!controller.signal.aborted) setLoading(false);
         }
     }, []);
@@ -60,13 +61,29 @@ const KitchenPage = ({ role }) => {
         queueMicrotask(() => { if (attached) void fetchOrders(); });
 
         const socket = createAuthenticatedSocket();
-        socket.on('connect', fetchOrders);
-        socket.on('new_order', fetchOrders);
-        socket.on('force_refetch_orders', fetchOrders);
-        socket.on('order_updated', fetchOrders);
+        let timer;
+        const schedule = () => {
+            if (!attached || timer) return;
+            timer = setTimeout(() => {
+                timer = null;
+                if (request.current) schedule();
+                else void fetchOrders();
+            }, 200);
+        };
+        socket.on('connect', schedule);
+        socket.on('new_order', schedule);
+        socket.on('force_refetch_orders', schedule);
+        socket.on('order_updated', schedule);
+        const poll = setInterval(() => {
+            if (!document.hidden && !socket.connected && navigator.onLine) schedule();
+        }, 15000);
+        window.addEventListener('online', schedule);
         socket.connect();
         return () => {
             attached = false;
+            clearInterval(poll);
+            clearTimeout(timer);
+            window.removeEventListener('online', schedule);
             socket.disconnect();
             request.current?.abort();
         };

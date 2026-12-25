@@ -76,32 +76,49 @@ export default function TableOrderPage() {
     useEffect(() => {
         const controller = new AbortController();
         let retry;
-        const load = () => axios.get(endpoint, { signal: controller.signal, timeout: 12000 }).then(({ data }) => {
-            if (controller.signal.aborted) return;
-            if (!data.visitId) retry = setTimeout(load, 5000);
-            const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
-            const previous = draft ? JSON.parse(draft) : null;
-            const saved = data.visitId && sessionStorage.getItem('qr-cart:' + id + ':' + data.visitId);
-            const items = previous?.cartItems ?? (saved ? JSON.parse(saved) : []);
-            const key = 'table-device:' + endpoint + ':' + data.visitId;
-            const savedToken = data.visitId && localStorage.getItem(key);
-            setGuestSession(savedToken ? { key, token: savedToken } : null);
-            setActiveTab('menu');
-            setVisitEnded(false);
-            setSnapshot(null);
-            setSnapshotError(false);
-            setRequestMessage('');
-            setBottomNotice(null);
-            setMenu({ ...data, endpoint });
-            setNotes(Object.fromEntries(items.map(item => [item.id, item.note || ''])));
-            setPending(previous);
-            setQuantities(Object.fromEntries(items.map(item => [item.id, item.quantity])));
-            setMessage('');
-        }).catch(error => {
-            if (!axios.isCancel(error)) setMessage(error.response?.data?.message || 'Không thể tải thực đơn.');
-        });
+        let waiting = true;
+        let inFlight = false;
+        const resume = () => {
+            if (!waiting || inFlight || controller.signal.aborted) return;
+            clearTimeout(retry);
+            load();
+        };
+        const load = () => {
+            inFlight = true;
+            return axios.get(endpoint, { signal: controller.signal, timeout: 12000 }).then(({ data }) => {
+                if (controller.signal.aborted) return;
+                waiting = !data.visitId;
+                if (waiting) retry = setTimeout(resume, 5000);
+                const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
+                const previous = draft ? JSON.parse(draft) : null;
+                const saved = data.visitId && sessionStorage.getItem('qr-cart:' + id + ':' + data.visitId);
+                const items = previous?.cartItems ?? (saved ? JSON.parse(saved) : []);
+                const key = 'table-device:' + endpoint + ':' + data.visitId;
+                const savedToken = data.visitId && localStorage.getItem(key);
+                setGuestSession(savedToken ? { key, token: savedToken } : null);
+                setActiveTab('menu');
+                setVisitEnded(false);
+                setSnapshot(null);
+                setSnapshotError(false);
+                setRequestMessage('');
+                setBottomNotice(null);
+                setMenu({ ...data, endpoint });
+                setNotes(Object.fromEntries(items.map(item => [item.id, item.note || ''])));
+                setPending(previous);
+                setQuantities(Object.fromEntries(items.map(item => [item.id, item.quantity])));
+                setMessage('');
+            }).catch(error => {
+                if (controller.signal.aborted || axios.isCancel(error)) return;
+                setMessage(error.response?.data?.message || 'Không thể tải thực đơn.');
+                const status = error.response?.status;
+                waiting = !status || status >= 500 || status === 429;
+                if (waiting) retry = setTimeout(resume, status === 429 ? 60000 : 5000);
+            }).finally(() => { inFlight = false; });
+        };
+        window.addEventListener('online', resume);
         load();
         return () => {
+            window.removeEventListener('online', resume);
             clearTimeout(retry);
             controller.abort();
         };
@@ -133,6 +150,7 @@ export default function TableOrderPage() {
         }
         refreshSnapshot.current = refresh;
         const socket = io(apiOrigin || location.origin, { auth: { visitId, visitToken: token } });
+        window.addEventListener('online', refresh);
         socket.on('connect', refresh);
         socket.on('visit_updated', refresh);
         socket.on('connect_error', refresh);
@@ -144,6 +162,7 @@ export default function TableOrderPage() {
             refreshSnapshot.current = null;
             controller.abort();
             clearInterval(fallback);
+            window.removeEventListener('online', refresh);
             document.removeEventListener('visibilitychange', onVisible);
             socket.disconnect();
         };

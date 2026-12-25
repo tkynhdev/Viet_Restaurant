@@ -5,14 +5,16 @@ const { verifyAdmin, verifyOperations } = require('../middleware/authMiddleware'
 
 const visits = require('../controllers/tableVisitController');
 const rateLimit = require('express-rate-limit');
-const { deviceFromVisitToken } = require('../utils/tableVisits');
+const { deviceFromVisitToken, validTableCode } = require('../utils/tableVisits');
 const { ipKeyGenerator } = require('express-rate-limit');
 function guestKey(req) {
     const visitId = req.params.visitId || req.body?.visitId;
     if (typeof visitId === 'string' && deviceFromVisitToken(visitId, req.headers['x-table-visit-token'])) {
         return 'visit:' + visitId;
     }
-    return ipKeyGenerator(req.ip);
+    const ip = ipKeyGenerator(req.ip);
+    const tableId = Number(req.params.id);
+    return validTableCode(tableId, req.params.code) ? ip + ':table:' + tableId : ip;
 }
 const guestLimit = max => rateLimit({
     windowMs: 60_000, max, keyGenerator: guestKey,
@@ -36,7 +38,7 @@ router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, cashierOnl
 router.post('/:id/qr/:code/join', guestLimit(20), visits.join);
 router.post('/:id/qr/:code/visits/:visitId/requests', guestLimit(12), visits.requestService);
 router.get('/:id/qr/:code/visits/:visitId/orders', guestLimit(240), visits.guestOrders);
-router.get('/:id/qr/:code', visits.menu);
+router.get('/:id/qr/:code', guestLimit(240), visits.menu);
 router.post('/:id/qr/:code', guestLimit(30), visits.send);
 
 router.get('/floor', verifyOperations, cashierOnly, tableController.floor);

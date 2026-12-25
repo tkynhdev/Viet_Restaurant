@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 28 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 29 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -273,6 +273,13 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Thu ngân thấy số phút chờ, ghi chú và có thể bật âm báo QR trên trang Bàn và thu ngân. Bếp thấy ghi chú, nhãn Gọi thêm sau đơn đầu chưa hủy trong lượt và cảnh báo từ 20 phút tính từ lúc tạo đơn.
 - Chrome 390 px trên DB tạm đã kiểm tra tự nhận bàn mở, giữ giỏ và ghi chú, duyệt, gọi thêm, hai lần kích hoạt Web Audio và cảnh báo khi mô phỏng trôi 21 phút. 14 kịch bản API và 11 test frontend đạt, lint và build đạt.
 
+## Đợt 29 · Ca đông và mất kết nối
+
+- Trên MySQL 8 tạm, 24 phiên khách cùng IP ở 12 bàn từng gặp HTTP 429 khi vào bàn. Giới hạn mở phiên QR hợp lệ giờ tính theo IP và bàn. Đọc thực đơn và danh sách đơn có giới hạn riêng. Mã không hợp lệ vẫn chịu giới hạn chung.
+- Khách đang chờ mở bàn tự tải lại khi có mạng. Bếp gom thông báo gần nhau và kiểm tra mỗi 15 giây khi mất Socket.IO nếu trang đang hiển thị và trình duyệt có mạng.
+- API đã kiểm tra gửi lặp trên 24 phiên, hai người duyệt và chốt cùng bàn đồng thời. Mỗi bàn chỉ chốt một lần, trả về 200 và 409. Tổng 24 đơn và 1.260.180 đ. Đạt 15 kịch bản API, 11 test frontend, lint và build. Vẫn có gói JS trên 500 KB.
+- Thử lại trên Chrome với DB tạm bằng cách ngắt mạng trang khách lúc mở bàn, nối lại và duyệt đơn đầu. Ngắt mạng bếp, gọi thêm món có ghi chú riêng, chặn phản hồi sau khi máy chủ trả 201, mô phỏng 429 lần gửi lại đầu. Lần gửi tiếp vẫn giữ requestId ban đầu. Khi bếp có mạng lại, ghi chú chỉ xuất hiện một lần. Đã đạt trên trình duyệt mô phỏng.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -291,6 +298,7 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 18 | Kiểm tra trực quan trên trình duyệt (desktop & mobile) `ConfirmModal` ở `TableManagerPage`, `AdminOrderPage` và `MenuPage`, skeleton & tooltip VND ở `DashboardPage`, thời gian chờ `Yêu cầu tại bàn`, thẻ mobile và badge ở `AdminTimekeepingPage`, mở xem 3D động tại `MenuPage`. |
 | 19 | Rà thêm màn hình và trạng thái chưa đo trên thiết bị thật. Hai lỗi thẻ Dashboard và bàn phím tab QR đã sửa và kiểm tra trên Chrome. |
 | 21 | Thử luồng duyệt đơn đầu với hai điện thoại thật và QR qua 4G trên bản triển khai thử. |
-| 22–25 | Kiểm tra Sandbox miễn phí, quyền GitHub, push nhánh demo khi được duyệt, deploy và thử QR qua 4G, CORS và Socket.IO. |
+| 22–25 | Đã triển khai bản demo Northflank đến đợt 28. Còn thử QR qua 4G trên điện thoại thật. |
 | 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |
 | 28 | Thử âm báo trên loa tại quầy và thao tác gọi thêm bằng điện thoại thật. |
+| 29 | Bản sửa local chưa đưa lên cloud. Thử đổi Wi-Fi sang 4G trong lúc gửi món và kiểm tra trên máy bếp thật. |

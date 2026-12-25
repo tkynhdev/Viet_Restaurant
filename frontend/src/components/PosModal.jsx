@@ -1,3 +1,4 @@
+import { t } from '../locale';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Form, Modal } from 'react-bootstrap';
 import axios from 'axios';
@@ -25,7 +26,7 @@ export default function PosModal({ tables, initialTableId, close }) {
     useEffect(() => {
         const abort = new AbortController();
         axios.get(base + '/api/menu', { signal: abort.signal }).then(res => setMenu(res.data.filter(m => m.isAvailable)))
-            .catch(err => { if (!axios.isCancel(err)) setError('Không tải được thực đơn.'); });
+            .catch(err => { if (!axios.isCancel(err)) setError(t('Không tải được thực đơn.')); });
         return () => abort.abort();
     }, [base]);
     const items = menu.filter(m => counts[m.id] > 0).map(m => ({ id: m.id, quantity: counts[m.id] }));
@@ -52,38 +53,38 @@ export default function PosModal({ tables, initialTableId, close }) {
                 headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, timeout: 15000
             });
             sessionStorage.removeItem(storageKey);
-            toast.success('Đã tạo đơn #' + res.data.id + ' · ' + formatVnd(res.data.totalPrice));
+            toast.success(t('Đã tạo đơn #') + res.data.id + ' · ' + formatVnd(res.data.totalPrice));
             close(true);
         } catch (err) {
             if ([400, 403, 409].includes(err.response?.status)) {
                 sessionStorage.removeItem(storageKey);
                 setPending(null);
             }
-            setError(err.response?.data?.message || 'Chưa xác nhận được đơn. Hãy gửi lại.');
+            setError(t(err.response?.data?.message) || t('Chưa xác nhận được đơn. Hãy gửi lại.'));
         } finally {
             sending.current = false;
             setBusy(false);
         }
     }
     return <Modal show onHide={busy ? undefined : () => close(false)} size="lg" scrollable>
-        <Modal.Header closeButton={!busy}><Modal.Title>{initialTableId ? 'Thêm món vào bàn' : 'Tạo đơn tại quầy'}</Modal.Title></Modal.Header>
+        <Modal.Header closeButton={!busy}><Modal.Title>{initialTableId ? t('Thêm món vào bàn') : t('Tạo đơn tại quầy')}</Modal.Title></Modal.Header>
         <Modal.Body><Form id="pos-form" onSubmit={submit}>
             {error && <p role="alert" className="alert alert-danger">{error}</p>}
-            {pending ? <p>Đang chờ xác nhận đơn {pending.tableId ? tables.find(t => t.id === pending.tableId)?.name : 'mang về'} gồm {pending.items.reduce((n, i) => n + i.quantity, 0)} phần.</p> : <>
-                <Form.Label htmlFor="pos-table">Nơi phục vụ</Form.Label>
+            {pending ? <p>{t("Đang chờ xác nhận đơn")} {pending.tableId ? tables.find(t => t.id === pending.tableId)?.name : t('mang về')} {t("gồm")} {pending.items.reduce((n, i) => n + i.quantity, 0)} {t("phần.")}</p> : <>
+                <Form.Label htmlFor="pos-table">{t("Nơi phục vụ")}</Form.Label>
                 <Form.Select id="pos-table" className="mb-3" value={tableId} disabled={Boolean(initialTableId)}
                     onChange={e => { setTable(e.target.value); setPaid(!e.target.value); }}>
-                    <option value="">Mang về</option>{tables.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
+                    <option value="">{t("Mang về")}</option>{tables.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
                 </Form.Select>
                 <div className="d-flex flex-wrap gap-2 mb-2">
-                    <Form.Control type="search" className="w-auto flex-grow-1" value={query} placeholder="Tìm tên món"
-                        aria-label="Tìm món POS" onChange={e => setQuery(e.target.value)} />
-                    <Form.Select className="w-auto" value={category} aria-label="Danh mục món" onChange={e => setCategory(e.target.value)}>
-                        <option value="">Tất cả danh mục</option>
+                    <Form.Control type="search" className="w-auto flex-grow-1" value={query} placeholder={t("Tìm tên món")}
+                        aria-label={t("Tìm món POS")} onChange={e => setQuery(e.target.value)} />
+                    <Form.Select className="w-auto" value={category} aria-label={t("Danh mục món")} onChange={e => setCategory(e.target.value)}>
+                        <option value="">{t("Tất cả danh mục")}</option>
                         {categories.map(value => <option key={value} value={value}>{value}</option>)}
                     </Form.Select>
                 </div>
-                {visibleMenu.length === 0 && !error && <p role="status" className="text-muted">Không có món phù hợp.</p>}
+                {visibleMenu.length === 0 && !error && <p role="status" className="text-muted">{t("Không có món phù hợp.")}</p>}
                 {visibleMenu.map(dish => {
                     const quantity = counts[dish.id] || 0;
                     return <div key={dish.id} className="d-flex justify-content-between align-items-center gap-2 py-2 border-bottom">
@@ -93,24 +94,24 @@ export default function PosModal({ tables, initialTableId, close }) {
                             <div><strong>{dish.name}</strong><div>{formatVnd(dish.price)}</div></div>
                         </div>
                         <div className="d-flex align-items-center gap-2">
-                            <Button type="button" variant="outline-secondary" aria-label={'Giảm ' + dish.name}
+                            <Button type="button" variant="outline-secondary" aria-label={t('Giảm ') + dish.name}
                                 disabled={!quantity} onClick={() => changeQuantity(dish.id, -1)}>−</Button>
-                            <output aria-label={'Số lượng ' + dish.name} className="text-center" style={{ minWidth: '2ch' }}>{quantity}</output>
-                            <Button type="button" variant="outline-primary" aria-label={'Thêm ' + dish.name}
+                            <output aria-label={t('Số lượng ') + dish.name} className="text-center" style={{ minWidth: '2ch' }}>{quantity}</output>
+                            <Button type="button" variant="outline-primary" aria-label={t('Thêm ') + dish.name}
                                 disabled={quantity >= 99} onClick={() => changeQuantity(dish.id, 1)}>+</Button>
                         </div>
                     </div>;
                 })}
-                {tableId && <Form.Check className="my-3" label="Đã thu tiền (bỏ chọn để ghi nợ vào bàn)" checked={paid} onChange={e => setPaid(e.target.checked)}/>}
-                {paid && <Form.Select aria-label="Phương thức thanh toán" value={method} onChange={e => setMethod(e.target.value)}>
-                    <option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản đã nhận</option>
+                {tableId && <Form.Check className="my-3" label={t("Đã thu tiền (bỏ chọn để ghi nợ vào bàn)")} checked={paid} onChange={e => setPaid(e.target.checked)}/>}
+                {paid && <Form.Select aria-label={t("Phương thức thanh toán")} value={method} onChange={e => setMethod(e.target.value)}>
+                    <option value="CASH">{t("Tiền mặt")}</option><option value="BANK">{t("Chuyển khoản đã nhận")}</option>
                 </Form.Select>}
             </>}
         </Form></Modal.Body>
         <Modal.Footer className="justify-content-between">
-            {!pending && <strong role="status">{itemCount} phần · {formatVnd(total)}</strong>}
+            {!pending && <strong role="status">{itemCount} {t("phần ·")} {formatVnd(total)}</strong>}
             <Button form="pos-form" type="submit" disabled={busy || (!pending && !items.length)}>
-                {busy ? 'Đang gửi…' : pending ? 'Gửi lại' : 'Xác nhận tạo đơn'}
+                {busy ? t('Đang gửi…') : pending ? t('Gửi lại') : t('Xác nhận tạo đơn')}
             </Button>
         </Modal.Footer>
     </Modal>;

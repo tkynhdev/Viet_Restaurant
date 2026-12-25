@@ -95,7 +95,7 @@ const paymentMethods = [
             setPreview({ ...data, fingerprint });
         } catch (err) {
             setPreview(null);
-            toast.error(err.response?.data?.message || t('Không kiểm tra được mã.'));
+            toast.error(t(err.response?.data?.message) || t('Không kiểm tra được mã.'));
         } finally {
             setCheckingCode(false);
         }
@@ -160,7 +160,7 @@ const paymentMethods = [
                 try {
                     window.location.assign(await requestVnpayUrl(order));
                 } catch (error) {
-                    const detail = error.response?.data?.message || t('Chưa mở được cổng VNPAY.');
+                    const detail = t(error.response?.data?.message) || t('Chưa mở được cổng VNPAY.');
                     setCheckoutError(t('Đơn #') + order.id + ' ' + t('đã được tạo.') + ' ' + detail + ' ' + t('Bạn có thể mở lại VNPAY cho đơn này, không cần đặt món lại.'));
                 }
 
@@ -178,7 +178,7 @@ const paymentMethods = [
                 sessionStorage.removeItem(checkoutDraftKey());
                 setDraft(null);
             }
-            setCheckoutError(err.response?.data?.message || t('Không thể xử lý đơn. Vui lòng thử lại.'));
+            setCheckoutError(t(err.response?.data?.message) || t('Không thể xử lý đơn. Vui lòng thử lại.'));
         } finally {
             sending.current = false;
             setIsLoading(false);

@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 30 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 31 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -285,10 +285,18 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Nút EN/VI trong menu trang chủ, đăng nhập, QR, hồ sơ và giỏ có món. Lưu restaurant-language trên trình duyệt. Từ điển en.json có 324 mục. Giữ nguyên dữ liệu món, ghi chú và tiền VND.
 - Chrome trên bản build cô lập đã kiểm tra giữ tên đăng nhập khi đổi ngôn ngữ, tải lại và mở trang chủ tiếng Anh. 12 test frontend, lint và build đạt.
 
-## Đợt 30B · Điều hướng, báo cáo và bếp (một phần)
+## Đợt 30B · Điều hướng, báo cáo và bếp
 
 - Từ điển có 490 mục. Đã thêm chuyển ngôn ngữ trên thanh quản trị, bếp và trang kết quả thanh toán. Dịch thêm Dashboard, bảng công, nhãn trạng thái hồ sơ và hộp xác nhận chung.
 - Chrome trên bản build cô lập với API giả lập 503 đã kiểm tra đổi VI sang EN và xem lỗi trên Dashboard, bếp, bảng công, kết quả VNPAY. Chưa kiểm tra giao dịch thật. Lint, 12 test frontend và build đạt.
+
+- Đã bổ sung bản dịch cho quản lý đơn và lịch bàn, bàn và thu ngân, POS, hóa đơn, nhân viên, tự chấm công, thực đơn, voucher và các thông báo API. Chrome với DB tạm đã mở thực đơn quản trị, đơn, voucher, nhân sự và bàn bằng tiếng Anh. Tên món, nội dung nhập và thông báo ngoài từ điển giữ nguyên.
+
+## Đợt 31 · Tùy chọn món tại bàn
+
+- QR dùng options do backend trả về. Quy tắc demo trong backend/src/utils/qrChoices.js dựa trên tên món. Phở, bún, mì, cơm cỡ lớn thêm 10.000 đ, trứng thêm 7.000 đ nếu tên không có chữ chay. Trà cỡ lớn thêm 5.000 đ, trà sữa thêm trân châu 8.000 đ. Một cấu hình cho toàn bộ số phần cùng món trong mỗi lần gửi.
+- Máy chủ kiểm tra mã tùy chọn, tính đơn giá và lưu lời dặn có tiền tố DỊ ỨNG cùng size, topping vào OrderItem.note (tổng tối đa 160 ký tự). Không cần migration mới. Cảnh báo dị ứng chỉ truyền thông tin, khách cần báo trực tiếp cho nhân viên.
+- Đạt 15 kịch bản API trên MySQL 8 tạm, 12 kiểm thử frontend, lint, build. Chrome 390 px ở hai bàn thử phở bò lớn thêm trứng 92.000 đ, dị ứng lạc, tải lại trang, đổi sang tiếng Anh, gửi, duyệt và kiểm tra bếp.
 
 ### Bảng việc chưa hoàn thành
 
@@ -312,4 +320,5 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 26 | Thử cảnh báo đơn QR chờ duyệt trên hai thiết bị thật. |
 | 28 | Thử âm báo trên loa tại quầy và thao tác gọi thêm bằng điện thoại thật. |
 | 29 | Bản sửa local chưa đưa lên cloud. Thử đổi Wi-Fi sang 4G trong lúc gửi món và kiểm tra trên máy bếp thật. |
-| 30 | Còn đơn, đặt bàn, POS, hóa đơn, thực đơn, ưu đãi, nhân sự, tự chấm công, thông báo API và kiểm tra với dữ liệu thật. |
+| 30 | Còn kiểm tra bản in, camera và trạng thái hiếm trên thiết bị thật. |
+| 31 | Đối chiếu giá mẫu và món áp dụng trước vận hành. Bản local chưa triển khai. |

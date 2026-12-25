@@ -177,7 +177,7 @@ const KitchenPage = ({ role }) => {
                                                 {order.items.map(item => (
                                                     <li key={item.id}>
                                                         <span>{item.menu.name}
-                                                            {item.note && <small className="d-block text-break fw-bold">{item.note}</small>}
+                                                            {item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}
                                                         </span>
                                                         <strong>×{item.quantity}</strong>
                                                     </li>

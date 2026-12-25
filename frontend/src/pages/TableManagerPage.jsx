@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 /* global __QR_LAN_HOST__ */
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -17,6 +18,7 @@ import './TableManagerPage.css';
 
 // Kết nối đến server
 const TableManagerPage = () => {
+    useLocale();
     const [pos, setPos] = useState(null);
     const [manageTables, setManageTables] = useState(false);
     const [params, setParams] = useSearchParams();
@@ -43,7 +45,7 @@ const TableManagerPage = () => {
             audio.current = context;
             setSoundOn(true);
         } catch {
-            toast.warning('Trình duyệt chưa cho phép phát âm thanh.');
+            toast.warning(t('Trình duyệt chưa cho phép phát âm thanh.'));
         }
     }
     useEffect(() => () => audio.current?.close(), []);
@@ -84,10 +86,10 @@ const TableManagerPage = () => {
         try {
             await axios.patch(import.meta.env.VITE_API_URL + '/api/tables/' + request.visit.table.id +
                 '/visit/qr-approvals/' + request.id, { approve }, config);
-            toast.success(approve ? 'Đã chuyển đơn xuống bếp.' : 'Đã từ chối đơn.');
+            toast.success(approve ? t('Đã chuyển đơn xuống bếp.') : t('Đã từ chối đơn.'));
             if (visit?.table.id === request.visit.table.id) await loadVisit(visit.table);
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể cập nhật đơn QR.');
+            toast.error(t(error.response?.data?.message) || t('Không thể cập nhật đơn QR.'));
         } finally {
             await loadServiceRequests();
             setDeciding(null);
@@ -101,7 +103,7 @@ const TableManagerPage = () => {
             await axios.patch(import.meta.env.VITE_API_URL + '/api/tables/' + request.visit.table.id +
                 '/visit/requests/' + request.id, {}, config);
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể xác nhận yêu cầu.');
+            toast.error(t(error.response?.data?.message) || t('Không thể xác nhận yêu cầu.'));
         } finally {
             await loadServiceRequests();
             setResolving(null);
@@ -171,15 +173,15 @@ const TableManagerPage = () => {
     }, [loadServiceRequests, fetchTables]);
 
     const handleAddTable = async () => {
-        if (!newTable.name) return toast.warning('Nhập tên bàn!');
+        if (!newTable.name) return toast.warning(t('Nhập tên bàn!'));
         try {
             await axios.post(`${import.meta.env.VITE_API_URL}/api/tables`, newTable, config);
-            toast.success('Thêm bàn thành công');
+            toast.success(t('Thêm bàn thành công'));
             setShowAddModal(false);
             setNewTable({ name: '', capacity: 4 });
             fetchTables();
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Lỗi thêm bàn');
+            toast.error(t(err.response?.data?.message) || t('Lỗi thêm bàn'));
         }
     };
 
@@ -204,7 +206,7 @@ const TableManagerPage = () => {
                 localOnly: ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
             });
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể tạo QR.');
+            toast.error(t(error.response?.data?.message) || t('Không thể tạo QR.'));
         }
     };
 
@@ -221,7 +223,7 @@ const TableManagerPage = () => {
             await fetchTables();
             await loadVisit(target);
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể đổi bàn. Kiểm tra lại danh sách bàn.');
+            toast.error(t(error.response?.data?.message) || t('Không thể đổi bàn. Kiểm tra lại danh sách bàn.'));
         } finally {
             setSettling(false);
         }
@@ -234,16 +236,16 @@ const TableManagerPage = () => {
         try {
             const base = import.meta.env.VITE_API_URL + '/api/tables/';
             const { data } = await axios.get(base + target.id + '/visit', config);
-            const action = data.visitId ? 'Gộp toàn bộ đơn vào ' : 'Chuyển toàn bộ đơn sang ';
+            const action = data.visitId ? t('Gộp toàn bộ đơn vào ') : t('Chuyển toàn bộ đơn sang ');
             setConfirmDialog({
-                title: data.visitId ? 'Xác nhận gộp bàn' : 'Xác nhận chuyển bàn',
-                message: action + target.name + '? Khách cần quét lại QR tại bàn đích.',
-                confirmLabel: data.visitId ? 'Gộp bàn' : 'Chuyển bàn',
+                title: data.visitId ? t('Xác nhận gộp bàn') : t('Xác nhận chuyển bàn'),
+                message: action + target.name + t('? Khách cần quét lại QR tại bàn đích.'),
+                confirmLabel: data.visitId ? t('Gộp bàn') : t('Chuyển bàn'),
                 variant: 'primary',
                 onConfirm: () => executeMoveVisit(target, data.visitId)
             });
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể đổi bàn. Kiểm tra lại danh sách bàn.');
+            toast.error(t(error.response?.data?.message) || t('Không thể đổi bàn. Kiểm tra lại danh sách bàn.'));
         } finally {
             setSettling(false);
         }
@@ -267,10 +269,10 @@ const TableManagerPage = () => {
             }, config);
             setVisit({ ...visit, orders: data.orders, closed: data.closed });
             setInstallment('');
-            toast.success(data.closed ? 'Đã trả bàn.' : 'Đã ghi nhận khoản thu.');
+            toast.success(data.closed ? t('Đã trả bàn.') : t('Đã ghi nhận khoản thu.'));
             fetchTables();
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể thanh toán lượt.');
+            toast.error(t(error.response?.data?.message) || t('Không thể thanh toán lượt.'));
             if (error.response?.status === 409) await loadVisit(visit.table).catch(() => setVisit(null));
         } finally {
             setSettling(false);
@@ -280,13 +282,13 @@ const TableManagerPage = () => {
     const settle = () => {
         if (settling || confirmBusy) return;
         if (installment && (!Number.isSafeInteger(Number(installment)) || Number(installment) <= 0 || Number(installment) > due)) {
-            return toast.warning('Kiểm tra số tiền thu.');
+            return toast.warning(t('Kiểm tra số tiền thu.'));
         }
         const amountToCollect = Number(installment) || due;
         setConfirmDialog({
-            title: 'Xác nhận thanh toán',
-            message: 'Xác nhận đã nhận ' + formatVnd(amountToCollect) + '?',
-            confirmLabel: 'Xác nhận thu tiền',
+            title: t('Xác nhận thanh toán'),
+            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + '?',
+            confirmLabel: t('Xác nhận thu tiền'),
             variant: 'primary',
             onConfirm: () => executeSettle(amountToCollect)
         });
@@ -295,12 +297,12 @@ const TableManagerPage = () => {
     const printVisit = () => {
         const content = document.createElement('div');
         content.textContent = visit.orders.filter(order => order.orderStatus !== 'FAILED').flatMap(order => [
-            'Đơn #' + order.id + ' · ' + methodName(order.paymentMethod), ...order.items.map(item => item.quantity + ' × ' + item.menu.name + ' — ' + formatVnd(item.quantity * item.price)),
-            ...order.payments.map(row => 'Đã thu ' + methodName(row.bankCode) + ' · ' + formatVnd(row.amount)),
-            ...(order.discount > 0 ? ['Giảm giá (' + order.voucherCode + '): −' + formatVnd(order.discount)] : []), ''
-        ]).concat('Tổng hóa đơn: ' + formatVnd(visitTotal),
-            'Đã thu: ' + formatVnd(visitTotal - due), 'Còn phải thu: ' + formatVnd(due)).join('\n');
-        printTableDocument('Viet Restaurant · Hóa đơn · ' + visit.table.name, content);
+            t('Đơn #') + order.id + ' · ' + t(methodName(order.paymentMethod)), ...order.items.map(item => item.quantity + ' × ' + item.menu.name + ' — ' + formatVnd(item.quantity * item.price)),
+            ...order.payments.map(row => t('Đã thu ') + t(methodName(row.bankCode)) + ' · ' + formatVnd(row.amount)),
+            ...(order.discount > 0 ? [t('Giảm giá (') + order.voucherCode + '): −' + formatVnd(order.discount)] : []), ''
+        ]).concat(t('Tổng hóa đơn: ') + formatVnd(visitTotal),
+            t('Đã thu: ') + formatVnd(visitTotal - due), t('Còn phải thu: ') + formatVnd(due)).join('\n');
+        printTableDocument(t('Viet Restaurant · Hóa đơn · ') + visit.table.name, content);
     };
 
     const visitTotal = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED').reduce((sum, order) => sum + order.totalPrice, 0);
@@ -321,14 +323,14 @@ const TableManagerPage = () => {
             await loadVisit(visit.table);
             await fetchTables();
         } catch (error) {
-            toast.error(error.response?.data?.message || 'Không thể mở bàn.');
+            toast.error(t(error.response?.data?.message) || t('Không thể mở bàn.'));
         } finally {
             setOpeningTable(false);
         }
     };
 
     const showTableDetails = table => loadVisit(table).catch(error => {
-        toast.error(error.response?.data?.message || 'Không thể tải thông tin bàn.');
+        toast.error(t(error.response?.data?.message) || t('Không thể tải thông tin bàn.'));
     });
 
     const tablesToShow = tables.filter(table => tableFilter === 'all' || table.status === tableFilter)
@@ -337,19 +339,19 @@ const TableManagerPage = () => {
     const executeDeleteTable = async (id) => {
         try {
             await axios.delete(`${import.meta.env.VITE_API_URL}/api/tables/${id}`, config);
-            toast.success('Đã xóa');
+            toast.success(t('Đã xóa'));
             setTables(previous => previous.filter(table => table.id !== id));
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không thể xóa bàn này');
+            toast.error(t(err.response?.data?.message) || t('Không thể xóa bàn này'));
         }
     };
 
     const deleteTable = (table) => {
         if (confirmBusy) return;
         setConfirmDialog({
-            title: 'Xác nhận xóa bàn',
-            message: `Xóa ${table.name}? Thao tác này không thể hoàn tác.`,
-            confirmLabel: 'Xóa bàn',
+            title: t('Xác nhận xóa bàn'),
+            message: t('Xóa') + ' ' + table.name + '? ' + t('Thao tác này không thể hoàn tác.'),
+            confirmLabel: t('Xóa bàn'),
             variant: 'danger',
             onConfirm: () => executeDeleteTable(table.id)
         });
@@ -360,17 +362,17 @@ const TableManagerPage = () => {
             <MyNavbar pendingCount={serviceRequests.length + approvalQueue.length} />
             {approvalQueue.length > 0 && <Container className="mt-3">
                 <section className="alert alert-info" aria-labelledby="qr-approval-queue">
-                    <h2 id="qr-approval-queue" className="h5">Đơn QR đầu tiên chờ duyệt</h2>
-                    <p>Đối chiếu với khách đang ngồi tại bàn trước khi chuyển xuống bếp.</p>
+                    <h2 id="qr-approval-queue" className="h5">{t("Đơn QR đầu tiên chờ duyệt")}</h2>
+                    <p>{t("Đối chiếu với khách đang ngồi tại bàn trước khi chuyển xuống bếp.")}</p>
                     {approvalQueue.map(request => <div className="border-top py-3" key={request.id}>
-                        <strong>{request.visit.table.name} · {formatVnd(request.totalPrice)}</strong> · Đã chờ {minutesSince(now, request.createdAt)} phút
-                        <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
+                        <strong>{request.visit.table.name} · {formatVnd(request.totalPrice)}</strong> {t("· Đã chờ")} {minutesSince(now, request.createdAt)} {t("phút")}
+                        <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}{item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}</li>)}</ul>
                         <div className="d-flex flex-wrap gap-2">
                             <Button disabled={deciding !== null} onClick={() => decideApproval(request, true)}>
-                                Duyệt và gửi bếp
+                                {t("Duyệt và gửi bếp")}
                             </Button>
                             <Button variant="outline-danger" disabled={deciding !== null} onClick={() => decideApproval(request, false)}>
-                                Từ chối
+                                {t("Từ chối")}
                             </Button>
                         </div>
                     </div>)}
@@ -378,9 +380,9 @@ const TableManagerPage = () => {
             </Container>}
             {(serviceRequests.length > 0 || requestError) && <Container className="mt-3">
                 <section className="alert alert-warning" aria-labelledby="service-queue">
-                    <h2 id="service-queue" className="h5">Yêu cầu tại bàn</h2>
-                    {requestError && <div role="alert">Không tải được danh sách yêu cầu.
-                        <Button variant="link" onClick={loadServiceRequests}>Thử lại</Button>
+                    <h2 id="service-queue" className="h5">{t("Yêu cầu tại bàn")}</h2>
+                    {requestError && <div role="alert">{t("Không tải được danh sách yêu cầu.")}
+                        <Button variant="link" onClick={loadServiceRequests}>{t("Thử lại")}</Button>
                     </div>}
                     <ul className="list-unstyled mb-0" aria-live="polite">
                         {serviceRequests.map(request => {
@@ -391,16 +393,16 @@ const TableManagerPage = () => {
                                 <div className="d-flex flex-wrap align-items-center gap-2">
                                     <span>
                                         <strong>{request.visit.table.name}</strong>
-                                        {' · '}{request.kind === 'PAYMENT' ? 'Yêu cầu thanh toán' : 'Gọi nhân viên'}
+                                        {' · '}{request.kind === 'PAYMENT' ? t('Yêu cầu thanh toán') : t('Gọi nhân viên')}
                                     </span>
                                     <span className={`service-wait-badge${isUrgent ? ' urgent' : ''}`}>
                                         <Clock size={13} aria-hidden="true" />
-                                        <span>{waitMinutes < 1 ? 'Vừa gửi (< 1 phút)' : `Chờ ${waitMinutes} phút`}</span>
+                                        <span>{waitMinutes < 1 ? t('Vừa gửi (< 1 phút)') : t('Chờ') + ' ' + waitMinutes + ' ' + t('phút')}</span>
                                     </span>
                                 </div>
                                 <Button size="sm" variant="outline-dark" className="service-resolve-btn" disabled={resolving !== null}
                                     onClick={() => resolveServiceRequest(request)}>
-                                    {resolving === request.id ? 'Đang xác nhận…' : 'Đã xử lý'}
+                                    {resolving === request.id ? t('Đang xác nhận…') : t('Đã xử lý')}
                                 </Button>
                             </li>;
                         })}
@@ -415,120 +417,120 @@ const TableManagerPage = () => {
                 }
             }} />}
             <Modal show={Boolean(qr)} onHide={() => setQr(null)}>
-                <Modal.Header closeButton><Modal.Title>QR gọi món · {qr?.name}</Modal.Title></Modal.Header>
+                <Modal.Header closeButton><Modal.Title>{t("QR gọi món ·")} {qr?.name}</Modal.Title></Modal.Header>
                 <Modal.Body className="text-center">{qr && <>
-                    {qr.localOnly && <p className="alert alert-warning">Mã hiện dùng localhost. Mở trang này bằng địa chỉ LAN hoặc cấu hình VITE_QR_PUBLIC_ORIGIN để quét bằng điện thoại.</p>}
+                    {qr.localOnly && <p className="alert alert-warning">{t("Mã hiện dùng localhost. Mở trang này bằng địa chỉ LAN hoặc cấu hình VITE_QR_PUBLIC_ORIGIN để quét bằng điện thoại.")}</p>}
                     <img src={qr.image} alt={"QR " + qr.name} className="img-fluid" />
-                    <div><a href={qr.url} target="_blank" rel="noreferrer">Mở thực đơn tại bàn</a></div>
+                    <div><a href={qr.url} target="_blank" rel="noreferrer">{t("Mở thực đơn tại bàn")}</a></div>
                 </>}</Modal.Body>
                 <Modal.Footer><Button onClick={() => {
                     const image = document.createElement("img");
                     image.width = 320;
                     image.onload = () => printTableDocument(qr.name, image);
                     image.src = qr.image;
-                }}>In mã QR</Button></Modal.Footer>
+                }}>{t("In mã QR")}</Button></Modal.Footer>
             </Modal>
             <Modal show={Boolean(visit) && !qr && !pos && !confirmDialog} onHide={settling || openingTable ? undefined : () => setVisit(null)} scrollable>
                 <Modal.Header closeButton={!settling && !openingTable}><Modal.Title>{visit?.table.name}</Modal.Title></Modal.Header>
                 <Modal.Body>
-                    {Boolean(visit?.history?.length) && <Form.Select disabled={settling} aria-label="Mở lại hóa đơn" value={visit.closed ? visit.visitId : ''} onChange={async event => {
+                    {Boolean(visit?.history?.length) && <Form.Select disabled={settling} aria-label={t("Mở lại hóa đơn")} value={visit.closed ? visit.visitId : ''} onChange={async event => {
                         try {
                             if (!event.target.value) return await loadVisit(visit.table);
                             const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/history/' + event.target.value, config);
                             setVisit({ ...visit, ...data });
-                        } catch { toast.error('Không tải được hóa đơn.'); }
+                        } catch { toast.error(t('Không tải được hóa đơn.')); }
                     }}>
-                        <option value="">Lượt hiện tại</option>
-                        {visit.history.map(row => <option key={row.id} value={row.id}>Hóa đơn · {new Date(row.closedAt).toLocaleString('vi-VN')}</option>)}
+                        <option value="">{t("Lượt hiện tại")}</option>
+                        {visit.history.map(row => <option key={row.id} value={row.id}>{t("Hóa đơn ·")} {new Date(row.closedAt).toLocaleString('vi-VN')}</option>)}
                     </Form.Select>}
-                    {!visit?.visitId && <p>Bàn đang trống. Mở bàn để nhận đơn gọi món bằng QR.</p>}
+                    {!visit?.visitId && <p>{t("Bàn đang trống. Mở bàn để nhận đơn gọi món bằng QR.")}</p>}
                     {visit?.visitId && <>
                         {!visit.closed && <div className="d-flex gap-2 my-3">
-                            <Form.Select aria-label="Bàn đích" value={destination} disabled={settling} onChange={e => setDestination(e.target.value)}>
-                                <option value="">Chọn bàn đích</option>
+                            <Form.Select aria-label={t("Bàn đích")} value={destination} disabled={settling} onChange={e => setDestination(e.target.value)}>
+                                <option value="">{t("Chọn bàn đích")}</option>
                                 {tables.filter(table => table.id !== visit.table.id).map(table =>
-                                    <option key={table.id} value={table.id}>{table.name} · {table.status === 'EMPTY' ? 'Trống' : 'Đang dùng'}</option>)}
+                                    <option key={table.id} value={table.id}>{table.name} · {table.status === 'EMPTY' ? t('Trống') : t('Đang dùng')}</option>)}
                             </Form.Select>
-                            <Button className="text-nowrap" variant="outline-secondary" disabled={settling || !destination || waitingHere || waitingThere} onClick={moveVisit}>Đổi / gộp bàn</Button>
+                            <Button className="text-nowrap" variant="outline-secondary" disabled={settling || !destination || waitingHere || waitingThere} onClick={moveVisit}>{t("Đổi / gộp bàn")}</Button>
                         </div>}
                         {!visit.closed && (waitingHere || waitingThere) && <p className="alert alert-warning" role="alert">
-                            {waitingHere ? 'Bàn này' : 'Bàn đích'} có đơn QR chờ duyệt. Đóng cửa sổ và xử lý đơn trước khi {waitingHere ? 'trả, đổi hoặc gộp bàn' : 'gộp bàn'}.
+                            {waitingHere ? t('Bàn này') : t('Bàn đích')} {t("có đơn QR chờ duyệt. Đóng cửa sổ và xử lý đơn trước khi")} {waitingHere ? t('trả, đổi hoặc gộp bàn') : t('gộp bàn')}.
                         </p>}
                         {!visit.closed && unfinished.length > 0 && <div className="alert alert-warning">
-                            Đơn {unfinished.map(order => '#' + order.id).join(', ')} chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.
-                            <Button variant="link" size="sm" onClick={() => showTableDetails(visit.table)}>Cập nhật đơn</Button>
+                            {t("Đơn")} {unfinished.map(order => '#' + order.id).join(', ')} {t("chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.")}
+                            <Button variant="link" size="sm" onClick={() => showTableDetails(visit.table)}>{t("Cập nhật đơn")}</Button>
                         </div>}
-                        <h3 className="h6">{visit.closed ? 'Hóa đơn đã chốt' : 'Đơn trong lượt phục vụ'}</h3>
-                        {visit.orders.length === 0 && <p className="text-muted">Bàn chưa gọi món.</p>}
+                        <h3 className="h6">{visit.closed ? t('Hóa đơn đã chốt') : t('Đơn trong lượt phục vụ')}</h3>
+                        {visit.orders.length === 0 && <p className="text-muted">{t("Bàn chưa gọi món.")}</p>}
                     </>}
                     {visit?.orders.map(order => <div key={order.id} className="border-bottom py-2">
-                        <strong>Đơn #{order.id} · {formatVnd(order.totalPrice)}</strong>
-                        {order.orderStatus === "FAILED" && " · Đã hủy"}
-                        {order.paymentStatus === "PAID" && " · Đã thanh toán"}
+                        <strong>{t("Đơn #")}{order.id} · {formatVnd(order.totalPrice)}</strong>
+                        {order.orderStatus === "FAILED" && t(" · Đã hủy")}
+                        {order.paymentStatus === "PAID" && t(" · Đã thanh toán")}
                         {order.payments.map((row, index) => <div key={index} className="small text-success">
-                            Đã thu {formatVnd(row.amount)} · {methodName(row.bankCode)} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                            {t("Đã thu")} {formatVnd(row.amount)} · {t(methodName(row.bankCode))} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                         </div>)}
-                        {order.discount > 0 && <div>Giảm giá {order.voucherCode} · {formatVnd(order.discount)}</div>}
-                        <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
+                        {order.discount > 0 && <div>{t("Giảm giá")} {order.voucherCode} · {formatVnd(order.discount)}</div>}
+                        <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}{item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}</li>)}</ul>
                     </div>)}
                     {visit?.visitId && <div className="mt-3 border-top pt-3">
-                        <div>Tổng hóa đơn <strong>{formatVnd(visitTotal)}</strong></div>
-                        <div>Đã thanh toán <strong>{formatVnd(visitTotal - due)}</strong></div>
+                        <div>{t("Tổng hóa đơn")} <strong>{formatVnd(visitTotal)}</strong></div>
+                        <div>{t("Đã thanh toán")} <strong>{formatVnd(visitTotal - due)}</strong></div>
                         {!visit.closed && due > 0 && <Form.Group className="my-2" controlId="settlementMethod">
-                            <Form.Label>Phương thức thực nhận</Form.Label>
+                            <Form.Label>{t("Phương thức thực nhận")}</Form.Label>
                             <Form.Select value={paymentMethod} disabled={settling} onChange={event => setPaymentMethod(event.target.value)}>
-                                <option value="CASH">Tiền mặt</option><option value="BANK">Chuyển khoản</option><option value="MOMO">MoMo</option>
+                                <option value="CASH">{t("Tiền mặt")}</option><option value="BANK">{t("Chuyển khoản")}</option><option value="MOMO">MoMo</option>
                             </Form.Select>
-                            <Form.Label htmlFor="amountReceived" className="mt-2">Số tiền nhận lần này (VND)</Form.Label>
+                            <Form.Label htmlFor="amountReceived" className="mt-2">{t("Số tiền nhận lần này (VND)")}</Form.Label>
                             <Form.Control id="amountReceived" type="number" min={1} max={due} disabled={settling}
-                                placeholder="Để trống để thu hết" value={installment} onChange={e => setInstallment(e.target.value)} />
+                                placeholder={t("Để trống để thu hết")} value={installment} onChange={e => setInstallment(e.target.value)} />
                         </Form.Group>}
-                        <div>Còn phải thu <strong>{formatVnd(due)}</strong></div>
+                        <div>{t("Còn phải thu")} <strong>{formatVnd(due)}</strong></div>
                     </div>}
                 </Modal.Body>
                 <Modal.Footer>
                     {visit && !visit.closed && <Button variant="outline-secondary" disabled={settling || openingTable}
-                        onClick={() => showQr(visit.table)}>Xem mã QR</Button>}
+                        onClick={() => showQr(visit.table)}>{t("Xem mã QR")}</Button>}
                     {visit && !visit.visitId && <Button disabled={openingTable} onClick={openTable}>
-                        {openingTable ? 'Đang mở bàn…' : 'Mở bàn'}
+                        {openingTable ? t('Đang mở bàn…') : t('Mở bàn')}
                     </Button>}
                     {visit?.visitId && !visit.closed && <>
-                        <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id })}>Thêm món</Button>
+                        <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id })}>{t("Thêm món")}</Button>
                         <Button disabled={settling || (!partialPayment && (waitingHere || unfinished.length > 0))} onClick={settle}>
-                            {settling ? 'Đang xử lý…' : installment && Number(installment) < due ? 'Ghi nhận thu một phần' : due ? 'Thu ' + formatVnd(due) + ' và trả bàn' : 'Trả bàn'}
+                            {settling ? t('Đang xử lý…') : installment && Number(installment) < due ? t('Ghi nhận thu một phần') : due ? 'Thu ' + formatVnd(due) + t(' và trả bàn') : t('Trả bàn')}
                         </Button>
                     </>}
-                    {visit?.closed && <Button onClick={printVisit}>In hóa đơn</Button>}
+                    {visit?.closed && <Button onClick={printVisit}>{t("In hóa đơn")}</Button>}
                 </Modal.Footer>
             </Modal>
             <Container className="page-container floor-page">
                 <div className="page-header flex-wrap gap-3">
-                    <div><h1 className="page-title">Bàn và thu ngân</h1>
+                    <div><h1 className="page-title">{t("Bàn và thu ngân")}</h1>
                         {tableState === 'ready' && <p className="mt-2 mb-0 text-secondary">
-                            {tables.filter(t => t.status === 'EMPTY').length} bàn trống · {tables.filter(t => t.status === 'OCCUPIED').length} đang phục vụ
+                            {tables.filter(t => t.status === 'EMPTY').length} {t("bàn trống ·")} {tables.filter(t => t.status === 'OCCUPIED').length} {t("đang phục vụ")}
                         </p>}</div>
                     <div className="d-flex flex-wrap gap-2">
                         <Button variant="outline-secondary" aria-pressed={soundOn} onClick={toggleSound}>
-                            {soundOn ? 'Tắt âm báo QR' : 'Bật âm báo QR'}
+                            {soundOn ? t('Tắt âm báo QR') : t('Bật âm báo QR')}
                         </Button>
-                        <Button onClick={() => setPos({})}>Tạo đơn mang về</Button>
+                        <Button onClick={() => setPos({})}>{t("Tạo đơn mang về")}</Button>
                         {isAdmin && <Button variant="outline-secondary" onClick={() => setManageTables(previous => !previous)}>
-                            {manageTables ? 'Xong quản lý bàn' : 'Quản lý bàn'}
+                            {manageTables ? t('Xong quản lý bàn') : t('Quản lý bàn')}
                         </Button>}
                     </div>
                 </div>
                 <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
-                    <Form.Select className="w-auto" aria-label="Lọc trạng thái bàn" value={tableFilter} onChange={e => setParams(e.target.value === 'all' ? {} : { status: e.target.value }, { replace: true })}>
-                        <option value="all">Tất cả bàn</option><option value="EMPTY">Bàn trống</option><option value="OCCUPIED">Bàn đang phục vụ</option>
+                    <Form.Select className="w-auto" aria-label={t("Lọc trạng thái bàn")} value={tableFilter} onChange={e => setParams(e.target.value === 'all' ? {} : { status: e.target.value }, { replace: true })}>
+                        <option value="all">{t("Tất cả bàn")}</option><option value="EMPTY">{t("Bàn trống")}</option><option value="OCCUPIED">{t("Bàn đang phục vụ")}</option>
                     </Form.Select>
-                    {isAdmin && manageTables && <Button variant="outline-primary" onClick={() => setShowAddModal(true)}>Thêm bàn mới</Button>}
+                    {isAdmin && manageTables && <Button variant="outline-primary" onClick={() => setShowAddModal(true)}>{t("Thêm bàn mới")}</Button>}
                 </div>
-                {tableState === 'loading' && <p role="status">Đang tải sơ đồ bàn…</p>}
+                {tableState === 'loading' && <p role="status">{t("Đang tải sơ đồ bàn…")}</p>}
                 {tableState === 'error' && <div className="alert alert-danger" role="alert">
-                    Không cập nhật được sơ đồ bàn.
-                    <Button variant="link" onClick={() => { setTableState('loading'); fetchTables(); }}>Thử lại</Button>
+                    {t("Không cập nhật được sơ đồ bàn.")}
+                    <Button variant="link" onClick={() => { setTableState('loading'); fetchTables(); }}>{t("Thử lại")}</Button>
                 </div>}
-                {tableState === 'ready' && tablesToShow.length === 0 && <p role="status">Không có bàn phù hợp.</p>}
+                {tableState === 'ready' && tablesToShow.length === 0 && <p role="status">{t("Không có bàn phù hợp.")}</p>}
                 <div className="table-map-grid">
                     {tableState === 'ready' && tablesToShow.map(table => (
                         <div key={table.id} className={table.status === 'EMPTY' ? 'table-card' : 'table-card in-service'}>
@@ -538,7 +540,7 @@ const TableManagerPage = () => {
                                     <UtensilsCrossed size={24} />
                                 </div>
                                 <span className="status-label">
-                                    {table.status === 'EMPTY' ? 'TRỐNG' : 'ĐANG DÙNG'}
+                                    {table.status === 'EMPTY' ? t('TRỐNG') : t('ĐANG DÙNG')}
                                 </span>
                             </div>
 
@@ -546,22 +548,22 @@ const TableManagerPage = () => {
                                 <h5 className="table-name">{table.name}</h5>
                                 <div className="table-meta">
                                     <span className="capacity-badge">
-                                        <Users size={14} aria-hidden="true" /> {table.capacity} ghế
+                                        <Users size={14} aria-hidden="true" /> {table.capacity} {t("ghế")}
                                     </span>
                                 </div>
                             </div>
 
                             {table.openedAt && <div className="floor-balance">
-                                <span>Đã mở {minutesSince(now, table.openedAt)} phút</span>
-                                Còn thu <strong>{formatVnd(table.due)}</strong>
+                                <span>{t("Đã mở")} {minutesSince(now, table.openedAt)} {t("phút")}</span>
+                                {t("Còn thu")} <strong>{formatVnd(table.due)}</strong>
                             </div>}
                             <div className="table-card-footer">
                                 <Button variant={table.status === 'EMPTY' ? 'outline-primary' : 'primary'}
                                     onClick={() => showTableDetails(table)}>
-                                    {table.status === 'EMPTY' ? 'Xem bàn' : 'Xem lượt phục vụ'}
+                                    {table.status === 'EMPTY' ? t('Xem bàn') : t('Xem lượt phục vụ')}
                                 </Button>
                                 {isAdmin && manageTables && table.status === 'EMPTY' &&
-                                    <Button variant="outline-danger" onClick={() => deleteTable(table)}>Xóa bàn</Button>}
+                                    <Button variant="outline-danger" onClick={() => deleteTable(table)}>{t("Xóa bàn")}</Button>}
                             </div>
                         </div>
                     ))}
@@ -570,20 +572,20 @@ const TableManagerPage = () => {
                 {/* Modal Thêm Bàn */}
                 <Modal show={showAddModal} onHide={() => setShowAddModal(false)} centered className="modal-custom">
                     <Modal.Header closeButton>
-                        <Modal.Title>Thêm bàn mới</Modal.Title>
+                        <Modal.Title>{t("Thêm bàn mới")}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                         <Form>
                             <Form.Group className="mb-3">
-                                <Form.Label>Tên bàn</Form.Label>
+                                <Form.Label>{t("Tên bàn")}</Form.Label>
                                 <Form.Control
                                     type="text"
-                                    placeholder="Ví dụ: Bàn 1, VIP 2..."
+                                    placeholder={t("Ví dụ: Bàn 1, VIP 2...")}
                                     onChange={e => setNewTable({ ...newTable, name: e.target.value })}
                                 />
                             </Form.Group>
                             <Form.Group className="mb-3">
-                                <Form.Label>Số ghế tối đa</Form.Label>
+                                <Form.Label>{t("Số ghế tối đa")}</Form.Label>
                                 <Form.Control
                                     type="number"
                                     value={newTable.capacity}
@@ -593,7 +595,7 @@ const TableManagerPage = () => {
                         </Form>
                     </Modal.Body>
                     <Modal.Footer>
-                        <Button className="btn-save-modal" onClick={handleAddTable}>Lưu bàn mới</Button>
+                        <Button className="btn-save-modal" onClick={handleAddTable}>{t("Lưu bàn mới")}</Button>
                     </Modal.Footer>
                 </Modal>
                 <ConfirmModal

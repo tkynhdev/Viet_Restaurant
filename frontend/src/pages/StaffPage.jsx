@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import ManagementHeader from '../components/ManagementHeader';
 import { useCallback, useEffect, useState } from 'react';
 import { Container, Form, Button, Modal, Table } from 'react-bootstrap';
@@ -5,13 +6,15 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import MyNavbar from '../components/MyNavbar';
 
-const roles = { CASHIER: 'Thu ngân', CHEF: 'Đầu bếp', STAFF: 'Nhân viên', ADMIN: 'Quản lý' };
+
 const auth = () => ({ headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
 const endpoint = import.meta.env.VITE_API_URL + '/api/auth/staff';
 
 const emptyAccount = { username: '', password: '', role: 'CASHIER' };
 
 const StaffPage = () => {
+    useLocale();
+    const roles = { CASHIER: t('Thu ngân'), CHEF: t('Đầu bếp'), STAFF: t('Nhân viên'), ADMIN: t('Quản trị viên') };
     const [showCreate, setShowCreate] = useState(false);
     const [confirmation, setConfirmation] = useState(null);
     const [query, setQuery] = useState('');
@@ -36,9 +39,9 @@ const StaffPage = () => {
             const { data } = await axios.put(endpoint + '/' + person.id, fields, auth());
             setStaff(list => list.map(row => row.id === data.id ? data : row));
             setConfirmation(null);
-            toast.success('Đã cập nhật tài khoản.');
+            toast.success(t('Đã cập nhật tài khoản.'));
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không cập nhật được tài khoản.');
+            toast.error(t(err.response?.data?.message) || t('Không cập nhật được tài khoản.'));
         } finally { setBusy(false); }
     };
     const [info, setInfo] = useState(emptyAccount);
@@ -52,12 +55,12 @@ const StaffPage = () => {
             await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/create-staff`, info, {
                 headers: { Authorization: `Bearer ${token}` }
             });
-            toast.success('Đã tạo tài khoản ' + info.username + '.');
+            toast.success(t('Đã tạo tài khoản ') + info.username + '.');
             setInfo(emptyAccount);
             setShowCreate(false);
             await load();
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không tạo được tài khoản.');
+            toast.error(t(err.response?.data?.message) || t('Không tạo được tài khoản.'));
         } finally {
             setBusy(false);
         }
@@ -75,66 +78,66 @@ const StaffPage = () => {
         <>
             <MyNavbar />
             <Container className="management team">
-                <ManagementHeader title="Nhân sự" stats={loadState === 'ready' && [['hoạt động',staff.filter(u => u.isActive).length],['đã khóa',staff.filter(u => !u.isActive).length]]}>
-                    <Button onClick={() => setShowCreate(true)}>Tạo tài khoản</Button>
+                <ManagementHeader title={t("Nhân sự")} stats={loadState === 'ready' && [[t('hoạt động'),staff.filter(u => u.isActive).length],[t('đã khóa'),staff.filter(u => !u.isActive).length]]}>
+                    <Button onClick={() => setShowCreate(true)}>{t("Tạo tài khoản")}</Button>
                 </ManagementHeader>
                 <div className="management-filters">
-                    <Form.Control type="search" className="w-auto flex-grow-1" placeholder="Tìm tài khoản" aria-label="Tìm tài khoản"
+                    <Form.Control type="search" className="w-auto flex-grow-1" placeholder={t("Tìm tài khoản")} aria-label={t("Tìm tài khoản")}
                         value={query} onChange={e => setQuery(e.target.value)} />
-                    <Form.Select className="w-auto" aria-label="Lọc vai trò" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
-                        <option value="">Tất cả vai trò</option>
+                    <Form.Select className="w-auto" aria-label={t("Lọc vai trò")} value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
+                        <option value="">{t("Tất cả vai trò")}</option>
                         {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </Form.Select>
                 </div>
-                {loadState === 'loading' && <p role="status">Đang tải danh sách nhân sự…</p>}
-                {loadState === 'error' && <p role="alert">Không tải được nhân sự. <Button variant="link" onClick={load}>Thử lại</Button></p>}
-                {loadState === 'ready' && !visibleStaff.length && <p role="status">Không có tài khoản phù hợp.</p>}
+                {loadState === 'loading' && <p role="status">{t("Đang tải danh sách nhân sự…")}</p>}
+                {loadState === 'error' && <p role="alert">{t("Không tải được nhân sự.")} <Button variant="link" onClick={load}>{t("Thử lại")}</Button></p>}
+                {loadState === 'ready' && !visibleStaff.length && <p role="status">{t("Không có tài khoản phù hợp.")}</p>}
                 <Table responsive className="align-middle staff-list">
-                    <thead><tr><th>Tài khoản</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                    <thead><tr><th>{t("Tài khoản")}</th><th>{t("Vai trò")}</th><th>{t("Trạng thái")}</th><th>{t("Thao tác")}</th></tr></thead>
                     <tbody>{visibleStaff.map(person => <tr key={person.id}>
                         <td><strong className="staff-identity"><span aria-hidden="true">{person.username.slice(0,1).toUpperCase()}</span>{person.username}</strong></td>
-                        <td><Form.Select aria-label={'Vai trò ' + person.username} value={person.role} disabled={busy || person.id === ownId} onChange={e => setConfirmation({ person, fields: { role: e.target.value },
-                            message: 'Đổi vai trò của ' + person.username + ' thành ' + roles[e.target.value] + '?' })}>
+                        <td><Form.Select aria-label={t('Vai trò ') + person.username} value={person.role} disabled={busy || person.id === ownId} onChange={e => setConfirmation({ person, fields: { role: e.target.value },
+                            message: t('Đổi vai trò của ') + person.username + t(' thành ') + roles[e.target.value] + '?' })}>
                             {Object.entries(roles).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                         </Form.Select></td>
-                        <td><span className={person.isActive ? 'tag14 enabled' : 'tag14'}>{person.isActive ? 'Hoạt động' : 'Đã khóa'}</span></td>
+                        <td><span className={person.isActive ? 'tag14 enabled' : 'tag14'}>{person.isActive ? t('Hoạt động') : t('Đã khóa')}</span></td>
                         <td><Button size="sm" variant="outline-secondary" disabled={busy || person.id === ownId} onClick={() => setConfirmation({ person, fields: { isActive: !person.isActive },
-                            message: (person.isActive ? 'Khóa tài khoản ' : 'Mở khóa tài khoản ') + person.username + '?' })}>{person.isActive ? 'Khóa tài khoản' : 'Mở khóa'}</Button></td>
+                            message: (person.isActive ? t('Khóa tài khoản ') : t('Mở khóa tài khoản ')) + person.username + '?' })}>{person.isActive ? t('Khóa tài khoản') : t('Mở khóa')}</Button></td>
                     </tr>)}</tbody>
                 </Table>
                 <Modal show={showCreate} onHide={closeCreate}>
                     <Form onSubmit={handleSubmit}>
-                        <Modal.Header closeButton={!busy}><Modal.Title>Tạo tài khoản</Modal.Title></Modal.Header>
+                        <Modal.Header closeButton={!busy}><Modal.Title>{t("Tạo tài khoản")}</Modal.Title></Modal.Header>
                         <Modal.Body>
                             <Form.Group controlId="staff-username" className="mb-3">
-                                <Form.Label>Tên đăng nhập</Form.Label>
+                                <Form.Label>{t("Tên đăng nhập")}</Form.Label>
                                 <Form.Control value={info.username} onChange={e => setInfo({ ...info, username: e.target.value })} required />
                             </Form.Group>
                             <Form.Group controlId="staff-password" className="mb-3">
-                                <Form.Label>Mật khẩu</Form.Label>
+                                <Form.Label>{t("Mật khẩu")}</Form.Label>
                                 <Form.Control type="password" autoComplete="new-password" value={info.password}
                                     onChange={e => setInfo({ ...info, password: e.target.value })} required />
                             </Form.Group>
                             <Form.Group controlId="staff-role">
-                                <Form.Label>Vai trò</Form.Label>
+                                <Form.Label>{t("Vai trò")}</Form.Label>
                                 <Form.Select value={info.role} onChange={e => setInfo({ ...info, role: e.target.value })}>
                                     {Object.entries(roles).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                                 </Form.Select>
                             </Form.Group>
                         </Modal.Body>
                         <Modal.Footer>
-                            <Button variant="outline-secondary" disabled={busy} onClick={closeCreate}>Hủy</Button>
-                            <Button type="submit" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo tài khoản'}</Button>
+                            <Button variant="outline-secondary" disabled={busy} onClick={closeCreate}>{t("Hủy")}</Button>
+                            <Button type="submit" disabled={busy}>{busy ? t('Đang tạo…') : t('Tạo tài khoản')}</Button>
                         </Modal.Footer>
                     </Form>
                 </Modal>
                 <Modal show={Boolean(confirmation)} onHide={() => !busy && setConfirmation(null)}>
-                    <Modal.Header closeButton={!busy}><Modal.Title>Xác nhận thay đổi</Modal.Title></Modal.Header>
+                    <Modal.Header closeButton={!busy}><Modal.Title>{t("Xác nhận thay đổi")}</Modal.Title></Modal.Header>
                     <Modal.Body>{confirmation?.message}</Modal.Body>
                     <Modal.Footer>
-                        <Button variant="outline-secondary" disabled={busy} onClick={() => setConfirmation(null)}>Hủy</Button>
+                        <Button variant="outline-secondary" disabled={busy} onClick={() => setConfirmation(null)}>{t("Hủy")}</Button>
                         <Button disabled={busy} onClick={() => update(confirmation.person, confirmation.fields)}>
-                            {busy ? 'Đang lưu…' : 'Xác nhận'}
+                            {busy ? t('Đang lưu…') : t('Xác nhận')}
                         </Button>
                     </Modal.Footer>
                 </Modal>

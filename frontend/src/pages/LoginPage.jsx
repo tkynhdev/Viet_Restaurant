@@ -70,7 +70,7 @@ const LoginPage = () => {
                 }, 1000);
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Có lỗi xảy ra'));
+            toast.error(t(err.response?.data?.message) || t('Có lỗi xảy ra'));
         }
     };
 
@@ -97,7 +97,7 @@ const LoginPage = () => {
                 setLinkToken(idToken);
             }
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Lỗi đăng nhập Google'));
+            toast.error(t(err.response?.data?.message) || t('Lỗi đăng nhập Google'));
         }
     };
 
@@ -114,7 +114,7 @@ const LoginPage = () => {
             await finishGoogleLogin(linkToken, linkPassword);
             cancelLink();
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Không thể liên kết tài khoản.'));
+            toast.error(t(err.response?.data?.message) || t('Không thể liên kết tài khoản.'));
         } finally {
             setLinking(false);
         }

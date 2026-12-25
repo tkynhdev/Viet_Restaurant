@@ -44,7 +44,7 @@ const ProfilePage = () => {
             const { data } = await axios.get(reviewApi + '/mine', reviewAuth());
             const previous = data.find(item => item.menuId === menu.id);
             setReview({ menu, rating: previous?.rating ?? 5, comment: previous?.comment ?? '' });
-        } catch (err) { toast.error(err.response?.data?.message || t('Không tải được đánh giá.')); }
+        } catch (err) { toast.error(t(err.response?.data?.message) || t('Không tải được đánh giá.')); }
     };
 
     const saveReview = async event => {
@@ -55,7 +55,7 @@ const ProfilePage = () => {
             setReview(null);
             toast.success(t('Đã lưu đánh giá.'));
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Không lưu được đánh giá.'));
+            toast.error(t(err.response?.data?.message) || t('Không lưu được đánh giá.'));
         } finally { setSavingReview(false); }
     };
 
@@ -133,7 +133,7 @@ const ProfilePage = () => {
         try {
             window.location.assign(await requestVnpayUrl(order));
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Không mở được VNPAY. Vui lòng thử lại.'));
+            toast.error(t(err.response?.data?.message) || t('Không mở được VNPAY. Vui lòng thử lại.'));
         } finally {
             setWaitingVnpay(null);
         }
@@ -154,7 +154,7 @@ const ProfilePage = () => {
             setShowChangePasswordModal(false);
             setPasswordData({ oldPassword: '', newPassword: '', confirmPassword: '' });
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Có lỗi xảy ra'));
+            toast.error(t(err.response?.data?.message) || t('Có lỗi xảy ra'));
         }
     };
 

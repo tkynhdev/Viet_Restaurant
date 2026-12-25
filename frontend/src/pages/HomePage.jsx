@@ -109,7 +109,7 @@ const HomePage = () => {
             setBookingOpen(false);
             setBooking({ name: '', phone: '', date: '', people: 2, note: '' });
         } catch (err) {
-            toast.error(err.response?.data?.message || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
+            toast.error(t(err.response?.data?.message) || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
         } finally {
             submittingBooking.current = false;
             setBookingSending(false);

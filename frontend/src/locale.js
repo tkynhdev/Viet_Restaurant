@@ -23,7 +23,7 @@ export function switchLocale() {
 }
 
 export function t(text) {
-    if (locale !== 'en' || !text) return text;
+    if (locale !== 'en' || typeof text !== 'string' || !text) return text;
     const label = text.trim();
     return Object.hasOwn(english, label) ? text.replace(label, () => english[label]) : text;
 }

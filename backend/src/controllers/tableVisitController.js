@@ -1,6 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const { createHash, randomUUID } = require('node:crypto');
-const { cartSchema, quoteCart, OrderError } = require('../utils/orderValidation');
+const { qrCartSchema, choicesFor, customize } = require('../utils/qrChoices');
+const { quoteCart, OrderError } = require('../utils/orderValidation');
 const { checkPendingApprovals, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
 const prisma = new PrismaClient();
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -32,7 +33,7 @@ exports.menu = handle(async (req, res, id) => {
     if (!table) throw new OrderError(404, 'Không tìm thấy bàn.');
     const visit = await activeVisit(prisma, id);
     const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
-    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu });
+    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu: menu.map(item => ({ ...item, options: choicesFor(item) })) });
 });
 
 exports.join = handle(async (req, res, id) => {
@@ -174,9 +175,9 @@ exports.send = handle(async (req, res, id) => {
     if (typeof visitId !== 'string' || typeof requestId !== 'string' || !uuid.test(visitId) || !uuid.test(requestId)) {
         throw new OrderError(400, 'Lượt phục vụ hoặc mã gửi đơn không hợp lệ.');
     }
-    const { error, value } = cartSchema.validate(cartItems);
+    const { error, value } = qrCartSchema.validate(cartItems);
     if (error) throw new OrderError(400, 'Giỏ hàng hoặc số lượng không hợp lệ.');
-    const normalized = value.map(({ id, quantity, note }) => ({ id, quantity, ...(note && { note }) })).sort((a, b) => a.id - b.id);
+    const normalized = value.map(({ id, quantity, note, choices }) => ({ id, quantity, ...(note && { note }), ...(choices && { choices }) })).sort((a, b) => a.id - b.id);
     const requestHash = createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
     const deviceId = deviceFromVisitToken(visitId, req.headers['x-table-visit-token']);
     if (!deviceId) throw new OrderError(403, 'Phiên gọi món không hợp lệ.');
@@ -195,9 +196,9 @@ exports.send = handle(async (req, res, id) => {
         if (approval?.status !== 'APPROVED') {
             const queued = await tx.tableGuestApproval.count({ where: { visitId, status: 'PENDING' } });
             if (queued >= 12) throw new OrderError(429, 'Bàn có nhiều đơn chờ. Vui lòng báo thu ngân.');
-            const { totalPrice } = await quoteCart(tx, normalized);
+            const { totalPrice, orderItems } = await quoteCart(tx, normalized, customize);
             await tx.tableGuestApproval.create({
-                data: { visitId, deviceId, requestId, requestHash, items: normalized, totalPrice }
+                data: { visitId, deviceId, requestId, requestHash, items: normalized.map((item, i) => ({ ...item, displayNote: orderItems[i].note })), totalPrice }
             });
             return { approval: 'PENDING', created: true };
         }
@@ -206,7 +207,7 @@ exports.send = handle(async (req, res, id) => {
             if (existing.requestHash !== requestHash) throw new OrderError(409, 'Mã gửi đã được dùng cho giỏ khác.');
             return { id: existing.id, approval: 'APPROVED', created: false };
         }
-        const { totalPrice, orderItems } = await quoteCart(tx, normalized);
+        const { totalPrice, orderItems } = await quoteCart(tx, normalized, customize);
         const order = await tx.order.create({
             data: { tableId: id, tableVisitId: visitId, requestId, requestHash, totalPrice,
                 orderStatus: 'CONFIRMED', items: { create: orderItems } }
@@ -234,7 +235,7 @@ exports.pendingApprovals = handle(async (req, res) => {
     const menu = await prisma.menu.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
     const names = new Map(menu.map(item => [item.id, item.name]));
     res.set('Cache-Control', 'no-store').json(queue.map(row => ({
-        ...row, items: row.items.map(item => ({ ...item, name: names.get(item.id) || 'Món đã xóa' }))
+        ...row, items: row.items.map(item => ({ ...item, note: item.displayNote ?? item.note, name: names.get(item.id) || 'Món đã xóa' }))
     })));
 });
 
@@ -254,7 +255,7 @@ exports.decideApproval = handle(async (req, res, id) => {
         if (review.status !== 'PENDING') throw new OrderError(409, 'Yêu cầu đã được xử lý.');
         let orderId = null;
         if (approve) {
-            const { totalPrice, orderItems } = await quoteCart(tx, review.items);
+            const { totalPrice, orderItems } = await quoteCart(tx, review.items, customize);
             if (totalPrice !== review.totalPrice) throw new OrderError(409, 'Giá món đã thay đổi. Hãy từ chối và nhờ khách gửi lại.');
             const order = await tx.order.create({
                 data: { tableId: id, tableVisitId: review.visitId, requestId: review.requestId, requestHash: review.requestHash,

@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Container, Card, Button, Spinner, Badge, Alert } from 'react-bootstrap';
 import Webcam from 'react-webcam';
@@ -20,6 +21,7 @@ const MAX_DISTANCE_METERS = 7000; // 7km
 
 
 const StaffCheckIn = () => {
+    useLocale();
     const webcamRef = useRef(null);
     const navigate = useNavigate();
     const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
@@ -41,14 +43,14 @@ const StaffCheckIn = () => {
 
     // --- STATE KIỂM TRA ---
     const [gpsValid, setGpsValid] = useState(null);
-    const [locationName, setLocationName] = useState('Đang định vị...');
+    const [locationName, setLocationName] = useState(t('Đang định vị...'));
 
     // 2. HÀM KIỂM TRA GPS
     const checkGPS = useCallback(() => {
         setGpsValid(null);
         if (!navigator.geolocation) {
             setGpsValid(false);
-            setLocationName('Trình duyệt không hỗ trợ GPS');
+            setLocationName(t('Trình duyệt không hỗ trợ GPS'));
             return;
         }
         navigator.geolocation.getCurrentPosition(
@@ -69,7 +71,7 @@ const StaffCheckIn = () => {
             (err) => {
                 console.error(err);
                 setGpsValid(false);
-                setLocationName("Không thể lấy vị trí (Bật GPS lên)");
+                setLocationName(t("Không thể lấy vị trí (Bật GPS lên)"));
             },
             { timeout: 12000, enableHighAccuracy: true }
         );
@@ -141,7 +143,7 @@ const StaffCheckIn = () => {
         const detection = await detectFace();
 
         if (!detection) {
-            toast.warning('Không tìm thấy khuôn mặt! Vui lòng giữ yên đầu.');
+            toast.warning(t('Không tìm thấy khuôn mặt! Vui lòng giữ yên đầu.'));
             setProcessing(false);
             return;
         }
@@ -154,10 +156,10 @@ const StaffCheckIn = () => {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
-            toast.success('Đăng ký khuôn mặt thành công!');
+            toast.success(t('Đăng ký khuôn mặt thành công!'));
             setUserFaceData(detection.descriptor);
         } catch (err) {
-            toast.error(err.response?.data?.message || "Lỗi khi lưu dữ liệu");
+            toast.error(t(err.response?.data?.message) || t("Lỗi khi lưu dữ liệu"));
         } finally {
             setProcessing(false);
         }
@@ -169,27 +171,27 @@ const StaffCheckIn = () => {
         axios.get(import.meta.env.VITE_API_URL + '/api/timekeeping/today', {
             headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }, signal: signal.signal
         }).then(({ data }) => setAttendance(data)).catch(err => {
-            if (!axios.isCancel(err)) toast.error(err.response?.data?.message || 'Không tải được ngày công.');
+            if (!axios.isCancel(err)) toast.error(t(err.response?.data?.message) || t('Không tải được ngày công.'));
         });
         return () => signal.abort();
     }, []);
 
     // 5. XỬ LÝ: CHẤM CÔNG
     const handleCheckIn = async () => {
-        if (!gpsValid) return toast.error('Bạn đang ở quá xa vị trí quán!');
-        if (!userFaceData) return toast.warning('Vui lòng đăng ký khuôn mặt trước!');
+        if (!gpsValid) return toast.error(t('Bạn đang ở quá xa vị trí quán!'));
+        if (!userFaceData) return toast.warning(t('Vui lòng đăng ký khuôn mặt trước!'));
         setProcessing(true);
 
         const detection = await detectFace();
 
         if (!detection) {
-            toast.warning('Không thấy mặt! Vui lòng nhìn thẳng camera.');
+            toast.warning(t('Không thấy mặt! Vui lòng nhìn thẳng camera.'));
             setProcessing(false);
             return;
         }
 
         if (detection.expressions.happy < 0.5) {
-            toast.warning('Hãy mỉm cười nhẹ để xác thực người thật!');
+            toast.warning(t('Hãy mỉm cười nhẹ để xác thực người thật!'));
             setProcessing(false);
             return;
         }
@@ -209,9 +211,9 @@ const StaffCheckIn = () => {
                 });
 
                 setAttendance(data);
-                toast.success(action === 'IN' ? 'Đã chấm vào.' : 'Đã chấm ra.');
+                toast.success(action === 'IN' ? t('Đã chấm vào.') : t('Đã chấm ra.'));
             } catch (err) {
-                toast.error(err.response?.data?.message || 'Không lưu được chấm công.');
+                toast.error(t(err.response?.data?.message) || t('Không lưu được chấm công.'));
                 if (err.response?.status === 409) {
                     const token = localStorage.getItem('token');
                     await axios.get(import.meta.env.VITE_API_URL + '/api/timekeeping/today', {
@@ -220,7 +222,7 @@ const StaffCheckIn = () => {
                 }
             }
         } else {
-            toast.error('Khuôn mặt không khớp! Vui lòng thử lại.');
+            toast.error(t('Khuôn mặt không khớp! Vui lòng thử lại.'));
         }
         setProcessing(false);
     };
@@ -232,11 +234,11 @@ const StaffCheckIn = () => {
                 <header className="checkin-chef-bar">
                     <Link to="/kitchen" className="checkin-chef-back">
                         <ArrowLeft size={18} aria-hidden="true" />
-                        <span>Quay lại Màn hình bếp</span>
+                        <span>{t("Quay lại Màn hình bếp")}</span>
                     </Link>
                     <Button variant="outline-secondary" size="sm" onClick={handleLogout} className="d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }}>
                         <LogOut size={16} aria-hidden="true" />
-                        <span>Đăng xuất</span>
+                        <span>{t("Đăng xuất")}</span>
                     </Button>
                 </header>
             )}
@@ -247,25 +249,25 @@ const StaffCheckIn = () => {
 
                     {/* Header */}
                     <Card.Header className="checkin-header text-center py-3">
-                        <h1 className="mb-0 fw-bold"><ScanFace size={22} aria-hidden="true" /><span>Chấm công khuôn mặt</span></h1>
+                        <h1 className="mb-0 fw-bold"><ScanFace size={22} aria-hidden="true" /><span>{t("Chấm công khuôn mặt")}</span></h1>
                     </Card.Header>
 
                     <Card.Body className="text-center p-4">
 
                         {/* 1. TRẠNG THÁI GPS */}
                         <div className="mb-4">
-                            <h6 className="text-muted text-uppercase small fw-bold mb-2">1. Vị trí làm việc</h6>
-                            {gpsValid === null && <Badge bg="warning" text="dark" className="gps-status"><MapPin size={15} aria-hidden="true" /> Đang định vị...</Badge>}
-                            {gpsValid === true && <Badge bg="success" className="gps-status"><CheckCircle2 size={15} aria-hidden="true" /> GPS {locationName}</Badge>}
-                            {gpsValid === false && <Badge bg="danger" className="gps-status"><XCircle size={15} aria-hidden="true" /> {locationName}</Badge>}
-                            {gpsValid === false && <Button variant="link" onClick={checkGPS}>Định vị lại</Button>}
+                            <h6 className="text-muted text-uppercase small fw-bold mb-2">{t("1. Vị trí làm việc")}</h6>
+                            {gpsValid === null && <Badge bg="warning" text="dark" className="gps-status"><MapPin size={15} aria-hidden="true" /> {t("Đang định vị...")}</Badge>}
+                            {gpsValid === true && <Badge bg="success" className="gps-status"><CheckCircle2 size={15} aria-hidden="true" /> GPS {locationName.replace(/^(Hợp lệ|Quá xa quán)/, label => t(label))}</Badge>}
+                            {gpsValid === false && <Badge bg="danger" className="gps-status"><XCircle size={15} aria-hidden="true" /> {locationName.replace(/^(Hợp lệ|Quá xa quán)/, label => t(label))}</Badge>}
+                            {gpsValid === false && <Button variant="link" onClick={checkGPS}>{t("Định vị lại")}</Button>}
                         </div>
 
                         {/* 2. CAMERA - Sử dụng class .camera-wrapper và .face-guide-overlay */}
                         {loadFailed || cameraError ? (
                             <div role="alert" className="alert alert-warning">
-                                {cameraError || 'Không tải được dữ liệu chấm công. Kiểm tra kết nối rồi thử lại.'}
-                                <Button variant="link" onClick={() => window.location.reload()}>Thử lại</Button>
+                                {cameraError || t('Không tải được dữ liệu chấm công. Kiểm tra kết nối rồi thử lại.')}
+                                <Button variant="link" onClick={() => window.location.reload()}>{t("Thử lại")}</Button>
                             </div>
                         ) : modelsLoaded ? (
                             <div className="camera-wrapper mx-auto mb-4">
@@ -275,8 +277,8 @@ const StaffCheckIn = () => {
                                     onUserMediaError={() => {
                                         setCameraReady(false);
                                         setCameraError(window.isSecureContext
-                                            ? 'Không mở được camera. Kiểm tra quyền truy cập và thiết bị.'
-                                            : 'Mở trang qua HTTPS hoặc localhost để dùng camera.');
+                                            ? t('Không mở được camera. Kiểm tra quyền truy cập và thiết bị.')
+                                            : t('Mở trang qua HTTPS hoặc localhost để dùng camera.'));
                                     }}
                                     ref={webcamRef}
                                     screenshotFormat="image/jpeg"
@@ -287,7 +289,7 @@ const StaffCheckIn = () => {
                                 <div className="face-guide-overlay"></div>
                             </div>
                         ) : (
-                            <div className="py-5"><Spinner animation="border" variant="primary" /> <p>Đang tải trí tuệ nhân tạo...</p></div>
+                            <div className="py-5"><Spinner animation="border" variant="primary" /> <p>{t("Đang tải trí tuệ nhân tạo...")}</p></div>
                         )}
 
                         {/* 3. ĐIỀU KHIỂN */}
@@ -295,8 +297,8 @@ const StaffCheckIn = () => {
                             {!userFaceData ? (
                                 // --- CHẾ ĐỘ ĐĂNG KÝ ---
                                 <div className="alert alert-info border-0 shadow-sm">
-                                    <strong>Chưa có dữ liệu khuôn mặt.</strong><br />
-                                    Vui lòng nhìn thẳng camera và đăng ký lần đầu.
+                                    <strong>{t("Chưa có dữ liệu khuôn mặt.")}</strong><br />
+                                    {t("Vui lòng nhìn thẳng camera và đăng ký lần đầu.")}
                                     <div className="mt-3">
                                         <Button
                                             variant="primary"
@@ -305,14 +307,14 @@ const StaffCheckIn = () => {
                                             disabled={!cameraReady || processing}
                                             className="btn-checkin-action w-100 fw-bold"
                                         >
-                                            {processing ? <Spinner size="sm" /> : <><Camera size={19} aria-hidden="true" /><span>Chụp ảnh &amp; Lưu dữ liệu</span></>}
+                                            {processing ? <Spinner size="sm" /> : <><Camera size={19} aria-hidden="true" /><span>{t("Chụp ảnh & Lưu dữ liệu")}</span></>}
                                         </Button>
                                     </div>
                                 </div>
                             ) : (
                                 // --- CHẾ ĐỘ CHẤM CÔNG ---
                                 <div>
-                                    <h6 className="text-muted text-uppercase small fw-bold mb-2">2. Xác thực sinh trắc học</h6>
+                                    <h6 className="text-muted text-uppercase small fw-bold mb-2">{t("2. Xác thực sinh trắc học")}</h6>
                                     <Button
                                         variant={gpsValid ? "success" : "secondary"}
                                         size="lg"
@@ -320,12 +322,12 @@ const StaffCheckIn = () => {
                                         disabled={!cameraReady || !gpsValid || processing || !attendance || Boolean(attendance.record?.checkOutTime)}
                                         className="btn-checkin-action w-100 fw-bold shadow-sm"
                                     >
-                                        {processing ? <Spinner size="sm" /> : !attendance ? 'Đang tải ngày công…' : attendance.record?.checkOutTime ? 'Đã hoàn tất ngày công' : attendance.record ? 'Chấm ra' : 'Chấm vào'}
+                                        {processing ? <Spinner size="sm" /> : !attendance ? t('Đang tải ngày công…') : attendance.record?.checkOutTime ? t('Đã hoàn tất ngày công') : attendance.record ? t('Chấm ra') : t('Chấm vào')}
                                     </Button>
 
                                     <div className="mt-3">
-                                        <Button variant="link" className="text-muted small text-decoration-none d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }} onClick={() => { if (window.confirm('Bạn muốn xóa dữ liệu cũ để đăng ký lại?')) { setUserFaceData(null); } }}>
-                                            <RefreshCw size={15} aria-hidden="true" /><span>Đăng ký lại khuôn mặt</span>
+                                        <Button variant="link" className="text-muted small text-decoration-none d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }} onClick={() => { if (window.confirm(t('Bạn muốn xóa dữ liệu cũ để đăng ký lại?'))) { setUserFaceData(null); } }}>
+                                            <RefreshCw size={15} aria-hidden="true" /><span>{t("Đăng ký lại khuôn mặt")}</span>
                                         </Button>
                                     </div>
                                 </div>

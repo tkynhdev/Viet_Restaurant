@@ -66,7 +66,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         auth[account.role] = session.token;
     }
 
-    const menu = await db.menu.create({ data: { name: 'Món CI ' + marker, price: 35005, category: 'DoAn' } });
+    const menu = await db.menu.create({ data: { name: 'Phở bò CI ' + marker, price: 35005, category: 'DoAn' } });
     const cartItems = [{ id: menu.id, quantity: 1 }];
     const table = await api('tables', 201, { method: 'POST', auth: auth.ADMIN, body: { name: 'Bàn ' + marker, capacity: 4 } });
 
@@ -129,7 +129,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const route = 'tables/'+table.id+'/qr/'+code;
         const { visitId } = await api(route, 200);
         assert.ok(visitId);
-        const body = { visitId, requestId:randomUUID(), cartItems:[{ ...cartItems[0], note:'Ít cay' }] };
+        const body = { visitId, requestId:randomUUID(), cartItems:[{ ...cartItems[0], note:'Ít cay', choices:{ allergy:'Đậu' } }] };
         const ordersRoute = route+'/visits/'+visitId+'/orders';
         await api(route, 403, { method:'POST', body });
         await api(ordersRoute, 403);
@@ -147,7 +147,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await api('tables/qr-approvals', 403, { auth:auth.CUSTOMER });
         const queue = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
         assert.equal(queue.length, 1);
-        assert.equal(queue[0].items[0].note, 'Ít cay');
+        assert.equal(queue[0].items[0].note, 'DỊ ỨNG: Đậu · Ít cay');
         const approvalRoute = 'tables/'+table.id+'/visit/qr-approvals/'+queue[0].id;
         const review = { method:'PATCH', body:{ approve:true }, auth:auth.CASHIER };
         await api(approvalRoute, 403, { ...review, auth:auth.CHEF });
@@ -163,9 +163,18 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const [decline] = await api('tables/qr-approvals', 200, { auth:auth.CASHIER });
         await api('tables/'+table.id+'/visit/qr-approvals/'+decline.id, 200, { ...review, body:{ approve:false } });
         assert.equal((await api(ordersRoute, 200, { visitToken:phoneB.token })).approval.status, 'REJECTED');
-        const followup = { ...body, requestId:randomUUID() };
+        const customized = choices => ({ ...body, requestId:randomUUID(),
+            cartItems:[{ id:menu.id, price:1, quantity:2, note:'Ít cay', choices }] });
+        for (const invalid of [{ topping:'pearls' }, { price:1 }, { allergy:'a'.repeat(61) }, { large:'false' }]) {
+            await api(route, 400, { method:'POST', body:customized(invalid), visitToken:phoneA.token });
+        }
+        const followup = customized({ large:true, topping:'egg', allergy:'Lạc' });
         const third = await api(route, 201, { method:'POST', body:followup, visitToken:phoneA.token });
         assert.equal(third.approval, 'APPROVED');
+        const customOrder = await db.order.findUniqueOrThrow({ where:{ id:third.id }, include:{ items:true } });
+        assert.equal(customOrder.totalPrice, (menu.price+17000)*2);
+        assert.equal(customOrder.items[0].note, 'DỊ ỨNG: Lạc · Size L · Trứng · Ít cay');
+        await api(route, 409, { method:'POST', body:{ ...customized({ large:true }), requestId:followup.requestId }, visitToken:phoneA.token });
         assert.equal((await api(route, 200, { method:'POST', body:followup, visitToken:phoneA.token })).id, third.id);
         await api('orders/'+third.id, 200, {
             method:'PUT', body:{ orderStatus:'FAILED' }, auth:auth.CASHIER
@@ -192,7 +201,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(kitchen.find(order => order.id === first.id).isAdditional, false);
         const added = kitchen.find(order => order.id === second.id);
         assert.equal(added.isAdditional, true);
-        assert.equal(added.items[0].note, 'Ít cay');
+        assert.equal(added.items[0].note, 'DỊ ỨNG: Đậu · Ít cay');
         assert.ok(kitchen.some(order => order.id === first.id && order.table.name === table.name));
         assert.ok(kitchen.some(order => order.id === second.id && order.table.name === table.name));
         await api('tables/'+table.id+'/visit/checkout', 409, {

@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import ManagementHeader from '../components/ManagementHeader';
 import { useState, useEffect, useCallback } from 'react';
 import { Container, Button, Modal, Form, Row, Col } from 'react-bootstrap';
@@ -9,10 +10,12 @@ import ConfirmModal from '../components/ConfirmModal';
 import './MenuPage.css';
 import { handleImageError } from '../utils/imageFallback';
 
-const categoryLabels = { DoAn: 'Đồ ăn', DoUong: 'Đồ uống' };
+
 const searchText = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
 
 const MenuPage = () => {
+    useLocale();
+    const categoryLabels = { DoAn: t('Đồ ăn'), DoUong: t('Đồ uống') };
     const [query, setQuery] = useState('');
     const [categoryFilter, setCategoryFilter] = useState('');
     const [availability, setAvailability] = useState('all');
@@ -45,7 +48,7 @@ const MenuPage = () => {
             setLoadState('ready');
         } catch (err) {
             setLoadState('error');
-            toast.error(err.response?.data?.message || 'Lỗi kết nối server!');
+            toast.error(t(err.response?.data?.message) || t('Lỗi kết nối server!'));
         }
     }, []);
 
@@ -73,15 +76,15 @@ const MenuPage = () => {
         try {
             if (editingItem) {
                 await axios.put(`${import.meta.env.VITE_API_URL}/api/menu/${editingItem.id}`, formData, config);
-                toast.success('Đã cập nhật món ăn!');
+                toast.success(t('Đã cập nhật món ăn!'));
             } else {
                 await axios.post(`${import.meta.env.VITE_API_URL}/api/menu`, formData, config);
-                toast.success('Thêm món mới thành công!');
+                toast.success(t('Thêm món mới thành công!'));
             }
             handleClose();
             fetchMenus();
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Có lỗi xảy ra!');
+            toast.error(t(err.response?.data?.message) || t('Có lỗi xảy ra!'));
         }
     };
 
@@ -92,9 +95,9 @@ const MenuPage = () => {
                 isAvailable: !item.isAvailable
             }, config);
             setMenus(current => current.map(menu => menu.id === data.id ? { ...menu, isAvailable: data.isAvailable } : menu));
-            toast.success(data.isAvailable ? 'Đã bán lại món.' : 'Đã tạm ngừng bán món.');
+            toast.success(data.isAvailable ? t('Đã bán lại món.') : t('Đã tạm ngừng bán món.'));
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không thể cập nhật trạng thái món.');
+            toast.error(t(err.response?.data?.message) || t('Không thể cập nhật trạng thái món.'));
         } finally {
             setChanging(null);
         }
@@ -105,11 +108,11 @@ const MenuPage = () => {
         setDeleting(true);
         try {
             await axios.delete(`${import.meta.env.VITE_API_URL}/api/menu/${deleteTarget.id}`, config);
-            toast.success('Đã xóa món ăn!');
+            toast.success(t('Đã xóa món ăn!'));
             setDeleteTarget(null);
             fetchMenus();
         } catch (err) {
-            toast.error(err.response?.data?.message || 'Không thể xóa món này!');
+            toast.error(t(err.response?.data?.message) || t('Không thể xóa món này!'));
         } finally {
             setDeleting(false);
         }
@@ -153,25 +156,25 @@ const MenuPage = () => {
         <>
             <MyNavbar />
             <Container className="management catalog">
-                <ManagementHeader title="Thực đơn" stats={loadState === 'ready' && [['đang bán',menus.filter(m => m.isAvailable).length], ['tạm ngừng',menus.filter(m => !m.isAvailable).length]]}>
+                <ManagementHeader title={t("Thực đơn")} stats={loadState === 'ready' && [[t('đang bán'),menus.filter(m => m.isAvailable).length], [t('tạm ngừng'),menus.filter(m => !m.isAvailable).length]]}>
                     <Button className="btn-add-new" onClick={() => handleShow(null)}>
-                        + Thêm món mới
+                        {t("+ Thêm món mới")}
                     </Button>
                 </ManagementHeader>
                 <div className="management-filters">
-                    <Form.Control type="search" className="w-auto flex-grow-1" placeholder="Tìm tên món" aria-label="Tìm tên món"
+                    <Form.Control type="search" className="w-auto flex-grow-1" placeholder={t("Tìm tên món")} aria-label={t("Tìm tên món")}
                         value={query} onChange={e => setQuery(e.target.value)} />
-                    <Form.Select className="w-auto" aria-label="Lọc danh mục món" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
-                        <option value="">Tất cả danh mục</option>
+                    <Form.Select className="w-auto" aria-label={t("Lọc danh mục món")} value={categoryFilter} onChange={e => setCategoryFilter(e.target.value)}>
+                        <option value="">{t("Tất cả danh mục")}</option>
                         {categories.map(value => <option key={value} value={value}>{categoryLabels[value] || value}</option>)}
                     </Form.Select>
-                    <Form.Select className="w-auto" aria-label="Lọc trạng thái bán" value={availability} onChange={e => setAvailability(e.target.value)}>
-                        <option value="all">Mọi trạng thái</option><option value="available">Đang bán</option><option value="paused">Tạm ngừng bán</option>
+                    <Form.Select className="w-auto" aria-label={t("Lọc trạng thái bán")} value={availability} onChange={e => setAvailability(e.target.value)}>
+                        <option value="all">{t("Mọi trạng thái")}</option><option value="available">{t("Đang bán")}</option><option value="paused">{t("Đã tạm ngừng")}</option>
                     </Form.Select>
                 </div>
-                {loadState === 'loading' && <p role="status">Đang tải thực đơn…</p>}
-                {loadState === 'error' && <p role="alert">Không tải được thực đơn. <Button variant="link" onClick={fetchMenus}>Thử lại</Button></p>}
-                {loadState === 'ready' && filteredMenus.length === 0 && <p role="status">Không có món phù hợp.</p>}
+                {loadState === 'loading' && <p role="status">{t("Đang tải thực đơn…")}</p>}
+                {loadState === 'error' && <p role="alert">{t("Không tải được thực đơn.")} <Button variant="link" onClick={fetchMenus}>{t("Thử lại")}</Button></p>}
+                {loadState === 'ready' && filteredMenus.length === 0 && <p role="status">{t("Không có món phù hợp.")}</p>}
                 <div className="catalog-grid">
                     {filteredMenus.map((item) => (
                         <div className="food-card" key={item.id}>
@@ -179,15 +182,15 @@ const MenuPage = () => {
                                 {item.imageUrl ? (
                                     <img src={item.imageUrl} alt={item.name} className="food-image" loading="lazy" onError={handleImageError} />
                                 ) : (
-                                    <div className="no-image-placeholder">Chưa có ảnh</div>
+                                    <div className="no-image-placeholder">{t("Chưa có ảnh")}</div>
                                 )}
                                 <div className="card-badges">
                                     {item.category === 'DoAn'
-                                        ? <span className="badge-custom badge-food">Đồ ăn</span>
-                                        : <span className="badge-custom badge-drink">Đồ uống</span>}
+                                        ? <span className="badge-custom badge-food">{t("Đồ ăn")}</span>
+                                        : <span className="badge-custom badge-drink">{t("Đồ uống")}</span>}
 
                                     {!item.isAvailable &&
-                                        <span className="badge-custom badge-out">Tạm ngừng bán</span>
+                                        <span className="badge-custom badge-out">{t("Đã tạm ngừng")}</span>
                                     }
 
                                     {/* --- Badge AR (Mới) --- */}
@@ -215,15 +218,15 @@ const MenuPage = () => {
 
                                 <div className="card-actions flex-wrap">
                                     <Button size="sm" variant="outline-secondary" disabled={changing !== null}
-                                        aria-label={(item.isAvailable ? 'Tạm ngừng bán ' : 'Bán lại ') + item.name}
+                                        aria-label={(item.isAvailable ? t('Tạm ngừng bán ') : t('Bán lại ')) + item.name}
                                         onClick={() => toggleAvailability(item)}>
-                                        {changing === item.id ? 'Đang lưu…' : item.isAvailable ? 'Tạm ngừng bán' : 'Bán lại'}
+                                        {changing === item.id ? t('Đang lưu…') : item.isAvailable ? t('Tạm ngừng bán') : t('Bán lại')}
                                     </Button>
                                     <Button className="btn-action-edit" onClick={() => handleShow(item)}>
-                                        Sửa
+                                        {t("Sửa")}
                                     </Button>
                                     <Button className="btn-action-delete" onClick={() => setDeleteTarget(item)}>
-                                        Xóa
+                                        {t("Xóa")}
                                     </Button>
                                 </div>
                             </div>
@@ -234,28 +237,28 @@ const MenuPage = () => {
                 {/* Modal Thêm/Sửa */}
                 <Modal show={showModal} onHide={handleClose} backdrop="static" centered className="modal-custom">
                     <Modal.Header closeButton>
-                        <Modal.Title>{editingItem ? 'Sửa món ăn' : 'Thêm món mới'}</Modal.Title>
+                        <Modal.Title>{editingItem ? t('Sửa món ăn') : t('Thêm món mới')}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
                         <Form onSubmit={handleSubmit}>
                             <Form.Group className="mb-3">
-                                <Form.Label>Tên món ăn</Form.Label>
+                                <Form.Label>{t("Tên món ăn")}</Form.Label>
                                 <Form.Control type="text" value={name} onChange={e => setName(e.target.value)} required />
                             </Form.Group>
 
                             <Row>
                                 <Col>
                                     <Form.Group className="mb-3">
-                                        <Form.Label>Giá (VNĐ)</Form.Label>
+                                        <Form.Label>{t("Giá (VNĐ)")}</Form.Label>
                                         <Form.Control type="number" value={price} onChange={e => setPrice(e.target.value)} required />
                                     </Form.Group>
                                 </Col>
                                 <Col>
                                     <Form.Group className="mb-3">
-                                        <Form.Label>Danh mục</Form.Label>
+                                        <Form.Label>{t("Danh mục")}</Form.Label>
                                         <Form.Select value={category} onChange={e => setCategory(e.target.value)}>
-                                            <option value="DoAn">Đồ ăn</option>
-                                            <option value="DoUong">Đồ uống</option>
+                                            <option value="DoAn">{t("Đồ ăn")}</option>
+                                            <option value="DoUong">{t("Đồ uống")}</option>
                                         </Form.Select>
                                     </Form.Group>
                                 </Col>
@@ -271,19 +274,19 @@ const MenuPage = () => {
                                     onChange={e => setModel3dUrl(e.target.value)}
                                 />
                                 <Form.Text className="text-muted">
-                                    Copy file .glb vào thư mục <code>frontend/public/models</code> rồi nhập đường dẫn vào đây.
+                                    {t("Copy file .glb vào thư mục")} <code>frontend/public/models</code> {t("rồi nhập đường dẫn vào đây.")}
                                 </Form.Text>
                             </Form.Group>
 
                             <Form.Group className="mb-3">
-                                <Form.Label>Ảnh minh họa</Form.Label>
+                                <Form.Label>{t("Ảnh minh họa")}</Form.Label>
                                 <Form.Control type="file" accept="image/*" onChange={e => setImageFile(e.target.files[0])} />
                             </Form.Group>
 
                             <Form.Group className="mb-3">
                                 <Form.Check
                                     type="switch"
-                                    label="Đang bán"
+                                    label={t("Đang bán")}
                                     checked={isAvailable}
                                     onChange={e => setIsAvailable(e.target.checked)}
                                     className="custom-switch"
@@ -292,7 +295,7 @@ const MenuPage = () => {
 
                             <div className="d-grid gap-2">
                                 <Button className="btn-submit-modal" type="submit" size="lg">
-                                    {editingItem ? 'Cập nhật' : 'Lưu mới'}
+                                    {editingItem ? t('Cập nhật') : t('Lưu mới')}
                                 </Button>
                             </div>
                         </Form>
@@ -302,7 +305,7 @@ const MenuPage = () => {
                 {/* --- MODAL HIỂN THỊ AR (MỚI) --- */}
                 <Modal show={showARModal} onHide={() => setShowARModal(false)} centered size="lg">
                     <Modal.Header closeButton>
-                        <Modal.Title>Xem trước AR/3D</Modal.Title>
+                        <Modal.Title>{t("Xem trước AR/3D")}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body className="p-0 bg-light" style={{ height: '500px' }}>
                         {/* Thẻ model-viewer của Google */}
@@ -321,7 +324,7 @@ const MenuPage = () => {
                             </div>
                             <Button slot="ar-button" variant="primary" className="position-absolute bottom-0 start-50 translate-middle-x mb-4 d-inline-flex align-items-center gap-2">
                                 <Smartphone size={18} aria-hidden="true" />
-                                <span>Xem trong không gian thực</span>
+                                <span>{t("Xem trong không gian thực")}</span>
                             </Button>
                         </model-viewer>}
                     </Modal.Body>
@@ -329,9 +332,9 @@ const MenuPage = () => {
 
                 <ConfirmModal
                     show={Boolean(deleteTarget)}
-                    title="Xác nhận xóa món"
-                    message={deleteTarget ? `Bạn có chắc chắn muốn xóa món "${deleteTarget.name}" không?` : ''}
-                    confirmLabel="Xóa món"
+                    title={t("Xác nhận xóa món")}
+                    message={deleteTarget ? t('Xóa món') + ' ' + deleteTarget.name + '?' : ''}
+                    confirmLabel={t("Xóa món")}
                     variant="danger"
                     busy={deleting}
                     onCancel={() => setDeleteTarget(null)}

@@ -21,18 +21,20 @@ class OrderError extends Error {
     }
 }
 
-async function quoteCart(db, items) {
+async function quoteCart(db, items, customize) {
     const { error, value } = cartSchema.validate(items);
     if (error) throw new OrderError(400, 'Giỏ hàng hoặc số lượng món không hợp lệ.');
     const menus = await db.menu.findMany({ where: { id: { in: value.map(item => item.id) } } });
     const menuById = new Map(menus.map(menu => [menu.id, menu]));
     let totalPrice = 0;
-    const orderItems = value.map(({ id, quantity, note }) => {
+    const orderItems = value.map(item => {
+        const { id, quantity } = item;
         const menu = menuById.get(id);
         if (!menu?.isAvailable) throw new OrderError(409, 'Có món không tồn tại hoặc đã hết hàng.');
         if (!Number.isSafeInteger(menu.price) || menu.price < 0) throw new OrderError(409, 'Giá món phải là số nguyên VND.');
-        totalPrice += menu.price * quantity;
-        return { menuId: id, quantity, note: note || null, price: menu.price };
+        const { price, note } = customize ? customize(menu, item) : { price: menu.price, note: item.note };
+        totalPrice += price * quantity;
+        return { menuId: id, quantity, note: note || null, price };
     });
     if (!Number.isSafeInteger(totalPrice) || totalPrice > 2147483647) throw new OrderError(400, 'Tổng tiền vượt giới hạn.');
     return { totalPrice, orderItems };

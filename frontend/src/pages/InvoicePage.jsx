@@ -1,3 +1,4 @@
+import { t, useLocale } from '../locale';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
@@ -5,6 +6,7 @@ import { Spinner } from 'react-bootstrap';
 import { Invoice } from '../components/Invoice'; // Tận dụng lại component Invoice cũ
 
 const InvoicePage = () => {
+    useLocale();
     const { id } = useParams();
     return <PrintableInvoice key={id} id={id} />;
 };
@@ -22,13 +24,13 @@ const PrintableInvoice = ({ id }) => {
             setOrder(data);
             timer = setTimeout(() => window.print(), 500);
         }).catch(err => {
-            if (!controller.signal.aborted) setError(err.response?.data?.message || 'Không tải được hóa đơn.');
+            if (!controller.signal.aborted) setError(t(err.response?.data?.message) || t('Không tải được hóa đơn.'));
         });
         return () => { controller.abort(); clearTimeout(timer); };
     }, [id]);
 
-    if (error) return <div role="alert" className="text-center mt-5">{error} <button onClick={() => location.reload()}>Thử lại</button></div>;
-    if (!order) return <div className="text-center mt-5"><Spinner animation="border" /> Đang tạo hóa đơn...</div>;
+    if (error) return <div role="alert" className="text-center mt-5">{error} <button onClick={() => location.reload()}>{t("Thử lại")}</button></div>;
+    if (!order) return <div className="text-center mt-5"><Spinner animation="border" /> {t("Đang tạo hóa đơn...")}</div>;
 
     return (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>

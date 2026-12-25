@@ -59,6 +59,7 @@ export default function TableOrderPage() {
     const refreshSnapshot = useRef(null);
     const [visitEnded, setVisitEnded] = useState(false);
     const [menu, setMenu] = useState(null);
+    const [choices, setChoices] = useState({});
     const [notes, setNotes] = useState({});
     const [quantities, setQuantities] = useState({});
     const [message, setMessage] = useState('');
@@ -106,13 +107,14 @@ export default function TableOrderPage() {
                 setRequestMessage('');
                 setBottomNotice(null);
                 setMenu({ ...data, endpoint });
+                setChoices(Object.fromEntries(items.map(item => [item.id, item.choices])));
                 setNotes(Object.fromEntries(items.map(item => [item.id, item.note || ''])));
                 setPending(previous);
                 setQuantities(Object.fromEntries(items.map(item => [item.id, item.quantity])));
                 setMessage('');
             }).catch(error => {
                 if (controller.signal.aborted || axios.isCancel(error)) return;
-                setMessage(error.response?.data?.message || t('Không thể tải thực đơn.'));
+                setMessage(t(error.response?.data?.message) || t('Không thể tải thực đơn.'));
                 const status = error.response?.status;
                 waiting = !status || status >= 500 || status === 429;
                 if (waiting) retry = setTimeout(resume, status === 429 ? 60000 : 5000);
@@ -182,27 +184,46 @@ export default function TableOrderPage() {
             setRequestMessage(t('Đã gửi yêu cầu tới nhân viên.'));
         } catch (error) {
             if (error.response?.status === 409) await refreshSnapshot.current?.();
-            setRequestMessage(error.response?.data?.message || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
+            setRequestMessage(t(error.response?.data?.message) || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
         } finally {
             setRequestBusy(null);
         }
     }
 
+    function changeChoice(id, key, value) {
+        setChoices(old => ({ ...old, [id]: { ...old[id], [key]: value || undefined } }));
+    }
+
+    function unitPrice(item) {
+        const choice = choices[item.id];
+        if (!choice || !quantities[item.id]) return item.price;
+        const extra = item.options?.toppings.find(row => row.code === choice.topping);
+        return item.price + (choice.large ? item.options?.large || 0 : 0) + (extra?.price || 0);
+    }
+
+    function noteTooLong(item) {
+        const choice = choices[item.id];
+        const allergy = choice?.allergy?.trim();
+        const topping = item.options?.toppings.find(row => row.code === choice?.topping);
+        return [allergy && 'DỊ ỨNG: ' + allergy, choice?.large && 'Size L', topping?.name,
+            notes[item.id]?.trim()].filter(Boolean).join(' · ').length > 160;
+    }
+    const invalidNote = !pending && menu?.menu.some(item => quantities[item.id] > 0 && noteTooLong(item));
     const cartItems = (menu?.menu ?? []).filter(item => quantities[item.id] > 0)
-        .map(item => ({ id: item.id, quantity: quantities[item.id], note: notes[item.id]?.trim() || undefined }));
+        .map(item => ({ id: item.id, quantity: quantities[item.id], choices: choices[item.id], note: notes[item.id]?.trim() || undefined }));
     useEffect(() => {
         if (!visitId || menu?.endpoint !== endpoint) return;
         const key = 'qr-cart:' + id + ':' + visitId;
         const selected = menu.menu.filter(item => quantities[item.id] > 0)
-            .map(item => ({ id: item.id, quantity: quantities[item.id], note: notes[item.id] }));
+            .map(item => ({ id: item.id, quantity: quantities[item.id], choices: choices[item.id], note: notes[item.id] }));
         if (visitEnded || !selected.length) sessionStorage.removeItem(key);
         else sessionStorage.setItem(key, JSON.stringify(selected));
-    }, [menu, endpoint, id, visitId, visitEnded, quantities, notes]);
-    const total = (menu?.menu ?? []).reduce((sum, item) => sum + item.price * (quantities[item.id] || 0), 0);
+    }, [menu, endpoint, id, visitId, visitEnded, quantities, notes, choices]);
+    const total = (menu?.menu ?? []).reduce((sum, item) => sum + unitPrice(item) * (quantities[item.id] || 0), 0);
 
     async function send(event) {
         event.preventDefault();
-        if (sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
+        if (invalidNote || sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
         sending.current = true;
         setBusy(true);
         setMessage('');
@@ -224,6 +245,7 @@ export default function TableOrderPage() {
             sessionStorage.removeItem(storageKey);
             setPending(null);
             setCartOnly(false);
+            setChoices({});
             setNotes({});
             setQuantities({});
             if (data.approval === 'PENDING') {
@@ -248,7 +270,7 @@ export default function TableOrderPage() {
             if (error.response?.status === 409) void refreshSnapshot.current?.();
             setBottomNotice({
                 type: 'error',
-                text: error.response?.data?.message || t('Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.')
+                text: t(error.response?.data?.message) || t('Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.')
             });
         } finally {
             sending.current = false;
@@ -385,7 +407,7 @@ export default function TableOrderPage() {
                         className="rounded object-fit-cover flex-shrink-0"
                         onError={handleImageError}
                     />
-                    <div><strong>{item.name}</strong><div>{formatVnd(item.price)}</div></div>
+                    <div><strong>{item.name}</strong><div>{formatVnd(unitPrice(item))}</div></div>
                 </div>
                 <div className="stepper14">
                     <button type="button" aria-label={t('Giảm ') + item.name}
@@ -399,13 +421,40 @@ export default function TableOrderPage() {
                         disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
-                {quantities[item.id] > 0 && <input className="form-control w-100" type="text"
+                {quantities[item.id] > 0 && <fieldset className="w-100 border-top pt-2" disabled={busy || Boolean(pending)}>
+                    <legend className="visually-hidden">{item.name}</legend>
+                    <div className="d-flex flex-wrap gap-3">
+                        {item.options?.large > 0 && <label className="py-2">
+                            <input type="checkbox" className="form-check-input me-2" checked={!!choices[item.id]?.large}
+                                onChange={e => changeChoice(item.id, 'large', e.target.checked)} />
+                            {t('Cỡ lớn')} (+{formatVnd(item.options.large)})
+                        </label>}
+                        {item.options?.toppings.map(extra => <label key={extra.code} className="py-2">
+                            <input type="checkbox" className="form-check-input me-2" checked={choices[item.id]?.topping === extra.code}
+                                onChange={e => changeChoice(item.id, 'topping', e.target.checked && extra.code)} />
+                            {t(extra.name)} (+{formatVnd(extra.price)})
+                        </label>)}
+                    </div>
+                    {quantities[item.id] > 1 && <small>{t('Tùy chọn áp dụng cho tất cả phần món này.')}</small>}
+                    <input className="form-control w-100" type="text"
                     aria-label={t('Ghi chú ') + item.name} placeholder={t("Ghi chú món, ví dụ ít cay")}
                     maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
                     onChange={event => {
                         const value = event.target.value;
                         setNotes(old => ({ ...old, [item.id]: value }));
-                    }} />}
+                    }} />
+                    <details className="mt-2" open={choices[item.id]?.allergy ? true : undefined}>
+                        <summary className="fw-semibold text-danger">{t('Dị ứng thực phẩm')}</summary>
+                        <label className="w-100 small">{t('Hãy báo trực tiếp cho nhân viên nếu bạn có dị ứng.')}
+                            <input className="form-control" maxLength={60} placeholder={t('Ví dụ: đậu phộng')}
+                                value={choices[item.id]?.allergy || ''}
+                                onChange={e => changeChoice(item.id, 'allergy', e.target.value)} />
+                        </label>
+                    </details>
+                    {noteTooLong(item) && <div role="alert" className="text-danger">
+                        {t('Ghi chú và tùy chọn vượt quá 160 ký tự.')}
+                    </div>}
+                </fieldset>}
             </div>)}
             <div className="fixed-bottom qr-bottom-dock mx-auto" style={{ maxWidth: 760 }}>
                 {bottomNotice && (
@@ -449,7 +498,7 @@ export default function TableOrderPage() {
                         event.currentTarget.form.scrollIntoView();
                     }}>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</button>
                     <strong>{formatVnd(total)}</strong>
-                    <button className="btn btn-primary" disabled={busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
+                    <button className="btn btn-primary" disabled={invalidNote || busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
                         {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : t('Gửi món')}
                     </button>
                 </div>

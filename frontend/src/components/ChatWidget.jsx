@@ -169,7 +169,7 @@ const ChatWidget = () => {
             setMessages(prev => [...prev, { sender: 'bot', text: t('Yêu cầu đặt bàn #') + id + ' · ' + (label[status] || t('đã tiếp nhận')) + '.' }]);
             setBooking(null);
         } catch (err) {
-            setBookingError(err.response?.data?.message || t('Chưa nhận được phản hồi. Bạn có thể xác nhận lại yêu cầu này.'));
+            setBookingError(t(err.response?.data?.message) || t('Chưa nhận được phản hồi. Bạn có thể xác nhận lại yêu cầu này.'));
         } finally {
             confirmingRef.current = false;
             setConfirming(false);

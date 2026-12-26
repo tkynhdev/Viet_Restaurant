@@ -1,3 +1,4 @@
+const recordActivity = require('../utils/recordActivity');
 const Joi = require('joi');
 const { PrismaClient } = require('@prisma/client');
 const { money, codeSchema, voucherCode, quoteVoucher } = require('../utils/voucher');
@@ -65,21 +66,35 @@ exports.list = handle(async (req, res) => {
 });
 
 exports.create = handle(async (req, res) => {
-    res.status(201).json(await prisma.voucher.create({ data: validate(req) }));
+    const data=validate(req);
+    const created=await prisma.$transaction(async tx=>{
+        const row=await tx.voucher.create({data});
+        await recordActivity(tx,req.user,'VOUCHER_CREATE',row.id,{code:row.code,type:row.discountType,value:row.discountValue});
+        return row;
+    });
+    res.status(201).json(created);
 });
 
 exports.update = handle(async (req, res) => {
     const data = validate(req);
     const id = idFrom(req);
-    const result = await prisma.voucher.updateMany({
-        where: { id, ...(data.usageLimit !== null && { usedCount: { lte: data.usageLimit } }) },
-        data
+    const updated=await prisma.$transaction(async tx=>{
+        const [old]=await tx.$queryRaw`SELECT discountType,discountValue FROM Voucher WHERE id=${id} FOR UPDATE`;
+        const result = await tx.voucher.updateMany({
+            where: { id, ...(data.usageLimit !== null && { usedCount: { lte: data.usageLimit } }) },
+            data
+        });
+        if (!result.count) throw new OrderError(409, 'Mã không tồn tại hoặc giới hạn nhỏ hơn số lượt đã dùng.');
+        await recordActivity(tx,req.user,'VOUCHER_EDIT',id,{code:data.code,oldType:old.discountType,oldValue:old.discountValue,type:data.discountType,value:data.discountValue,active:data.isActive});
+        return tx.voucher.findUnique({where:{id}});
     });
-    if (!result.count) throw new OrderError(409, 'Mã không tồn tại hoặc giới hạn nhỏ hơn số lượt đã dùng.');
-    res.json(await prisma.voucher.findUnique({ where: { id } }));
+    res.json(updated);
 });
 
 exports.remove = handle(async (req, res) => {
-    await prisma.voucher.update({ where: { id: idFrom(req) }, data: { isActive: false } });
+    await prisma.$transaction(async tx=>{
+        const row=await tx.voucher.update({where:{id:idFrom(req)},data:{isActive:false}});
+        await recordActivity(tx,req.user,'VOUCHER_DISABLE',row.id,{code:row.code});
+    });
     res.status(204).end();
 });

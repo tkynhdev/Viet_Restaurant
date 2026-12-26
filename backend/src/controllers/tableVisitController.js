@@ -1,3 +1,4 @@
+const recordActivity = require('../utils/recordActivity');
 const { lockShift } = require('../utils/cashShift');
 const { kitchenWait } = require('../utils/kitchenWait');
 const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
@@ -339,6 +340,7 @@ exports.checkout = handle(async (req, res, id) => {
                 } });
             }
         }
+        await recordActivity(tx,req.user,amount<due?'TABLE_PARTIAL':'TABLE_CLOSE',id,{amount,method:paymentMethod,remaining:due-amount});
         if (amount < due) return { table, orders: await visitOrders(tx, visit.id), closed: false };
         const closedTable = await closeVisit(tx, id, visit);
         return { closed: true, table: closedTable, orders: await visitOrders(tx, visit.id), name: table.name };
@@ -400,6 +402,7 @@ exports.transfer = handle(async (req, res, id) => {
             });
         }
         const oldTable = await closeVisit(tx, id, source);
+        await recordActivity(tx,req.user,target?'TABLE_MERGE':'TABLE_TRANSFER',id,{fromTable:id,toTable:targetId});
         return { oldTable, destination, table: await tx.table.findUnique({ where: { id: targetId } }) };
     }, { isolationLevel: 'ReadCommitted' });
     const io = req.app.get('socketio');

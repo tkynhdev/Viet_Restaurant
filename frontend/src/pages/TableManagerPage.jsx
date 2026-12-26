@@ -6,6 +6,7 @@ import { Container, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { showReady } from '../utils/ready';
+import Waitlist from '../components/Waitlist';
 import MyNavbar from '../components/MyNavbar';
 import ConfirmModal from '../components/ConfirmModal';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
@@ -20,6 +21,7 @@ import './TableManagerPage.css';
 // Kết nối đến server
 const TableManagerPage = () => {
     useLocale();
+    const [zone,setZone]=useState('');
     const [pos, setPos] = useState(null);
     const [manageTables, setManageTables] = useState(false);
     const [params, setParams] = useSearchParams();
@@ -153,7 +155,7 @@ const TableManagerPage = () => {
         socket.on('table_service_requests_updated', loadServiceRequests);
         const fallback = setInterval(() => { if (!socket.connected) void loadServiceRequests(); }, 30000);
         queueMicrotask(() => { void fetchTables(); void loadServiceRequests(); });
-        for (const event of ['table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+        for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
             socket.on(event, scheduleRefresh);
         }
         const poll = setInterval(() => { if (!document.hidden) void fetchTables(); }, 60000);
@@ -167,7 +169,7 @@ const TableManagerPage = () => {
             socket.disconnect();
             clearTimeout(refreshTimer);
             clearInterval(poll);
-            for (const event of ['table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+            for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
                 socket.off(event, scheduleRefresh);
             }
             socket.off('table_deleted', handleTableDelete);
@@ -335,8 +337,9 @@ const TableManagerPage = () => {
         toast.error(t(error.response?.data?.message) || t('Không thể tải thông tin bàn.'));
     });
 
-    const tablesToShow = tables.filter(table => tableFilter === 'all' || table.status === tableFilter)
-        .sort((a, b) => a.name.localeCompare(b.name, 'vi', { numeric: true }));
+    const activeZone=tables.some(r=>r.zone===zone)?zone:'';
+    const tablesToShow = tables.filter(table => (!activeZone||table.zone===activeZone)&&(tableFilter === 'all' || table.status === tableFilter))
+        .sort((a,b)=>a.zone.localeCompare(b.zone,'vi',{numeric:true})||a.position-b.position||a.name.localeCompare(b.name,'vi',{numeric:true}));
 
     const executeDeleteTable = async (id) => {
         try {
@@ -522,6 +525,7 @@ const TableManagerPage = () => {
                     </div>
                 </div>
                 <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
+                    <div className="w-100"><Waitlist tables={tables} admin={isAdmin} now={now} refresh={fetchTables} zone={activeZone} setZone={setZone}/></div>
                     <Form.Select className="w-auto" aria-label={t("Lọc trạng thái bàn")} value={tableFilter} onChange={e => setParams(e.target.value === 'all' ? {} : { status: e.target.value }, { replace: true })}>
                         <option value="all">{t("Tất cả bàn")}</option><option value="EMPTY">{t("Bàn trống")}</option><option value="OCCUPIED">{t("Bàn đang phục vụ")}</option>
                     </Form.Select>
@@ -547,6 +551,7 @@ const TableManagerPage = () => {
                             </div>
 
                             <div className="table-card-body">
+                                <small className="text-secondary text-break">{table.zone}</small>
                                 <h5 className="table-name">{table.name}</h5>
                                 <div className="table-meta">
                                     <span className="capacity-badge">

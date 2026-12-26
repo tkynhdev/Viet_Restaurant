@@ -1,3 +1,4 @@
+const recordActivity = require('../utils/recordActivity');
 const { soldOut } = require('../utils/inventory');
 const fs = require('fs');
 const path = require('path');
@@ -88,15 +89,19 @@ exports.createMenu = async (req, res) => {
         const { name, price, category, isAvailable, model3dUrl } = req.body;
         const imagePath = extractUploadedPath(req.file);
 
-        const newMenu = await prisma.menu.create({
-            data: {
-                name,
-                price: parseFloat(price),
-                category,
-                isAvailable: isAvailable === undefined ? true : (isAvailable === 'true' || isAvailable === true),
-                image: imagePath,
-                model3dUrl: model3dUrl || null
-            }
+        const newMenu = await prisma.$transaction(async tx=>{
+            const created=await tx.menu.create({
+                data: {
+                    name,
+                    price: parseFloat(price),
+                    category,
+                    isAvailable: isAvailable === undefined ? true : (isAvailable === 'true' || isAvailable === true),
+                    image: imagePath,
+                    model3dUrl: model3dUrl || null
+                }
+            });
+            await recordActivity(tx,req.user,'MENU_CREATE',created.id,{name:created.name,price:created.price});
+            return created;
         });
 
         res.status(201).json({
@@ -118,7 +123,11 @@ exports.updateAvailability = async (req, res) => {
         return res.status(400).json({ message: 'Mã món hoặc trạng thái bán không hợp lệ.' });
     }
     try {
-        const menu = await prisma.menu.update({ where: { id }, data: { isAvailable }, select: { id: true, isAvailable: true } });
+        const menu = await prisma.$transaction(async tx=>{
+            const result=await tx.menu.update({where:{id},data:{isAvailable},select:{id:true,isAvailable:true}});
+            await recordActivity(tx,req.user,'MENU_AVAILABLE',id,{available:isAvailable});
+            return result;
+        });
         res.json(menu);
     } catch (err) {
         if (err.code === 'P2025') return res.status(404).json({ message: 'Không tìm thấy món ăn.' });
@@ -145,21 +154,28 @@ exports.updateMenu = async (req, res) => {
         let imagePath = existingMenu.image;
         if (req.file) {
             imagePath = extractUploadedPath(req.file);
-            await cleanupImage(existingMenu.image);
+
         }
 
-        const updatedMenu = await prisma.menu.update({
-            where: { id: parseInt(id) },
-            data: {
-                name,
-                price: parseFloat(price),
-                category,
-                isAvailable: isAvailable === 'true' || isAvailable === true,
-                image: imagePath,
-                model3dUrl: model3dUrl || null
-            }
+        const updatedMenu = await prisma.$transaction(async tx=>{
+            const [prior]=await tx.$queryRaw`SELECT price FROM Menu WHERE id=${existingMenu.id} FOR UPDATE`;
+            const result = await tx.menu.update({
+                where: { id: parseInt(id) },
+                data: {
+                    name,
+                    price: parseFloat(price),
+                    category,
+                    isAvailable: isAvailable === 'true' || isAvailable === true,
+                    image: imagePath,
+                    model3dUrl: model3dUrl || null
+                }
+            });
+            await recordActivity(tx,req.user,prior.price===result.price?'MENU_EDIT':'MENU_PRICE',result.id,
+                {name:result.name,oldPrice:prior.price,price:result.price});
+            return result;
         });
 
+        if (req.file && existingMenu.image!==imagePath) await cleanupImage(existingMenu.image);
         res.json({
             message: 'Cập nhật thành công',
             data: { ...updatedMenu, imageUrl: resolveImageUrl(req, updatedMenu.image) }
@@ -179,7 +195,10 @@ exports.deleteMenu = async (req, res) => {
 
         if (!menu) return res.status(404).json({ message: 'Món không tồn tại' });
 
-        await prisma.menu.delete({ where: { id: parseInt(id) } });
+        await prisma.$transaction(async tx=>{
+            const deleted=await tx.menu.delete({where:{id:menu.id}});
+            await recordActivity(tx,req.user,'MENU_DELETE',deleted.id,{name:deleted.name,price:deleted.price});
+        });
         await cleanupImage(menu.image);
 
         res.json({ message: 'Xóa món thành công' });

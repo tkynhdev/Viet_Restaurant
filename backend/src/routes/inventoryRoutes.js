@@ -1,3 +1,4 @@
+const recordActivity = require('../utils/recordActivity');
 const router = require('express').Router();
 const Joi = require('joi');
 const { PrismaClient } = require('@prisma/client');
@@ -40,14 +41,23 @@ router.get('/', endpoint(async () => {
 const fields = { name:Joi.string().trim().max(100).required(), minimum:integer, unitCost:cost };
 router.post('/ingredients', endpoint(async req => {
     const data = await Joi.object({ ...fields, unit:Joi.string().valid('g','ml','cái').required(), stock:integer }).required().validateAsync(req.body);
-    return db.ingredient.create({ data:{ ...data, moves:data.stock ? { create:{
-        delta:data.stock, kind:'IN', actorId:req.user.id, unitCost:data.unitCost
-    } } : undefined } });
+    return db.$transaction(async tx=>{
+        const row=await tx.ingredient.create({ data:{ ...data, moves:data.stock ? { create:{
+            delta:data.stock, kind:'IN', actorId:req.user.id, unitCost:data.unitCost
+        } } : undefined } });
+        await recordActivity(tx,req.user,'STOCK_CREATE',row.id,{name:row.name,delta:row.stock,cost:data.unitCost});
+        return row;
+    });
 }));
 router.put('/ingredients/:id', endpoint(async req => {
     const id = await positive.validateAsync(req.params.id);
     const data = await Joi.object(fields).required().validateAsync(req.body);
-    return db.ingredient.update({ where:{id}, data });
+    return db.$transaction(async tx=>{
+        const [old]=await tx.$queryRaw`SELECT unitCost FROM Ingredient WHERE id=${id} FOR UPDATE`;
+        const row=await tx.ingredient.update({where:{id},data});
+        await recordActivity(tx,req.user,'STOCK_EDIT',id,{name:row.name,oldCost:Number(old.unitCost),cost:Number(row.unitCost)});
+        return row;
+    });
 }));
 
 router.post('/moves', endpoint(async req => {
@@ -61,6 +71,7 @@ router.post('/moves', endpoint(async req => {
             stock: delta > 0 ? { lte:1000000000-delta } : { gte:amount } }, data:{ stock:{ increment:delta } } });
         if (!changed.count) throw new OrderError(409,'Số lượng ngoài giới hạn tồn kho.');
         const { unitCost } = await tx.ingredient.findUniqueOrThrow({ where:{id:ingredientId} });
+        await recordActivity(tx,req.user,'STOCK_'+kind,ingredientId,{delta});
         return tx.stockMove.create({ data:{ ingredientId, kind, delta, unitCost, note, actorId:req.user.id } });
     });
 }));
@@ -81,6 +92,7 @@ router.put('/recipes/:id', endpoint(async req => {
             lines.some(line => !variants.includes(line.variant)))) throw new OrderError(400,'Kiểm tra lại công thức.');
         await tx.recipeLine.deleteMany({ where:{ menuId } });
         if (lines.length) await tx.recipeLine.createMany({ data:lines.map(line => ({ menuId, ...line })) });
+        await recordActivity(tx,req.user,'RECIPE',menuId,{name:menu.name,lines:lines.length});
         return { menuId };
     });
 }));
@@ -92,6 +104,10 @@ router.post('/batches', endpoint(async req=>{
         inputs:Joi.array().min(1).max(50).unique('ingredientId')
             .items(Joi.object({ingredientId:positive,amount:positive})).required()
     }).required().validateAsync(req.body);
-    return db.$transaction(tx=>require('../utils/prepare')(tx,data,req.user.id),{timeout:15000});
+    return db.$transaction(async tx=>{
+        const batch=await require('../utils/prepare')(tx,data,req.user.id);
+        await recordActivity(tx,req.user,'PREP',data.outputId,{actual:data.actual,expected:data.expected,batch:data.id});
+        return batch;
+    },{timeout:15000});
 }));
 module.exports = router;

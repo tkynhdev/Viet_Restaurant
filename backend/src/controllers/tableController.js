@@ -96,7 +96,7 @@ exports.floor = async (_req, res, next) => {
     try {
         const tables = await prisma.table.findMany({
             orderBy: { name: 'asc' },
-            select: { id: true, name: true, status: true, capacity: true,
+            select: { id: true, name: true, status: true, capacity: true, zone:true, position:true,
                 visits: { where: { closedAt: null }, orderBy: { openedAt: 'desc' }, take: 1,
                     select: { openedAt: true, orders: {
                         where: { orderStatus: { not: 'FAILED' }, paymentStatus: { not: 'PAID' } },

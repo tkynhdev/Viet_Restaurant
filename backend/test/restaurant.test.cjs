@@ -712,4 +712,68 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(sum.revenue,menu.price*2);
         assert.equal(report.moves.filter(row=>row.ingredientId===ingredientId && row.kind==='RETURN').length,1);
     });
+
+    await t.test('activity: restricted audit, exact filters and no repeated stock event',async()=>{
+        const admin={auth:auth.ADMIN};
+        for(const role of ['CHEF','CASHIER','STAFF','CUSTOMER']) await api('activity',403,{auth:auth[role]});
+        await api('activity?from=2026-02-30',400,admin);
+        await api('activity?from=2026-03-01&to=2026-02-28',400,admin);
+        await api('activity?page=0',400,admin);
+        const body={name:menu.name,category:menu.category,price:menu.price+1500,isAvailable:true};
+        await api('menu/'+menu.id,200,{...admin,method:'PUT',body});
+        const prices=await api('activity?action=MENU_PRICE&entityId='+menu.id,200,admin);
+        assert.equal(prices.total,1);
+        assert.deepEqual(prices.rows[0].details,{name:menu.name,oldPrice:menu.price,price:body.price});
+        const {rows,total}=await api('activity?action=STOCK_WASTE',200,admin);
+        assert.equal(total,1);
+        assert.equal(rows[0].role,'ADMIN');
+        assert.deepEqual(rows[0].details,{delta:-60});
+        const day=new Date(+new Date(rows[0].createdAt)+7*3600000).toISOString().slice(0,10);
+        const filtered=await api('activity?action=STOCK_WASTE&entityId='+rows[0].entityId+'&actor='+encodeURIComponent(rows[0].username)+'&from='+day+'&to='+day,200,admin);
+        assert.deepEqual(filtered.rows,rows);
+        assert.equal((await api('activity?action=PREP',200,admin)).total,1);
+        assert.ok((await api('activity?action=ORDER_CANCEL',200,admin)).total);
+        assert.ok((await api('activity',200,admin)).rows.length<=20);
+    });
+
+    await t.test('dish report uses paid orders and captured costs only',async()=>{
+        await api('dish-report',403,{auth:auth.CASHIER});
+        await api('dish-report?days=0',400,{auth:auth.ADMIN});
+        const rows=await api('dish-report?days=7',200,{auth:auth.ADMIN});
+        const dish=rows.find(r=>r.id===menu.id);
+        assert.equal(dish.cost,1750);
+        assert.equal(dish.revenue,menu.price*2);
+        assert.equal(dish.tracked,2);
+        assert.ok(dish.sold>=dish.tracked);
+    });
+    await t.test('waitlist checks capacity, reservations, replay and concurrent seating',async()=>{
+        const cash={auth:auth.CASHIER};
+        await api('waitlist',403,{auth:auth.CUSTOMER});
+        const create=async suffix=>db.table.create({data:{capacity:42,name:marker+suffix}});
+        const a=await create('free'),b=await create('reserved');
+        const layout={...cash,method:'PUT',body:{zone:'Sân vườn',position:2}};
+        await api('waitlist/layout/'+a.id,403,layout);
+        await api('waitlist/layout/'+a.id,200,{...layout,auth:auth.ADMIN});
+        await db.reservation.create({data:{name:marker,phone:'0900000000',people:4,status:'CONFIRMED',scheduledTableId:b.id,date:new Date(Date.now()+300000),endAt:new Date(Date.now()+5700000)}});
+        const add={...cash,method:'POST',body:{requestId:randomUUID(),alias:marker,people:42}};
+        const first=await api('waitlist',200,add);
+        assert.deepEqual(await api('waitlist',200,add),first);
+        const second=await api('waitlist',200,{...add,body:{...add.body,requestId:randomUUID()}});
+        const q=await api('waitlist',200,cash);
+        assert.equal(q.rows.find(r=>r.id===first.id).suggestion,a.id);
+        assert.equal(q.rows.find(r=>r.id===second.id).suggestion,null);
+        assert.equal(q.available.find(r=>r.id===a.id).zone,'Sân vườn');
+        const seat=tableId=>({...cash,method:'PATCH',body:{status:'SEATED',tableId}});
+        await api('waitlist/'+first.id,409,seat(b.id));
+        await api('waitlist/'+first.id,409,seat(table.id));
+        const races=await Promise.all([first,second].map(row=>fetch('http://127.0.0.1:'+port+'/api/waitlist/'+row.id,{
+            method:'PATCH',headers:{Authorization:'Bearer '+auth.CASHIER,'Content-Type':'application/json'},body:JSON.stringify(seat(a.id).body)
+        })));
+        assert.deepEqual(races.map(r=>r.status).sort(),[200,409]);
+        assert.equal(await db.tableVisit.count({where:{tableId:a.id,closedAt:null}}),1);
+        const waiting=(await api('waitlist',200,cash)).rows.find(r=>r.alias===marker);
+        const cancel={...cash,method:'PATCH',body:{status:'CANCELLED'}};
+        await api('waitlist/'+waiting.id,200,cancel);
+        await api('waitlist/'+waiting.id,409,cancel);
+    });
 });

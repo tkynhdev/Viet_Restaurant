@@ -1,3 +1,4 @@
+const recordActivity = require('../utils/recordActivity');
 const { lockShift } = require('../utils/cashShift');
 const { kitchenWait, activeKitchen } = require('../utils/kitchenWait');
 const { createStockOrder, returnStock } = require('../utils/inventory');
@@ -315,6 +316,12 @@ exports.updateOrderStatus = async (req, res) => {
                 where: { id: key },
                 include: { user: { select: { username: true } }, reservation: true, table: true, items: { include: { menu: true } } }
             });
+            if (current.orderStatus!==updatedOrder.orderStatus || current.paymentStatus!==updatedOrder.paymentStatus) {
+                await recordActivity(tx,req.user,updatedOrder.orderStatus==='FAILED'?'ORDER_CANCEL':'ORDER_STATUS',key,{
+                    previousStatus:current.orderStatus,status:updatedOrder.orderStatus,
+                    previousPayment:current.paymentStatus,payment:updatedOrder.paymentStatus
+                });
+            }
             return { updatedOrder, reservationChanged, ready };
         });
 
@@ -391,6 +398,7 @@ exports.assignTableToOrder = async (req, res) => {
                     oldTable = await closeVisit(tx, previous.tableId, oldVisit);
                 }
             }
+            await recordActivity(tx,req.user,'ORDER_TABLE',id,{fromTable:previous.tableId,toTable:tableId});
             return { table: await tx.table.findUnique({ where: { id: tableId } }), oldTable, previousVisitId: previous.tableVisitId, order: await tx.order.findUnique({ where: { id } }) };
         }, { isolationLevel: 'ReadCommitted' });
         const io = req.app.get("socketio");
@@ -447,6 +455,7 @@ exports.createPosOrder = async (req, res) => {
                 paymentStatus: isPaid ? 'PAID' : 'UNPAID', posRequestId: requestId,
                 requestHash, items: { create: orderItems }
             } });
+            await recordActivity(tx,req.user,'ORDER_POS',order.id,{tableId:tableId??null,amount:totalPrice,method:paymentMethod,paid:isPaid});
             return { order, table };
         });
         const io = req.app.get('socketio');

@@ -359,3 +359,16 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Khi bán chỉ trừ các dòng trên công thức. Nếu tự nấu nước dùng thì chỉ khai báo nước dùng trong món, nguyên liệu nấu nước dùng thuộc phiếu sơ chế. Số phần có thể bán tính riêng từng lựa chọn, không cộng dồn các món dùng chung tồn kho.
 - Admin và CHEF mở Sổ tay bếp trong màn hình bếp hoặc trên phiếu món. API orders/kitchen/guide/:id chỉ trả công thức, không trả giá vốn. Hướng dẫn song ngữ nằm tại frontend/src/pages/kitchenGuides.js, tra theo tên món. Món đổi tên cần cập nhật hướng dẫn.
 - Kiểm thử 23/23 trên MySQL tách biệt, kiểm tra nâng cấp 15 → 25 món, chạy lại không tăng kho. Trước khi dùng thật cần duyệt định lượng, dị ứng, quy trình bếp và đối chiếu két tiền trên thiết bị.
+
+## Đợt 36 – Nhật ký nhân viên
+
+- Admin → Nhân sự → Nhật ký nhân viên (/admin/activity). GET /api/activity chỉ dành cho ADMIN, 20 dòng/trang, lọc tài khoản, thao tác, ID đối tượng, ngày theo giờ Việt Nam.
+- StaffActivity lưu ID, tên đăng nhập, vai trò lúc thao tác và các trường nghiệp vụ chọn lọc trong cùng transaction. Không lưu nội dung yêu cầu, mật khẩu hoặc token. Không có API sửa/xóa nhật ký.
+- Ghi từ khi bật tính năng cho POS, trạng thái đơn, gán bàn, chuyển/gộp và thu tiền bàn, thực đơn, quản lý voucher, vật tư, định lượng và sơ chế. Không hồi tố, không theo dõi đăng nhập hoặc mọi thay đổi nhân sự.
+- Migration 20261228130000_staff_activity. Đã chạy kiểm thử trên DB riêng, build frontend và lint file đã sửa.
+
+## Đợt 37–38 – Báo cáo món và hàng chờ
+
+- ADMIN → Kinh doanh → Hiệu quả món ăn (/admin/dish-report). GET /api/dish-report?days=30 hỗ trợ 7, 30, 90 ngày gồm hôm nay theo giờ Việt Nam. Chỉ tính đơn thu đủ tại biên nhận cuối, loại đơn hủy và cần hoàn tiền. Đơn cũ thiếu biên nhận lấy ngày tạo và hiển thị cảnh báo. Doanh thu, lãi và biên lãi chỉ cho phần đã lưu DishCost. Không nội suy giá vốn đơn cũ.
+- ADMIN và CASHIER → Bàn và thu ngân. Sơ đồ dạng lưới lọc khu vực. Admin dùng Sắp xếp bàn để đặt tên khu vực và thứ tự. Mặc định tất cả bàn ở Sảnh chính. Hàng chờ dùng tên gọi và số khách, không yêu cầu số điện thoại. Gợi ý theo thứ tự đến và bàn nhỏ nhất đủ ghế, loại bàn có lịch trong 90 phút. Gợi ý không giữ chỗ. Xếp bàn mở TableVisit và ghi nhật ký trong cùng transaction.
+- Migration 20261228140000_waitlist thêm WaitEntry, Table.zone và Table.position. Triển khai backend trước frontend. Kiểm thử 26/26 trên DB tạm gồm hai nhóm tranh cùng bàn, chặn lịch trùng, kiểm tra giá vốn, phân quyền và nhật ký. Bản cloud demo dùng nhánh demo-northflank.

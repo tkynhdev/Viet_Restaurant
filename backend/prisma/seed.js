@@ -11,6 +11,8 @@ async function seed(prisma) {
             throw new Error('Demo database already contains data');
         }
     } else {
+        await prisma.waitEntry.deleteMany();
+        await prisma.staffActivity.deleteMany();
         await prisma.prepBatch.deleteMany();
         await prisma.stockMove.deleteMany();
         await prisma.dishCost.deleteMany();

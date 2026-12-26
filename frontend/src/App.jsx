@@ -8,6 +8,8 @@ import { CartProvider } from './context/CartContext';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const CashShiftPage = lazy(() => import('./pages/CashShiftPage'));
+const DishReport = lazy(() => import('./pages/DishReport'));
+const ActivityPage = lazy(() => import('./pages/ActivityPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const MenuPage = lazy(() => import('./pages/MenuPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -78,6 +80,8 @@ const AppContent = () => {
           {/* --- KHU VỰC CÔNG KHAI --- */}
           <Route path="/" element={<HomePage />} />
           <Route path="/shifts" element={<ProtectedRoute allowedRoles={['ADMIN','CASHIER']}><CashShiftPage /></ProtectedRoute>} />
+          <Route path="/admin/dish-report" element={<ProtectedRoute allowedRoles={['ADMIN']}><DishReport /></ProtectedRoute>} />
+          <Route path="/admin/activity" element={<ProtectedRoute allowedRoles={['ADMIN']}><ActivityPage /></ProtectedRoute>} />
           <Route path="/admin/inventory" element={<ProtectedRoute allowedRoles={['ADMIN']}><InventoryPage /></ProtectedRoute>} />
           <Route path="/admin/vouchers" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminVoucherPage /></ProtectedRoute>} />
           <Route path="/login" element={<LoginPage />} />

@@ -9,6 +9,8 @@ import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
     Wallet,
+    ChartColumn,
+    History,
     Boxes,
     CalendarCheck,
     ChefHat,
@@ -64,11 +66,13 @@ const groups = [
         ['/kitchen', 'Màn hình bếp', <ChefHat key="kitchen" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
     { title: 'Kinh doanh', items: [
+        ['/admin/dish-report', 'Hiệu quả món ăn', <ChartColumn key="dishReport" size={18} />, ['ADMIN']],
         ['/admin/inventory', 'Kho nguyên liệu', <Boxes key="stock" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/menu', 'Thực đơn', <UtensilsCrossed key="menu" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/admin/vouchers', 'Ưu đãi', <TicketPercent key="vouchers" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
     { title: 'Nhân sự', items: [
+        ['/admin/activity', 'Nhật ký nhân viên', <History key="activity" size={18} />, ['ADMIN']],
         ['/admin/staff', 'Tài khoản nhân viên', <Users key="staff" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/admin/timekeeping', 'Bảng chấm công', <Clock key="time" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/checkin', 'Chấm công', <ScanFace key="checkin" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']]

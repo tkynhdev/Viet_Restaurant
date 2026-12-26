@@ -43,7 +43,21 @@ model Menu {
 }
 
 // 3. Table
+model WaitEntry {
+  id Int @id @default(autoincrement())
+  requestId String @unique @db.VarChar(36)
+  alias String @db.VarChar(60)
+  people Int
+  status String @default("WAITING") @db.VarChar(16)
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  tableId Int?
+  @@index([status,createdAt])
+}
+
 model Table {
+  zone String @default("Sảnh chính") @db.VarChar(50)
+  position Int @default(0)
   id     Int     @id @default(autoincrement())
   name   String  @unique
   capacity Int
@@ -311,4 +325,18 @@ model PrepBatch {
   totalCost Decimal @db.Decimal(24,4)
   inputs Json
   createdAt DateTime @default(now())
+}
+
+model StaffActivity {
+  id Int @id @default(autoincrement())
+  actorId Int
+  username String
+  role String
+  action String @db.VarChar(32)
+  entityId Int
+  details Json
+  createdAt DateTime @default(now())
+  @@index([createdAt,id])
+  @@index([action,entityId,id])
+  @@index([actorId,id])
 }

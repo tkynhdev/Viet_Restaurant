@@ -1,0 +1,86 @@
+const router = require('express').Router();
+const Joi = require('joi');
+const { PrismaClient } = require('@prisma/client');
+const { verifyAdmin } = require('../middleware/authMiddleware');
+const { choicesFor } = require('../utils/qrChoices');
+const { OrderError } = require('../utils/orderValidation');
+const db = new PrismaClient();
+router.use(verifyAdmin);
+
+const integer = Joi.number().integer().min(0).max(1000000000).required();
+const positive = integer.min(1);
+const cost = Joi.number().min(0).max(10000000).precision(4).strict().required();
+const endpoint = fn => async (req,res) => {
+    try {
+        res.set('Cache-Control','no-store').json(await fn(req));
+    } catch (err) {
+        if (err.isJoi) return res.status(400).json({ message:'Kiểm tra lại dữ liệu kho.' });
+        if (err instanceof OrderError) return res.status(err.status).json({ message:err.message });
+        if (err.code === 'P2002') return res.status(409).json({ message:'Tên nguyên liệu đã tồn tại.' });
+        if (['P2003','P2025','P2034'].includes(err.code)) return res.status(409).json({ message:'Dữ liệu đã thay đổi. Hãy tải lại.' });
+        console.error('Inventory', err.code);
+        res.status(500).json({ message:'Không xử lý được dữ liệu kho.' });
+    }
+};
+
+router.get('/', endpoint(async () => {
+    const [ingredients, menus, moves, totals, waste] = await db.$transaction([
+        db.ingredient.findMany({ orderBy:{ name:'asc' } }),
+        db.menu.findMany({ select:{ id:true, name:true, price:true, recipe:true }, orderBy:{ name:'asc' } }),
+        db.stockMove.findMany({ orderBy:{ id:'desc' }, take:60 }),
+        db.dishCost.groupBy({ by:['menuId'], where:{ order:{
+            paymentStatus:'PAID', orderStatus:{ not:'FAILED' }, payments:{ none:{ status:'REFUND_REQUIRED' } }
+        } }, _sum:{ quantity:true, revenue:true, cost:true } }),
+        db.stockMove.groupBy({ by:['ingredientId','kind'], where:{ kind:{ in:['IN','WASTE'] } }, _sum:{ delta:true } })
+    ]);
+    return { ingredients, menus: menus.map(row => ({ ...row, options:choicesFor(row) })), moves, totals, waste };
+}));
+
+const fields = { name:Joi.string().trim().max(100).required(), minimum:integer, unitCost:cost };
+router.post('/ingredients', endpoint(async req => {
+    const data = await Joi.object({ ...fields, unit:Joi.string().valid('g','ml','cái').required(), stock:integer }).required().validateAsync(req.body);
+    return db.ingredient.create({ data:{ ...data, moves:data.stock ? { create:{
+        delta:data.stock, kind:'IN', actorId:req.user.id, unitCost:data.unitCost
+    } } : undefined } });
+}));
+router.put('/ingredients/:id', endpoint(async req => {
+    const id = await positive.validateAsync(req.params.id);
+    const data = await Joi.object(fields).required().validateAsync(req.body);
+    return db.ingredient.update({ where:{id}, data });
+}));
+
+router.post('/moves', endpoint(async req => {
+    const { ingredientId, amount, kind, note } = await Joi.object({
+        ingredientId:positive, amount:positive, kind:Joi.string().valid('IN','WASTE','OUT').required(),
+        note:Joi.string().trim().max(160).allow('')
+    }).required().validateAsync(req.body);
+    const delta = kind === 'IN' ? amount : -amount;
+    return db.$transaction(async tx => {
+        const changed = await tx.ingredient.updateMany({ where:{ id:ingredientId,
+            stock: delta > 0 ? { lte:1000000000-delta } : { gte:amount } }, data:{ stock:{ increment:delta } } });
+        if (!changed.count) throw new OrderError(409,'Số lượng ngoài giới hạn tồn kho.');
+        const { unitCost } = await tx.ingredient.findUniqueOrThrow({ where:{id:ingredientId} });
+        return tx.stockMove.create({ data:{ ingredientId, kind, delta, unitCost, note, actorId:req.user.id } });
+    });
+}));
+
+router.put('/recipes/:id', endpoint(async req => {
+    const menuId = await positive.validateAsync(req.params.id);
+    const lines = await Joi.array().max(100).items(Joi.object({
+        ingredientId:positive, amount:positive.max(1000000),
+        variant:Joi.string().valid('base','large','egg','pearls').required()
+    })).unique((a,b) => a.ingredientId === b.ingredientId && a.variant === b.variant).required().validateAsync(req.body);
+    return db.$transaction(async tx => {
+        const [menu] = await tx.$queryRaw`SELECT name FROM Menu WHERE id=${menuId} FOR UPDATE`;
+        if (!menu) throw new OrderError(404,'Không tìm thấy món ăn.');
+        const options = choicesFor(menu);
+        const variants = ['base', ...options.toppings.map(row => row.code)];
+        if (options.large) variants.push('large');
+        if (lines.length && (!lines.some(line => line.variant === 'base') ||
+            lines.some(line => !variants.includes(line.variant)))) throw new OrderError(400,'Kiểm tra lại công thức.');
+        await tx.recipeLine.deleteMany({ where:{ menuId } });
+        if (lines.length) await tx.recipeLine.createMany({ data:lines.map(line => ({ menuId, ...line })) });
+        return { menuId };
+    });
+}));
+module.exports = router;

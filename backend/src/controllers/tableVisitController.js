@@ -1,3 +1,4 @@
+const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
 const { createHash, randomUUID } = require('node:crypto');
 const { qrCartSchema, choicesFor, customize } = require('../utils/qrChoices');
@@ -33,7 +34,8 @@ exports.menu = handle(async (req, res, id) => {
     if (!table) throw new OrderError(404, 'Không tìm thấy bàn.');
     const visit = await activeVisit(prisma, id);
     const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
-    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu: menu.map(item => ({ ...item, options: choicesFor(item) })) });
+    const unavailable = await soldOut(prisma);
+    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu: menu.filter(item => !unavailable.has(item.id)).map(item => ({ ...item, options: choicesFor(item) })) });
 });
 
 exports.join = handle(async (req, res, id) => {
@@ -197,6 +199,7 @@ exports.send = handle(async (req, res, id) => {
             const queued = await tx.tableGuestApproval.count({ where: { visitId, status: 'PENDING' } });
             if (queued >= 12) throw new OrderError(429, 'Bàn có nhiều đơn chờ. Vui lòng báo thu ngân.');
             const { totalPrice, orderItems } = await quoteCart(tx, normalized, customize);
+            await requirements(tx, orderItems, normalized);
             await tx.tableGuestApproval.create({
                 data: { visitId, deviceId, requestId, requestHash, items: normalized.map((item, i) => ({ ...item, displayNote: orderItems[i].note })), totalPrice }
             });
@@ -208,10 +211,10 @@ exports.send = handle(async (req, res, id) => {
             return { id: existing.id, approval: 'APPROVED', created: false };
         }
         const { totalPrice, orderItems } = await quoteCart(tx, normalized, customize);
-        const order = await tx.order.create({
+        const order = await createStockOrder(tx, {
             data: { tableId: id, tableVisitId: visitId, requestId, requestHash, totalPrice,
                 orderStatus: 'CONFIRMED', items: { create: orderItems } }
-        });
+        }, normalized);
         return { id: order.id, approval: 'APPROVED', created: true };
     }, { isolationLevel: 'ReadCommitted' });
     if (result.created) {
@@ -257,10 +260,10 @@ exports.decideApproval = handle(async (req, res, id) => {
         if (approve) {
             const { totalPrice, orderItems } = await quoteCart(tx, review.items, customize);
             if (totalPrice !== review.totalPrice) throw new OrderError(409, 'Giá món đã thay đổi. Hãy từ chối và nhờ khách gửi lại.');
-            const order = await tx.order.create({
+            const order = await createStockOrder(tx, {
                 data: { tableId: id, tableVisitId: review.visitId, requestId: review.requestId, requestHash: review.requestHash,
                     totalPrice, orderStatus: 'CONFIRMED', items: { create: orderItems } }
-            });
+            }, review.items);
             orderId = order.id;
         }
         await tx.tableGuestApproval.update({ where: { id: review.id }, data: { status, orderId } });

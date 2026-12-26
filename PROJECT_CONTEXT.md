@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 31 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 33 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -298,6 +298,18 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Máy chủ kiểm tra mã tùy chọn, tính đơn giá và lưu lời dặn có tiền tố DỊ ỨNG cùng size, topping vào OrderItem.note (tổng tối đa 160 ký tự). Không cần migration mới. Cảnh báo dị ứng chỉ truyền thông tin, khách cần báo trực tiếp cho nhân viên.
 - Đạt 15 kịch bản API trên MySQL 8 tạm, 12 kiểm thử frontend, lint, build. Chrome 390 px ở hai bàn thử phở bò lớn thêm trứng 92.000 đ, dị ứng lạc, tải lại trang, đổi sang tiếng Anh, gửi, duyệt và kiểm tra bếp.
 
+## Đợt 32 · Kho nguyên liệu và công thức
+
+- Admin mở /admin/inventory để khai báo nguyên liệu theo g, ml hoặc cái, giá chuẩn VND mỗi đơn vị, tồn đầu kỳ và ngưỡng cảnh báo. Nhập, xuất khác, ghi hao hụt và xem 60 biến động gần nhất. Tỷ lệ hao hụt bằng lượng hao hụt chia lượng nhập kể cả tồn đầu kỳ.
+- Khai báo định lượng cho một phần cơ bản, lượng thêm khi lên size hoặc thêm topping. Món thiếu nguyên liệu cơ bản tự ngừng nhận ở lần tải menu tiếp theo và vẫn bị chặn khi đặt từ trang cũ. Món chưa có công thức vẫn bán bình thường.
+- Đã áp dụng migration 20261228090000_inventory trên XAMPP restaurant_db. Không chạy seed trên DB chính. Seed dành cho DB thử có phở bò, thịt bò, bánh phở và trứng.
+
+## Đợt 33 · Trừ kho, hoàn kho và lãi gộp
+
+- Tạo đơn web, POS, duyệt QR đầu và gửi QR tiếp theo đều trừ kho trong giao dịch tạo đơn. QR chờ duyệt chỉ kiểm tra kho. Hủy đơn hoặc hủy qua đặt bàn hoàn theo lịch sử xuất. Không tính lại theo công thức hiện tại.
+- Báo cáo lũy kế theo món đã cấu hình, tính khi đơn đã thu đủ và không bị hủy hoặc chờ hoàn. Giá vốn dựa vào giá chuẩn lúc tạo đơn. Doanh thu sau phân bổ giảm giá theo giá trị món. Chưa trừ chi phí vận hành và hao hụt ngoài đơn. Chỉ tính nguyên liệu đã khai báo, cần nhập cả phần thêm nếu có.
+- MySQL 8 tạm đạt 16 kịch bản, gồm tranh phần cuối, hoàn sau thay đổi công thức, QR cỡ lớn kèm topping, duyệt và gửi lại, giá vốn đã chốt, quyền admin. Chrome đã thử tạo nguyên liệu, ghi hao hụt, lưu công thức, xem lịch sử và mở báo cáo, chuyển ngôn ngữ, kiểm tra chiều rộng 390 px. Lint, 12 test frontend và build đạt.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -322,3 +334,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 29 | Bản sửa local chưa đưa lên cloud. Thử đổi Wi-Fi sang 4G trong lúc gửi món và kiểm tra trên máy bếp thật. |
 | 30 | Còn kiểm tra bản in, camera và trạng thái hiếm trên thiết bị thật. |
 | 31 | Đối chiếu giá mẫu và món áp dụng trước vận hành. Bản local chưa triển khai. |
+| 32–33 | Nhập giá, tồn và công thức theo dữ liệu thực tế. Migration cloud chưa chạy. |

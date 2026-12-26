@@ -7,6 +7,7 @@ import './App.css';
 import { CartProvider } from './context/CartContext';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const MenuPage = lazy(() => import('./pages/MenuPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AdminVoucherPage = lazy(() => import('./pages/AdminVoucherPage'));
@@ -75,6 +76,7 @@ const AppContent = () => {
         <Routes>
           {/* --- KHU VỰC CÔNG KHAI --- */}
           <Route path="/" element={<HomePage />} />
+          <Route path="/admin/inventory" element={<ProtectedRoute allowedRoles={['ADMIN']}><InventoryPage /></ProtectedRoute>} />
           <Route path="/admin/vouchers" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminVoucherPage /></ProtectedRoute>} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/table-order/:id/:code" element={<TableOrderPage />} />

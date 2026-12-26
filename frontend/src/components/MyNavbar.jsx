@@ -7,6 +7,7 @@ import './MyNavbar.css';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
+    Boxes,
     CalendarCheck,
     ChefHat,
     ChevronsLeft,
@@ -59,6 +60,7 @@ const groups = [
         ['/kitchen', 'Màn hình bếp', <ChefHat key="kitchen" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
     { title: 'Kinh doanh', items: [
+        ['/admin/inventory', 'Kho nguyên liệu', <Boxes key="stock" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/menu', 'Thực đơn', <UtensilsCrossed key="menu" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/admin/vouchers', 'Ưu đãi', <TicketPercent key="vouchers" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },

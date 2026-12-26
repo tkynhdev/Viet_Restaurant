@@ -139,8 +139,18 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
             body:{ ...body, cartItems:[{ ...cartItems[0], note:'a'.repeat(161) }] } });
         assert.notEqual(phoneA.token, phoneB.token);
         assert.deepEqual((await api(ordersRoute, 200, { visitToken:phoneB.token })).orders, []);
+        const qrIngredient = await db.ingredient.create({ data:{
+            name:'QR '+marker, unit:'g', stock:1000, unitCost:5, minimum:0
+        } });
+        const qrStock = async () => (await db.ingredient.findUniqueOrThrow({where:{id:qrIngredient.id}})).stock;
+        const recipePath = 'inventory/recipes/'+menu.id;
+        const putRecipe = body => api(recipePath,200,{method:'PUT',auth:auth.ADMIN,body});
+        await putRecipe(['base','large','egg'].map((variant,i)=>({
+            ingredientId:qrIngredient.id, amount:[100,20,10][i], variant
+        })));
         const waiting = await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
         assert.equal(waiting.approval, 'PENDING');
+        assert.equal(await qrStock(),1000);
         await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
         await api(route, 409, { method:'POST', body, visitToken:phoneB.token });
         await api(route, 409, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneA.token });
@@ -155,6 +165,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const resolutions = await Promise.all([api(approvalRoute, 200, review), api(approvalRoute, 200, review)]);
         const second = { id: resolutions[0].orderId, totalPrice: queue[0].totalPrice };
         assert.equal(resolutions[1].orderId, second.id);
+        assert.equal(await qrStock(),900);
         assert.equal((await api(route, 200, { method:'POST', body, visitToken:phoneA.token })).id, second.id);
         const shared = await api(ordersRoute, 200, { visitToken:phoneA.token });
         assert.deepEqual(shared.orders.map(order => order.id), [first.id, second.id]);
@@ -176,9 +187,12 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(customOrder.items[0].note, 'DỊ ỨNG: Lạc · Size L · Trứng · Ít cay');
         await api(route, 409, { method:'POST', body:{ ...customized({ large:true }), requestId:followup.requestId }, visitToken:phoneA.token });
         assert.equal((await api(route, 200, { method:'POST', body:followup, visitToken:phoneA.token })).id, third.id);
+        assert.equal(await qrStock(),640);
+        await putRecipe([]);
         await api('orders/'+third.id, 200, {
             method:'PUT', body:{ orderStatus:'FAILED' }, auth:auth.CASHIER
         });
+        assert.equal(await qrStock(),900);
         const serviceRoute = route+'/visits/'+visitId+'/requests';
         const queueRoute = 'tables/service-requests';
         const requestService = (kind, status, visitToken) => api(serviceRoute, status, {
@@ -604,4 +618,40 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(after.totalOrders-before.totalOrders, count*2);
     });
 
+
+    await t.test('inventory: concurrent checkout, stock return, immutable costs, waste and admin access', async () => {
+        const admin = { auth:auth.ADMIN };
+        await api('inventory',403,{auth:auth.CASHIER});
+        const ingredient = await api('inventory/ingredients',200,{ ...admin,method:'POST',
+            body:{name:marker, stock:200, minimum:50, unit:'g', unitCost:12.5} });
+        const ingredientId = ingredient.id;
+        const recipe = amount => api('inventory/recipes/'+menu.id,200,{ ...admin, method:'PUT',
+            body:[{ingredientId, amount, variant:'base'}] });
+        await recipe(200);
+        const buy = () => fetch('http://127.0.0.1:'+port+'/api/orders',{method:'POST',
+            headers:{'content-type':'application/json'},body:JSON.stringify({cartItems,paymentMethod:'CASH',requestId:randomUUID()})});
+        const results = await Promise.all([buy(),buy()]);
+        assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+        const order = await results.find(r=>r.status===201).json();
+        const stock = async () => (await db.ingredient.findUniqueOrThrow({where:{id:ingredientId}})).stock;
+        assert.equal(await stock(),0);
+        assert.equal((await api('menu',200)).find(m=>m.id===menu.id).isAvailable,false);
+        await recipe(100);
+        await api('orders/'+order.id,200,{...admin,method:'PUT',body:{orderStatus:'FAILED',paymentStatus:'FAILED'}});
+        assert.equal(await stock(),200);
+        const request = {auth:auth.CASHIER,method:'POST',body:{items:cartItems,requestId:randomUUID(),paymentMethod:'BANK',isPaid:true}};
+        await api('orders/pos',201,request);
+        await api('orders/pos',200,request);
+        assert.equal(await stock(),100);
+        await api('inventory/ingredients/'+ingredientId,200,{...admin,method:'PUT',body:{name:marker,minimum:50,unitCost:30}});
+        const move = { ...admin, method:'POST',body:{ingredientId,kind:'WASTE',amount:60}};
+        await api('inventory/moves',200,move);
+        await api('inventory/moves',409,move);
+        assert.equal(await stock(),40);
+        const report = await api('inventory',200,admin);
+        const sum = report.totals.find(row=>row.menuId===menu.id)._sum;
+        assert.equal(Number(sum.cost),1250+500);
+        assert.equal(sum.revenue,menu.price*2);
+        assert.equal(report.moves.filter(row=>row.ingredientId===ingredientId && row.kind==='RETURN').length,1);
+    });
 });

@@ -1,3 +1,4 @@
+const { createStockOrder, returnStock } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 const { releaseVoucher, voucherCode, quoteVoucher } = require('../utils/voucher');
@@ -65,7 +66,7 @@ exports.createOrder = async (req, res) => {
                 if (expectedTotal !== undefined && expectedTotal !== price.totalPrice) {
                     throw new OrderError(409, 'Giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
                 }
-                return tx.order.create({
+                return createStockOrder(tx, {
                     data: {
                         ...price,
                         paymentStatus: price.totalPrice === 0 ? 'PAID' : 'UNPAID',
@@ -269,7 +270,10 @@ exports.updateOrderStatus = async (req, res) => {
                     status: 'DIRECT_RECEIPT'
                 } });
             }
-            if (orderStatus === 'FAILED') await releaseVoucher(tx, current);
+            if (orderStatus === 'FAILED') {
+                await returnStock(tx, key);
+                await releaseVoucher(tx, current);
+            }
             const nextStatus = orderStatus || current.orderStatus;
             const nextPayment = paymentStatus || current.paymentStatus;
             let reservationChanged = false;
@@ -418,7 +422,7 @@ exports.createPosOrder = async (req, res) => {
                 }
             }
             const { totalPrice, orderItems } = await quoteCart(tx, cart);
-            const order = await tx.order.create({ data: {
+            const order = await createStockOrder(tx, { data: {
                 totalPrice, tableId, tableVisitId: visit?.id, paymentMethod,
                 payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT' } } : undefined,
                 paymentStatus: isPaid ? 'PAID' : 'UNPAID', posRequestId: requestId,

@@ -1,3 +1,4 @@
+const { returnStock } = require('../utils/inventory');
 const { releaseVoucher } = require('../utils/voucher');
 const Joi = require('joi');
 const { PrismaClient } = require('@prisma/client');
@@ -163,7 +164,10 @@ exports.updateStatus = async (req, res) => {
                         where: { id: order.id, orderStatus: order.orderStatus, paymentStatus: order.paymentStatus },
                         data: { orderStatus: 'FAILED', paymentStatus: 'FAILED' }
                     });
-                    if (changed.count) await releaseVoucher(tx, order);
+                    if (changed.count) {
+                        await returnStock(tx, order.id);
+                        await releaseVoucher(tx, order);
+                    }
                     if (!changed.count) throw new OrderError(409, 'Đơn liên kết vừa thay đổi. Hãy tải lại và thử lại.');
                 }
             }

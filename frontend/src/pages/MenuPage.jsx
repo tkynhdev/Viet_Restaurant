@@ -44,7 +44,7 @@ const MenuPage = () => {
     const fetchMenus = useCallback(async () => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/menu`);
-            setMenus(res.data);
+            setMenus(res.data.map(row => ({ ...row, isAvailable:row.enabled ?? row.isAvailable })));
             setLoadState('ready');
         } catch (err) {
             setLoadState('error');
@@ -189,6 +189,7 @@ const MenuPage = () => {
                                         ? <span className="badge-custom badge-food">{t("Đồ ăn")}</span>
                                         : <span className="badge-custom badge-drink">{t("Đồ uống")}</span>}
 
+                                    {item.outOfStock && <span className="badge-custom badge-out">{t('Thiếu nguyên liệu')}</span>}
                                     {!item.isAvailable &&
                                         <span className="badge-custom badge-out">{t("Đã tạm ngừng")}</span>
                                     }

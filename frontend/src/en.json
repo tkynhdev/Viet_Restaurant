@@ -1042,5 +1042,16 @@
   "Mã không tạo ra khoản giảm cho đơn này.": "No discount applies to this order.",
   "Mã vừa thay đổi hoặc đã hết lượt. Vui lòng kiểm tra lại.": "Code changed or ran out. Check again.",
   "Đã tạm ngừng": "Paused",
-  "Đã chế biến": "Prepared"
+  "Đã chế biến": "Prepared",
+  "Kho nguyên liệu": "Inventory",
+  "Thiếu nguyên liệu": "Insufficient stock",
+  "Không đủ nguyên liệu. Vui lòng chọn lại món.": "Insufficient stock. Please update your order.",
+  "Kiểm tra lại dữ liệu kho.": "Check inventory values.",
+  "Tên nguyên liệu đã tồn tại.": "Ingredient already exists.",
+  "Dữ liệu đã thay đổi. Hãy tải lại.": "Data changed. Please reload.",
+  "Không xử lý được dữ liệu kho.": "Could not process inventory.",
+  "Số lượng ngoài giới hạn tồn kho.": "Quantity exceeds stock limits.",
+  "Kiểm tra lại công thức.": "Check recipe entries.",
+  "Không tải được kho.": "Could not load inventory.",
+  "Không lưu được. Hãy tải lại để kiểm tra.": "Save failed. Reload to verify."
 }

@@ -11,6 +11,10 @@ async function seed(prisma) {
             throw new Error('Demo database already contains data');
         }
     } else {
+        await prisma.stockMove.deleteMany();
+        await prisma.dishCost.deleteMany();
+        await prisma.recipeLine.deleteMany();
+        await prisma.ingredient.deleteMany();
         await prisma.tableGuestApproval.deleteMany();
         await prisma.tableServiceRequest.deleteMany();
         await prisma.payment.deleteMany();
@@ -203,6 +207,17 @@ async function seed(prisma) {
         data: allMenuItems
     });
 
+    const pho = await prisma.menu.findFirst({where:{name:'Phở Bò Đặc Biệt'}});
+    if (pho) {
+        for (const [name,unit,stock,minimum,unitCost,amount,variant] of [
+            ['Thịt bò','g',5000,800,210,120,'base'], ['Bánh phở','g',7000,1200,18,180,'base'],
+            ['Bánh phở','g',7000,1200,18,60,'large'], ['Trứng gà','cái',8,10,3000,1,'egg']
+        ]) {
+            const ingredient = await prisma.ingredient.upsert({ where:{name}, update:{},
+                create:{name,unit,stock,minimum,unitCost,moves:{create:{kind:'IN',delta:stock,unitCost}}} });
+            await prisma.recipeLine.create({data:{menuId:pho.id,ingredientId:ingredient.id,amount,variant}});
+        }
+    }
     console.log(`   - Đã tạo ${allMenuItems.length} món (${foodItems.length} đồ ăn, ${drinkItems.length} đồ uống)`);
     console.log('\n--- SEED HOÀN TẤT ---');
 }

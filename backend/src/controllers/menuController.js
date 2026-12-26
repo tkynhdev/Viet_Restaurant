@@ -1,3 +1,4 @@
+const { soldOut } = require('../utils/inventory');
 const fs = require('fs');
 const path = require('path');
 const { PrismaClient } = require('@prisma/client');
@@ -56,8 +57,12 @@ exports.getAllMenus = async (req, res) => {
 
         const ratings = await prisma.review.groupBy({ by: ['menuId'], _avg: { rating: true }, _count: { rating: true } });
         const byMenu = new Map(ratings.map(row => [row.menuId, row]));
+        const unavailable = await soldOut(prisma);
         const menusWithImage = menus.map(item => ({
             ...item,
+            enabled: item.isAvailable,
+            outOfStock: unavailable.has(item.id),
+            isAvailable: item.isAvailable && !unavailable.has(item.id),
             imageUrl: resolveImageUrl(req, item.image),
             ratingAverage: byMenu.get(item.id)?._avg.rating ?? null,
             ratingCount: byMenu.get(item.id)?._count.rating ?? 0

@@ -29,6 +29,7 @@ model User {
 
 // 2. Menu
 model Menu {
+  recipe RecipeLine[]
   id          Int         @id @default(autoincrement())
   name        String
   price       Int
@@ -76,6 +77,8 @@ model Reservation {
 
 // 5. Order (Đơn hàng)
 model Order {
+  stockMoves StockMove[]
+  costs DishCost[]
   id            Int      @id @default(autoincrement()) 
   totalPrice    Int    @default(0)
   subtotal      Int?
@@ -229,4 +232,51 @@ model Review {
 
   @@unique([userId, menuId])
   @@index([menuId])
+}
+
+model Ingredient {
+  id Int @id @default(autoincrement())
+  name String @unique @db.VarChar(100)
+  unit String @db.VarChar(12)
+  stock Int @default(0)
+  minimum Int
+  unitCost Decimal @db.Decimal(14, 4)
+  recipe RecipeLine[]
+  moves StockMove[]
+}
+
+model RecipeLine {
+  menuId Int
+  ingredientId Int
+  variant String @db.VarChar(12)
+  amount Int
+  menu Menu @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  @@id([menuId, ingredientId, variant])
+}
+
+model StockMove {
+  id Int @id @default(autoincrement())
+  ingredientId Int
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id])
+  orderId Int?
+  order Order? @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  kind String @db.VarChar(12)
+  delta Int
+  unitCost Decimal @db.Decimal(14, 4)
+  actorId Int?
+  note String? @db.VarChar(160)
+  createdAt DateTime @default(now())
+  @@unique([orderId, ingredientId, kind])
+  @@index([ingredientId, createdAt])
+}
+
+model DishCost {
+  orderId Int
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  menuId Int
+  quantity Int
+  revenue Int
+  cost Decimal @db.Decimal(20, 4)
+  @@id([orderId, menuId])
 }

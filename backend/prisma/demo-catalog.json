@@ -1,0 +1,844 @@
+{
+ "materials": [
+  {
+   "name": "Ngó sen",
+   "unit": "g",
+   "unitCost": "65",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Tôm",
+   "unit": "g",
+   "unitCost": "190",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Thịt heo",
+   "unit": "g",
+   "unitCost": "125",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Hải sản",
+   "unit": "g",
+   "unitCost": "160",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Bánh tráng",
+   "unit": "cái",
+   "unitCost": "500",
+   "minimum": 20,
+   "stock": 100
+  },
+  {
+   "name": "Rau củ",
+   "unit": "g",
+   "unitCost": "38",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Cà chua",
+   "unit": "g",
+   "unitCost": "29",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Thịt bò",
+   "unit": "g",
+   "unitCost": "210",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Bánh phở",
+   "unit": "g",
+   "unitCost": "18",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Trứng gà",
+   "unit": "cái",
+   "unitCost": "3000",
+   "minimum": 20,
+   "stock": 100
+  },
+  {
+   "name": "Bún tươi",
+   "unit": "g",
+   "unitCost": "17",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Gạo",
+   "unit": "g",
+   "unitCost": "23",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Dưa cải",
+   "unit": "g",
+   "unitCost": "32",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Thịt gà",
+   "unit": "g",
+   "unitCost": "95",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Mật ong",
+   "unit": "ml",
+   "unitCost": "120",
+   "minimum": 600,
+   "stock": 3000
+  },
+  {
+   "name": "Cá ngừ",
+   "unit": "g",
+   "unitCost": "300",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Nấm hương",
+   "unit": "g",
+   "unitCost": "170",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Trà",
+   "unit": "g",
+   "unitCost": "180",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Chanh",
+   "unit": "g",
+   "unitCost": "40",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Bia Sài Gòn",
+   "unit": "cái",
+   "unitCost": "11500",
+   "minimum": 20,
+   "stock": 100
+  },
+  {
+   "name": "Pepsi",
+   "unit": "cái",
+   "unitCost": "8500",
+   "minimum": 20,
+   "stock": 100
+  },
+  {
+   "name": "Cà phê",
+   "unit": "g",
+   "unitCost": "220",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Sữa đặc",
+   "unit": "ml",
+   "unitCost": "54",
+   "minimum": 600,
+   "stock": 3000
+  },
+  {
+   "name": "Cam",
+   "unit": "g",
+   "unitCost": "31",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Bột gạo",
+   "unit": "g",
+   "unitCost": "28",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Chả lụa",
+   "unit": "g",
+   "unitCost": "145",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Cá lóc",
+   "unit": "g",
+   "unitCost": "115",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Khoai tây",
+   "unit": "g",
+   "unitCost": "32",
+   "minimum": 4000,
+   "stock": 20000
+  },
+  {
+   "name": "Đậu hũ",
+   "unit": "g",
+   "unitCost": "30",
+   "minimum": 4000,
+   "stock": 20000
+  }
+ ],
+ "menus": [
+  {
+   "name": "Gỏi Ngó Sen Tôm Thịt",
+   "image": "/uploads/seed/goi-ngo-sen.jpg",
+   "category": "DoAn",
+   "price": 85000,
+   "recipe": [
+    [
+     "Ngó sen",
+     "base",
+     120
+    ],
+    [
+     "Tôm",
+     "base",
+     65
+    ],
+    [
+     "Thịt heo",
+     "base",
+     60
+    ]
+   ]
+  },
+  {
+   "name": "Chả Giò Hải Sản",
+   "image": "/uploads/seed/cha-gio.jpg",
+   "category": "DoAn",
+   "price": 45000,
+   "recipe": [
+    [
+     "Hải sản",
+     "base",
+     80
+    ],
+    [
+     "Bánh tráng",
+     "base",
+     4
+    ],
+    [
+     "Rau củ",
+     "base",
+     30
+    ]
+   ]
+  },
+  {
+   "name": "Salad Rau Củ Tươi",
+   "image": "/uploads/seed/salad.jpg",
+   "category": "DoAn",
+   "price": 55000,
+   "recipe": [
+    [
+     "Rau củ",
+     "base",
+     250
+    ],
+    [
+     "Cà chua",
+     "base",
+     80
+    ]
+   ]
+  },
+  {
+   "name": "Phở Bò Đặc Biệt",
+   "image": "/uploads/seed/pho-bo.jpg",
+   "category": "DoAn",
+   "price": 75000,
+   "recipe": [
+    [
+     "Thịt bò",
+     "base",
+     120
+    ],
+    [
+     "Thịt bò",
+     "large",
+     40
+    ],
+    [
+     "Bánh phở",
+     "base",
+     180
+    ],
+    [
+     "Bánh phở",
+     "large",
+     60
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Bún Bò Huế",
+   "image": "/uploads/seed/bun-bo-hue.jpg",
+   "category": "DoAn",
+   "price": 65000,
+   "recipe": [
+    [
+     "Rau củ",
+     "base",
+     40
+    ],
+    [
+     "Rau củ",
+     "large",
+     14
+    ],
+    [
+     "Thịt bò",
+     "base",
+     80
+    ],
+    [
+     "Thịt bò",
+     "large",
+     27
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ],
+    [
+     "Bún tươi",
+     "base",
+     180
+    ],
+    [
+     "Bún tươi",
+     "large",
+     60
+    ]
+   ]
+  },
+  {
+   "name": "Cơm Rang Dưa Bò",
+   "image": "/uploads/seed/com-rang.jpg",
+   "category": "DoAn",
+   "price": 55000,
+   "recipe": [
+    [
+     "Thịt bò",
+     "base",
+     65
+    ],
+    [
+     "Thịt bò",
+     "large",
+     22
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ],
+    [
+     "Gạo",
+     "base",
+     100
+    ],
+    [
+     "Gạo",
+     "large",
+     34
+    ],
+    [
+     "Dưa cải",
+     "base",
+     50
+    ],
+    [
+     "Dưa cải",
+     "large",
+     17
+    ]
+   ]
+  },
+  {
+   "name": "Bún Chả Hà Nội",
+   "image": "/uploads/seed/bun-cha.jpg",
+   "category": "DoAn",
+   "price": 60000,
+   "recipe": [
+    [
+     "Thịt heo",
+     "base",
+     130
+    ],
+    [
+     "Thịt heo",
+     "large",
+     44
+    ],
+    [
+     "Rau củ",
+     "base",
+     50
+    ],
+    [
+     "Rau củ",
+     "large",
+     17
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ],
+    [
+     "Bún tươi",
+     "base",
+     180
+    ],
+    [
+     "Bún tươi",
+     "large",
+     60
+    ]
+   ]
+  },
+  {
+   "name": "Gà Nướng Mật Ong",
+   "image": "/uploads/seed/ga-nuong.jpg",
+   "category": "DoAn",
+   "price": 165000,
+   "recipe": [
+    [
+     "Thịt gà",
+     "base",
+     600
+    ],
+    [
+     "Mật ong",
+     "base",
+     25
+    ]
+   ]
+  },
+  {
+   "name": "Sashimi Cá Ngừ",
+   "image": "/uploads/seed/sashimi-ca-ngu.jpg",
+   "category": "DoAn",
+   "price": 145000,
+   "recipe": [
+    [
+     "Cá ngừ",
+     "base",
+     180
+    ]
+   ]
+  },
+  {
+   "name": "Phở Chay Nấm Hương",
+   "image": "/uploads/seed/pho-chay.jpg",
+   "category": "DoAn",
+   "price": 45000,
+   "recipe": [
+    [
+     "Rau củ",
+     "base",
+     60
+    ],
+    [
+     "Rau củ",
+     "large",
+     20
+    ],
+    [
+     "Bánh phở",
+     "base",
+     180
+    ],
+    [
+     "Bánh phở",
+     "large",
+     60
+    ],
+    [
+     "Nấm hương",
+     "base",
+     60
+    ],
+    [
+     "Nấm hương",
+     "large",
+     20
+    ]
+   ]
+  },
+  {
+   "name": "Trà Đá Chanh Mát Lạnh",
+   "image": "/uploads/seed/tra-da.jpg",
+   "category": "DoUong",
+   "price": 10000,
+   "recipe": [
+    [
+     "Trà",
+     "base",
+     5
+    ],
+    [
+     "Trà",
+     "large",
+     2
+    ],
+    [
+     "Chanh",
+     "base",
+     25
+    ],
+    [
+     "Chanh",
+     "large",
+     9
+    ]
+   ]
+  },
+  {
+   "name": "Bia Sài Gòn",
+   "image": "/uploads/seed/bia-sai-gon.png",
+   "category": "DoUong",
+   "price": 20000,
+   "recipe": [
+    [
+     "Bia Sài Gòn",
+     "base",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Pepsi Lon",
+   "image": "/uploads/seed/pepsi.jpg",
+   "category": "DoUong",
+   "price": 15000,
+   "recipe": [
+    [
+     "Pepsi",
+     "base",
+     1
+    ]
+   ]
+  },
+  {
+   "name": "Cà Phê Sữa Đá",
+   "image": "/uploads/seed/ca-phe-sua-da.jpg",
+   "category": "DoUong",
+   "price": 25000,
+   "recipe": [
+    [
+     "Cà phê",
+     "base",
+     25
+    ],
+    [
+     "Sữa đặc",
+     "base",
+     30
+    ]
+   ]
+  },
+  {
+   "name": "Nước Ép Cam Tươi",
+   "image": "/uploads/seed/nuoc-ep-cam.jpg",
+   "category": "DoUong",
+   "price": 30000,
+   "recipe": [
+    [
+     "Cam",
+     "base",
+     350
+    ]
+   ]
+  },
+  {
+   "name": "Bánh Xèo Miền Tây",
+   "image": "/uploads/menu-demo/banh-xeo-mien-tay.jpg",
+   "category": "DoAn",
+   "price": 69000,
+   "recipe": [
+    [
+     "Tôm",
+     "base",
+     55
+    ],
+    [
+     "Thịt heo",
+     "base",
+     65
+    ],
+    [
+     "Rau củ",
+     "base",
+     50
+    ],
+    [
+     "Bột gạo",
+     "base",
+     100
+    ]
+   ]
+  },
+  {
+   "name": "Bánh Cuốn Chả Lụa",
+   "image": "/uploads/menu-demo/banh-cuon-cha-lua.jpg",
+   "category": "DoAn",
+   "price": 49000,
+   "recipe": [
+    [
+     "Thịt heo",
+     "base",
+     35
+    ],
+    [
+     "Bột gạo",
+     "base",
+     90
+    ],
+    [
+     "Chả lụa",
+     "base",
+     65
+    ]
+   ]
+  },
+  {
+   "name": "Bún Thịt Nướng",
+   "image": "/uploads/menu-demo/bun-thit-nuong.jpg",
+   "category": "DoAn",
+   "price": 59000,
+   "recipe": [
+    [
+     "Thịt heo",
+     "base",
+     120
+    ],
+    [
+     "Thịt heo",
+     "large",
+     40
+    ],
+    [
+     "Rau củ",
+     "base",
+     60
+    ],
+    [
+     "Rau củ",
+     "large",
+     20
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ],
+    [
+     "Bún tươi",
+     "base",
+     180
+    ],
+    [
+     "Bún tươi",
+     "large",
+     60
+    ]
+   ]
+  },
+  {
+   "name": "Cơm Tấm Sườn Bì Chả",
+   "image": "/uploads/menu-demo/com-tam-suon-bi-cha.jpg",
+   "category": "DoAn",
+   "price": 72000,
+   "recipe": [
+    [
+     "Thịt heo",
+     "base",
+     150
+    ],
+    [
+     "Thịt heo",
+     "large",
+     50
+    ],
+    [
+     "Trứng gà",
+     "egg",
+     1
+    ],
+    [
+     "Gạo",
+     "base",
+     110
+    ],
+    [
+     "Gạo",
+     "large",
+     37
+    ],
+    [
+     "Chả lụa",
+     "base",
+     40
+    ],
+    [
+     "Chả lụa",
+     "large",
+     14
+    ]
+   ]
+  },
+  {
+   "name": "Gỏi Cuốn Tôm Thịt",
+   "image": "/uploads/menu-demo/goi-cuon-tom-thit.jpg",
+   "category": "DoAn",
+   "price": 45000,
+   "recipe": [
+    [
+     "Tôm",
+     "base",
+     45
+    ],
+    [
+     "Thịt heo",
+     "base",
+     40
+    ],
+    [
+     "Bánh tráng",
+     "base",
+     3
+    ],
+    [
+     "Bún tươi",
+     "base",
+     50
+    ]
+   ]
+  },
+  {
+   "name": "Gà Hấp Lá Chanh",
+   "image": "/uploads/menu-demo/ga-hap-la-chanh.jpg",
+   "category": "DoAn",
+   "price": 159000,
+   "recipe": [
+    [
+     "Thịt gà",
+     "base",
+     600
+    ],
+    [
+     "Chanh",
+     "base",
+     15
+    ]
+   ]
+  },
+  {
+   "name": "Cá Kho Tộ",
+   "image": "/uploads/menu-demo/ca-kho-to.jpg",
+   "category": "DoAn",
+   "price": 129000,
+   "recipe": [
+    [
+     "Cá lóc",
+     "base",
+     380
+    ]
+   ]
+  },
+  {
+   "name": "Canh Chua Cá Lóc",
+   "image": "/uploads/menu-demo/canh-chua-ca-loc.jpg",
+   "category": "DoAn",
+   "price": 109000,
+   "recipe": [
+    [
+     "Rau củ",
+     "base",
+     100
+    ],
+    [
+     "Cà chua",
+     "base",
+     100
+    ],
+    [
+     "Cá lóc",
+     "base",
+     250
+    ]
+   ]
+  },
+  {
+   "name": "Bò Lúc Lắc Khoai Tây",
+   "image": "/uploads/menu-demo/bo-luc-lac-khoai-tay.jpg",
+   "category": "DoAn",
+   "price": 139000,
+   "recipe": [
+    [
+     "Thịt bò",
+     "base",
+     200
+    ],
+    [
+     "Khoai tây",
+     "base",
+     150
+    ]
+   ]
+  },
+  {
+   "name": "Đậu Hũ Sốt Cà Chua",
+   "image": "/uploads/menu-demo/dau-hu-sot-ca-chua.jpg",
+   "category": "DoAn",
+   "price": 49000,
+   "recipe": [
+    [
+     "Cà chua",
+     "base",
+     100
+    ],
+    [
+     "Đậu hũ",
+     "base",
+     250
+    ]
+   ]
+  }
+ ]
+}

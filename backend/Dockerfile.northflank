@@ -7,8 +7,9 @@ RUN npm ci && ./node_modules/.bin/prisma generate
 COPY config/cloudinary.js ./config/cloudinary.js
 COPY src ./src
 COPY --chown=node:node uploads/seed ./uploads/seed
+COPY --chown=node:node uploads/menu-demo ./uploads/menu-demo
 RUN chown node:node uploads
 ENV NODE_ENV=production PORT=5000
 USER node
 EXPOSE 5000
-CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && exec node src/app.js"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node prisma/demo-catalog.cjs && exec node src/app.js"]

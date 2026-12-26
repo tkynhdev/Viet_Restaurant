@@ -1,3 +1,4 @@
+import { dishName } from '../dishes';
 import { MemberCard } from './MembersPage';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
@@ -21,7 +22,7 @@ const STATUS_ICONS = {
 };
 
 const ProfilePage = () => {
-    useLocale();
+    const locale = useLocale();
     const [myBookings, setMyBookings] = useState([]);
     const [myOrders, setMyOrders] = useState([]);
     const [waitingVnpay, setWaitingVnpay] = useState(null);
@@ -170,7 +171,7 @@ const ProfilePage = () => {
         <div className="profile-page-wrapper">
             {review && <Modal show onHide={() => !savingReview && setReview(null)}>
                 <Form onSubmit={saveReview}>
-                    <Modal.Header closeButton={!savingReview}><Modal.Title>{t("Đánh giá")} {review.menu.name}</Modal.Title></Modal.Header>
+                    <Modal.Header closeButton={!savingReview}><Modal.Title>{t("Đánh giá")} {dishName(review.menu.name, locale)}</Modal.Title></Modal.Header>
                     <Modal.Body>
                         <Form.Group controlId="review-rating"><Form.Label>{t("Điểm")}</Form.Label>
                             <Form.Select value={review.rating} onChange={e => setReview({ ...review, rating: Number(e.target.value) })}>
@@ -300,7 +301,7 @@ const ProfilePage = () => {
                                                                     <ul className="item-list">
                                                                         {order.items.map((item, idx) => (
                                                                             <li key={idx}>
-                                                                                <span className="item-qty">{item.quantity}x</span> {item.menu?.name || t('Món đã xóa')}
+                                                                                <span className="item-qty">{item.quantity}x</span> {dishName(item.menu?.name, locale) || t('Món đã xóa')}
                                                                                 {user.role === 'CUSTOMER' && order.orderStatus === 'COMPLETED' && item.menu && (
                                                                                     <Button variant="link" size="sm" onClick={() => openReview(item.menu)}>{t("Đánh giá")}</Button>
                                                                                 )}

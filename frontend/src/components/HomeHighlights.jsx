@@ -1,4 +1,5 @@
-import { t } from '../locale';
+import { dishName } from '../dishes';
+import { t, useLocale } from '../locale';
 import { useState } from 'react';
 import { Container } from 'react-bootstrap';
 import { Minus, Plus } from 'lucide-react';
@@ -8,6 +9,7 @@ const money = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium' });
 
 export default function HomeHighlights({ menus, offers, loading = false, cartQuantities, onAdd, onIncrement, onDecrease }) {
+    const locale = useLocale();
     const [copiedCode, setCopiedCode] = useState('');
     const featured = menus.filter(item => item.category === 'DoAn' && item.imageUrl).slice(0, 4);
 
@@ -55,23 +57,23 @@ export default function HomeHighlights({ menus, offers, loading = false, cartQua
                     {featured.map((item, index) => {
                         const qty = cartQuantities?.get(item.id) || 0;
                         return <article key={item.id} className={`client-feature-card${index === 0 ? ' feature-lead' : ''}${qty > 0 ? ' in-cart' : ''}`}>
-                            <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} loading="lazy" />
+                            <img src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={dishName(item.name, locale)} onError={handleImageError} loading="lazy" />
                             <div className="client-feature-info">
-                                <h3>{item.name}</h3>
+                                <h3>{dishName(item.name, locale)}</h3>
                                 <div className="client-feature-actions">
                                     <strong>{money.format(item.price)}</strong>
                                     {qty > 0 && onIncrement && onDecrease ? (
-                                        <div className="stepper14 client-feature-stepper" aria-label={t('Số lượng ') + item.name + t(' trong giỏ')}>
-                                            <button type="button" aria-label={t('Giảm số lượng ') + item.name} onClick={() => onDecrease(item.id)}>
+                                        <div className="stepper14 client-feature-stepper" aria-label={t('Số lượng ') + dishName(item.name, locale) + t(' trong giỏ')}>
+                                            <button type="button" aria-label={t('Giảm số lượng ') + dishName(item.name, locale)} onClick={() => onDecrease(item.id)}>
                                                 <Minus size={15} strokeWidth={2.5} aria-hidden="true" />
                                             </button>
                                             <output>{qty}</output>
-                                            <button type="button" aria-label={t('Tăng số lượng ') + item.name} onClick={() => onIncrement(item)}>
+                                            <button type="button" aria-label={t('Tăng số lượng ') + dishName(item.name, locale)} onClick={() => onIncrement(item)}>
                                                 <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
                                             </button>
                                         </div>
                                     ) : (
-                                        <button type="button" onClick={() => onAdd(item)} aria-label={t('Thêm ') + item.name + t(' vào giỏ')}>{t("+ Thêm")}</button>
+                                        <button type="button" onClick={() => onAdd(item)} aria-label={t('Thêm ') + dishName(item.name, locale) + t(' vào giỏ')}>{t("+ Thêm")}</button>
                                     )}
                                 </div>
                             </div>

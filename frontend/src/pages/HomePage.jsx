@@ -1,3 +1,4 @@
+import { dishName, dishFilter } from '../dishes';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { useState, useEffect, useRef } from 'react';
@@ -17,10 +18,9 @@ import HomeHighlights from '../components/HomeHighlights';
 import { v4 as uuid } from 'uuid';
 import { Compass, Mail, MapPin, MessageCircle, Minus, Move, Phone, Plus, Smartphone, Star } from 'lucide-react';
 
-const normalizeSearch = value => value.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replaceAll('đ', 'd');
 
 const HomePage = () => {
-    useLocale();
+    const locale = useLocale();
     const { cart, addToCart, decreaseQuantity, totalItems } = useCart();
     const cartQuantities = new Map(cart.map(item => [item.id, item.quantity]));
     const storefrontRef = useRef(null);
@@ -118,12 +118,12 @@ const HomePage = () => {
 
     const addDish = item => {
         addToCart(item);
-        toast.success(t('Đã thêm: ') + item.name);
+        toast.success(t('Đã thêm: ') + dishName(item.name, locale));
     };
 
-    const query = normalizeSearch(searchTerm.trim());
+    const matchesDish = dishFilter(searchTerm);
     const filteredMenus = menus.filter(item => {
-        const matchSearch = normalizeSearch(item.name).includes(query);
+        const matchSearch = matchesDish(item.name);
         const matchCategory = filterCategory === 'ALL' || item.category === filterCategory;
         return matchSearch && matchCategory;
     });
@@ -291,7 +291,7 @@ const HomePage = () => {
                                 return (
                                 <div key={item.id} className={`menu-card${qty > 0 ? ' menu-card-in-cart' : ''}`}>
                                     <div className="card-img-top">
-                                        <img loading={index < 4 ? "eager" : "lazy"} decoding="async" src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={item.name} onError={handleImageError} />
+                                        <img loading={index < 4 ? "eager" : "lazy"} decoding="async" src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt={dishName(item.name, locale)} onError={handleImageError} />
                                         <span className={`category-tag ${item.category === 'DoAn' ? 'tag-food' : 'tag-drink'}`}>
                                             {item.category === 'DoAn' ? t('Đồ ăn') : t('Đồ uống')}
                                         </span>
@@ -308,7 +308,7 @@ const HomePage = () => {
                                         )}
                                     </div>
                                     <div className="card-content">
-                                        <h3 className="card-title">{item.name}</h3>
+                                        <h3 className="card-title">{dishName(item.name, locale)}</h3>
                                         {item.ratingCount > 0 && <div className="card-rating">
                                             <Star size={14} fill="var(--color-brass)" aria-hidden="true" />
                                             <span>{item.ratingAverage.toFixed(1)} ({item.ratingCount} {t("đánh giá)")}</span>
@@ -316,10 +316,10 @@ const HomePage = () => {
                                         <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
                                             <span className="price-tag">{formatVnd(item.price)}</span>
                                             {qty > 0 ? (
-                                                <div className="stepper14 home-menu-stepper" aria-label={t('Số lượng ') + item.name + t(' trong giỏ')}>
+                                                <div className="stepper14 home-menu-stepper" aria-label={t('Số lượng ') + dishName(item.name, locale) + t(' trong giỏ')}>
                                                     <button
                                                         type="button"
-                                                        aria-label={t('Giảm số lượng ') + item.name}
+                                                        aria-label={t('Giảm số lượng ') + dishName(item.name, locale)}
                                                         onClick={() => decreaseQuantity(item.id)}
                                                     >
                                                         <Minus size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -327,7 +327,7 @@ const HomePage = () => {
                                                     <output>{qty}</output>
                                                     <button
                                                         type="button"
-                                                        aria-label={t('Tăng số lượng ') + item.name}
+                                                        aria-label={t('Tăng số lượng ') + dishName(item.name, locale)}
                                                         onClick={() => addToCart(item)}
                                                     >
                                                         <Plus size={16} strokeWidth={2.5} aria-hidden="true" />
@@ -337,7 +337,7 @@ const HomePage = () => {
                                                 <button
                                                     type="button"
                                                     className="btn-add-cart"
-                                                    aria-label={t('Thêm ') + item.name + t(' vào giỏ')}
+                                                    aria-label={t('Thêm ') + dishName(item.name, locale) + t(' vào giỏ')}
                                                     onClick={() => addDish(item)}
                                                 >
                                                     <Plus size={20} strokeWidth={2.5} aria-hidden="true" />

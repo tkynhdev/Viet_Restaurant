@@ -390,3 +390,7 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Cấu hình PUBLIC_API_URL (origin HTTPS của backend, không có đường dẫn); nếu không đặt, production dùng HTTPS cho URL uploads. TRUST_PROXY_HOPS chỉ đặt khi đã xác nhận cấu trúc reverse proxy tin cậy. Cache dài cho assets đã hash và ngắn cho ảnh/model, HTML không cache dài. Nén 3 panorama xuống 4096×2048 và texture model lớn xuống tối đa 2048 pixel; dữ liệu mesh không đổi. Sáu asset từ 146.87 MB xuống 35.52 MB (giảm 75.8%, không phải dung lượng lần tải trang đầu).
 - Migration mới 20261228150000_stock_move_idempotency chỉ thêm cột nullable và unique index. Kiểm tra MySQL demo riêng: 15 migration; 29 testcase backend và 12 testcase frontend, lint/build đạt. Việc test dựa trên dữ liệu giả lập, không giao dịch thật. Bản Northflank, database thật và main/dev/demo-northflank không đổi.
 - Khi đưa lên cloud cần backup database demo, áp dụng migration rồi triển khai backend/frontend cùng bản; kiểm tra QR 4G, hiển thị ảnh, camera/GPS thật và 360/AR. Không rerun template tạo lại tài nguyên hoặc seed dữ liệu hiện có.
+
+## Đợt 42 — Thực đơn song ngữ và chia gói tải theo chức năng
+- frontend/src/dishes.json chứa 25 tên món đối chiếu API demo. Thêm bản dịch khi đổi tên hoặc tạo món. Tìm bằng tiếng Anh hoặc tiếng Việt không dấu. Giữ nguyên dữ liệu đơn và tên gốc khi chưa có bản dịch.
+- Tách Three.js và TensorFlow để cache riêng. Tổng dung lượng khi mở tính năng lần đầu gần như cũ. TensorFlow còn trên 500 kB. Không thay đổi schema hay seed.

@@ -1,3 +1,4 @@
+import { dishName, dishFilter } from '../dishes';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { useEffect, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ const orderLabels = {
 const serviceLabels = { SERVICE: 'Gọi nhân viên', PAYMENT: 'Yêu cầu thanh toán' };
 
 export default function TableOrderPage() {
-    useLocale();
+    const locale = useLocale();
     const { id, code } = useParams();
     const apiOrigin = import.meta.env.DEV ? '' : (import.meta.env.VITE_API_URL || '');
     const endpoint = apiOrigin + '/api/tables/' + id + '/qr/' + code;
@@ -282,11 +283,10 @@ export default function TableOrderPage() {
         }
     }
 
-    const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '').replace(/đ/g, 'd');
-    const query = normalize(search.trim());
+    const matchesDish = dishFilter(search);
     const visibleItems = (menu?.menu ?? []).filter(item => cartOnly
         ? quantities[item.id] > 0
-        : (!category || item.category === category) && normalize(item.name).includes(query));
+        : (!category || item.category === category) && matchesDish(item.name));
     const itemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     const lines = payableLines(snapshot?.orders ?? []);
 
@@ -370,7 +370,7 @@ export default function TableOrderPage() {
                     <span>{order.orderStatus === 'COMPLETED' ? t('Sẵn sàng phục vụ') : t(orderLabels[order.orderStatus]) || order.orderStatus}
                         {order.waitMinutes != null && (order.waitMinutes ? ' · ~'+order.waitMinutes+' '+t('phút') : ' · '+t('Quá thời gian dự kiến'))}</span>
                 </div>
-                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
+                <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {dishName(item.menu?.name, locale) || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}
             {snapshot?.approval?.status === 'APPROVED' && <>
                 <dl className="border-top pt-3 mb-3">
@@ -417,22 +417,22 @@ export default function TableOrderPage() {
                         className="rounded object-fit-cover flex-shrink-0"
                         onError={handleImageError}
                     />
-                    <div><strong>{item.name}</strong><div>{formatVnd(unitPrice(item))}</div></div>
+                    <div><strong>{dishName(item.name, locale)}</strong><div>{formatVnd(unitPrice(item))}</div></div>
                 </div>
                 <div className="stepper14">
-                    <button type="button" aria-label={t('Giảm ') + item.name}
+                    <button type="button" aria-label={t('Giảm ') + dishName(item.name, locale)}
                         disabled={!visitId || busy || !!pending || !quantities[item.id]}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.max(0, old[item.id] - 1) }))}>−</button>
                     <input type="number" inputMode="numeric"
-                    aria-label={t('Số lượng ') + item.name} min="0" max="99" step="1"
+                    aria-label={t('Số lượng ') + dishName(item.name, locale)} min="0" max="99" step="1"
                     value={quantities[item.id] ?? 0} disabled={!visitId || visitEnded || busy || Boolean(pending)}
                     onChange={event => setQuantities(previous => ({ ...previous, [item.id]: Number(event.target.value) }))} />
-                    <button type="button" aria-label={t('Thêm ') + item.name}
+                    <button type="button" aria-label={t('Thêm ') + dishName(item.name, locale)}
                         disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
                 {quantities[item.id] > 0 && <fieldset className="w-100 border-top pt-2" disabled={busy || Boolean(pending)}>
-                    <legend className="visually-hidden">{item.name}</legend>
+                    <legend className="visually-hidden">{dishName(item.name, locale)}</legend>
                     <div className="d-flex flex-wrap gap-3">
                         {item.options?.large > 0 && <label className="py-2">
                             <input type="checkbox" className="form-check-input me-2" checked={!!choices[item.id]?.large}
@@ -447,7 +447,7 @@ export default function TableOrderPage() {
                     </div>
                     {quantities[item.id] > 1 && <small>{t('Tùy chọn áp dụng cho tất cả phần món này.')}</small>}
                     <input className="form-control w-100" type="text"
-                    aria-label={t('Ghi chú ') + item.name} placeholder={t("Ghi chú món, ví dụ ít cay")}
+                    aria-label={t('Ghi chú ') + dishName(item.name, locale)} placeholder={t("Ghi chú món, ví dụ ít cay")}
                     maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
                     onChange={event => {
                         const value = event.target.value;

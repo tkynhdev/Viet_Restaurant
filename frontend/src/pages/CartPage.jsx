@@ -1,3 +1,4 @@
+import { dishName } from '../dishes';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { useEffect, useRef, useState } from 'react';
@@ -15,7 +16,7 @@ import { ShoppingBag } from 'lucide-react';
 import './CartPage.css';
 
 const CartPage = () => {
-    useLocale();
+    const locale = useLocale();
 const paymentMethods = [
     { value: 'BANK', label: t('Chuyển khoản (VietQR)'), detail: t('Mã VietQR hiển thị sau khi tạo đơn.') },
     { value: 'VNPAY', label: t('Cổng VNPAY'), detail: t('Bạn sẽ được chuyển sang VNPAY để thanh toán.') },
@@ -281,16 +282,16 @@ const paymentMethods = [
                             </label>
                         </div>
                         {cart.map(item => <article key={item.id} className="basket-row">
-                            <input type="checkbox" checked={Boolean(item.checked)} onChange={() => toggleCheck(item.id)} aria-label={t('Chọn ') + item.name} />
+                            <input type="checkbox" checked={Boolean(item.checked)} onChange={() => toggleCheck(item.id)} aria-label={t('Chọn ') + dishName(item.name, locale)} />
                             <Image src={item.imageUrl || FALLBACK_FOOD_IMAGE} alt="" onError={handleImageError}/>
-                            <div><strong>{item.name}</strong><small>{item.price.toLocaleString('vi-VN')} {t("₫ / phần")}</small></div>
+                            <div><strong>{dishName(item.name, locale)}</strong><small>{item.price.toLocaleString('vi-VN')} {t("₫ / phần")}</small></div>
                             <div className="stepper14">
-                                <button type="button" aria-label={t('Giảm ') + item.name} onClick={() => decreaseQuantity(item.id)}>−</button>
+                                <button type="button" aria-label={t('Giảm ') + dishName(item.name, locale)} onClick={() => decreaseQuantity(item.id)}>−</button>
                                 <output>{item.quantity}</output>
-                                <button type="button" aria-label={t('Tăng ') + item.name} onClick={() => addToCart(item)}>+</button>
+                                <button type="button" aria-label={t('Tăng ') + dishName(item.name, locale)} onClick={() => addToCart(item)}>+</button>
                             </div>
                             <strong>{(item.price * item.quantity).toLocaleString('vi-VN')} ₫</strong>
-                            <button type="button" className="remove14" aria-label={t('Xóa ') + item.name} onClick={() => removeFromCart(item.id)}>{t("Xóa")}</button>
+                            <button type="button" className="remove14" aria-label={t('Xóa ') + dishName(item.name, locale)} onClick={() => removeFromCart(item.id)}>{t("Xóa")}</button>
                         </article>)}
                     </section>
                     <div className="basket-bill" aria-label={t("Tóm tắt đơn hàng")}>

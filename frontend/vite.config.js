@@ -17,6 +17,18 @@ export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
   const apiTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:5000'
   return {
+    build: {
+      rollupOptions: {
+        output: {
+          onlyExplicitManualChunks: true,
+          manualChunks(id) {
+            if (id.includes('/three/build/three.core.js')) return 'three-core'
+            if (id.includes('/three/build/three.module.js')) return 'three-renderer'
+            if (id.includes('/@tensorflow/tfjs-core/')) return 'face-tensor'
+          },
+        },
+      },
+    },
     plugins: [react()],
     define: { __QR_LAN_HOST__: JSON.stringify(command === 'serve' && env.VITE_QR_AUTO_LAN !== 'false' ? localNetworkHost() : '') },
     server: {

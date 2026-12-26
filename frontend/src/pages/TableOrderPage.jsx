@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import axios from 'axios';
 import { v4 as uuid } from 'uuid';
-import { AlertCircle, CheckCircle2, ReceiptText, UtensilsCrossed, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ReceiptText, Search, ShoppingBag, UtensilsCrossed, X } from 'lucide-react';
 import './TableOrderPage.css';
 import TableBillSplit from '../components/TableBillSplit';
 import { payableLines } from '../utils/splitBill';
@@ -290,14 +290,14 @@ export default function TableOrderPage() {
     const itemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
     const lines = payableLines(snapshot?.orders ?? []);
 
-    return <main className="container qr14" style={{ maxWidth: 760 }}>
-        <header className="qr-intro"><LanguageSwitch /><small>VIET RESTAURANT</small>
+    return <main className="container qr14">
+        <header className="qr-intro"><div className="qr-brand-row"><span className="qr-brand"><UtensilsCrossed size={18} aria-hidden="true" /> VIET RESTAURANT</span><LanguageSwitch /></div>
             <h1>{menu ? menu.table.name : t('Gọi món tại bàn')}</h1>
-            <span>{t("Gọi món tại bàn · Thanh toán tại quầy")}</span>
+            <p className="qr-intro-copy">{t("Gọi món tại bàn · Thanh toán tại quầy")}</p>
             {visitId && !visitEnded && (snapshot?.waitMinutes ?? menu?.waitMinutes) > 0 &&
-                <div className="mt-2 fw-semibold">
+                <div className="qr-wait-estimate">
                     {t('Đơn mới dự kiến sau khi duyệt')} · ~{snapshot?.waitMinutes ?? menu.waitMinutes} {t('phút')}
-                    {(snapshot?.fallback ?? menu.fallback) && <small className="d-block fw-normal">{t('Ước tính theo hàng đợi và thời lượng mặc định')}</small>}
+                    {(snapshot?.fallback ?? menu.fallback) && <small className="d-block fw-normal qr-estimate-detail">{t('Ước tính theo hàng đợi và thời lượng mặc định')}</small>}
                 </div>}
         </header>
         {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
@@ -399,39 +399,41 @@ export default function TableOrderPage() {
             aria-labelledby={token ? 'qr-tab-menu' : undefined}
             hidden={Boolean(token) && activeTab !== 'menu'}
         >
-        {menu && !cartOnly && <div className="d-flex flex-wrap gap-2 my-3">
-            <input type="search" aria-label={t("Tìm món")} placeholder={t("Tìm món ăn, đồ uống")} className="form-control"
-                value={search} onChange={event => setSearch(event.target.value)} />
+        {menu && !cartOnly && <div className="qr-menu-tools"><h2 className="qr-section-title">{t("Thực đơn hôm nay")}</h2><div className="qr-search"><Search size={20} aria-hidden="true" />
+            <input type="search" aria-label={t("Tìm món")} placeholder={t("Tìm món ăn, đồ uống")} className="form-control" name="menu-search" autoComplete="off"
+                value={search} onChange={event => setSearch(event.target.value)} /></div><div className="qr-categories">
             {[['', t('Tất cả')], ['DoAn', t('Đồ ăn')], ['DoUong', t('Đồ uống')]].map(([value, label]) =>
                 <button key={value} type="button" aria-pressed={category === value}
                     className={'btn rounded-pill ' + (category === value ? 'btn-dark' : 'btn-outline-secondary')}
                     onClick={() => setCategory(value)}>{label}</button>)}
-        </div>}
-        <form onSubmit={send} className={bottomNotice ? 'has-bottom-notice' : ''} style={{ paddingBottom: '7rem' }}>
-            {menu && !visibleItems.length && <p className="py-3">{cartOnly ? t('Giỏ hàng trống.') : t('Không tìm thấy món phù hợp.')}</p>}
-            {visibleItems.map(item => <div className="qr-dish flex-wrap" key={item.id}>
-                <div className="d-flex align-items-center gap-2">
+        </div></div>}
+        <form onSubmit={send} className={bottomNotice ? 'has-bottom-notice' : ''}>
+            {cartOnly && <h2 className="qr-section-title">{t('Giỏ hàng của bạn')}</h2>}
+            {menu && !visibleItems.length && <p className="qr-empty" role="status">{cartOnly ? t('Giỏ hàng trống.') : t('Không tìm thấy món phù hợp.')}</p>}
+            <div className="qr-dish-grid">
+            {visibleItems.map(item => <article className={`qr-dish${quantities[item.id] > 0 ? ' is-selected' : ''}`} key={item.id}>
+                <div className="qr-dish-photo">
                     <img
                         src={item.image ? new URL(item.image, apiBase).href : FALLBACK_FOOD_IMAGE}
-                        alt="" width={64} height={56} loading="lazy"
+                        alt="" width={112} height={112} loading="lazy" decoding="async"
                         className="rounded object-fit-cover flex-shrink-0"
                         onError={handleImageError}
                     />
-                    <div><strong>{dishName(item.name, locale)}</strong><div>{formatVnd(unitPrice(item))}</div></div>
                 </div>
-                <div className="stepper14">
+                <div className="qr-dish-info"><h3>{dishName(item.name, locale)}</h3><div className="qr-price">{formatVnd(unitPrice(item))}</div></div>
+                <div className="stepper14 qr-quantity">
                     <button type="button" aria-label={t('Giảm ') + dishName(item.name, locale)}
                         disabled={!visitId || busy || !!pending || !quantities[item.id]}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.max(0, old[item.id] - 1) }))}>−</button>
                     <input type="number" inputMode="numeric"
-                    aria-label={t('Số lượng ') + dishName(item.name, locale)} min="0" max="99" step="1"
+                    aria-label={t('Số lượng ') + dishName(item.name, locale)} name={'quantity-' + item.id} autoComplete="off" min="0" max="99" step="1"
                     value={quantities[item.id] ?? 0} disabled={!visitId || visitEnded || busy || Boolean(pending)}
                     onChange={event => setQuantities(previous => ({ ...previous, [item.id]: Number(event.target.value) }))} />
                     <button type="button" aria-label={t('Thêm ') + dishName(item.name, locale)}
                         disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
-                {quantities[item.id] > 0 && <fieldset className="w-100 border-top pt-2" disabled={busy || Boolean(pending)}>
+                {quantities[item.id] > 0 && <fieldset className="qr-dish-options" disabled={busy || Boolean(pending)}>
                     <legend className="visually-hidden">{dishName(item.name, locale)}</legend>
                     <div className="d-flex flex-wrap gap-3">
                         {item.options?.large > 0 && <label className="py-2">
@@ -447,7 +449,7 @@ export default function TableOrderPage() {
                     </div>
                     {quantities[item.id] > 1 && <small>{t('Tùy chọn áp dụng cho tất cả phần món này.')}</small>}
                     <input className="form-control w-100" type="text"
-                    aria-label={t('Ghi chú ') + dishName(item.name, locale)} placeholder={t("Ghi chú món, ví dụ ít cay")}
+                    aria-label={t('Ghi chú ') + dishName(item.name, locale)} name={'note-' + item.id} autoComplete="off" placeholder={t("Ghi chú món, ví dụ ít cay")}
                     maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
                     onChange={event => {
                         const value = event.target.value;
@@ -456,7 +458,7 @@ export default function TableOrderPage() {
                     <details className="mt-2" open={choices[item.id]?.allergy ? true : undefined}>
                         <summary className="fw-semibold text-danger">{t('Dị ứng thực phẩm')}</summary>
                         <label className="w-100 small">{t('Hãy báo trực tiếp cho nhân viên nếu bạn có dị ứng.')}
-                            <input className="form-control" maxLength={60} placeholder={t('Ví dụ: đậu phộng')}
+                            <input className="form-control" name={'allergy-' + item.id} autoComplete="off" maxLength={60} placeholder={t('Ví dụ: đậu phộng')}
                                 value={choices[item.id]?.allergy || ''}
                                 onChange={e => changeChoice(item.id, 'allergy', e.target.value)} />
                         </label>
@@ -465,8 +467,8 @@ export default function TableOrderPage() {
                         {t('Ghi chú và tùy chọn vượt quá 160 ký tự.')}
                     </div>}
                 </fieldset>}
-            </div>)}
-            <div className="fixed-bottom qr-bottom-dock mx-auto" style={{ maxWidth: 760 }}>
+            </article>)}</div>
+            <div className="fixed-bottom qr-bottom-dock mx-auto">
                 {bottomNotice && (
                     <div
                         role={bottomNotice.type === 'error' ? 'alert' : 'status'}
@@ -502,12 +504,12 @@ export default function TableOrderPage() {
                         </div>
                     </div>
                 )}
-                <div className="qr-bottom-bar d-flex flex-wrap gap-2 justify-content-between align-items-center bg-white shadow-lg p-3">
-                    <button type="button" className="btn btn-light" onClick={event => {
+                <div className="qr-bottom-bar">
+                    <button type="button" className="btn qr-cart-button" aria-pressed={cartOnly} onClick={event => {
                         setCartOnly(!cartOnly);
                         event.currentTarget.form.scrollIntoView();
-                    }}>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</button>
-                    <strong>{formatVnd(total)}</strong>
+                    }}><ShoppingBag size={20} aria-hidden="true" /><span>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</span></button>
+                    <div className="qr-total" aria-live="polite"><span>{t('Tạm tính')}</span><strong>{formatVnd(total)}</strong></div>
                     <button className="btn btn-primary" disabled={invalidNote || busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
                         {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : t('Gửi món')}
                     </button>

@@ -1,3 +1,4 @@
+const files=require('../utils/reportFiles');
 const { receiptEvents } = require('../utils/receipts');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
@@ -37,7 +38,7 @@ exports.getRevenueReport = async (req, res) => {
             prisma.$queryRaw`
                 SELECT FLOOR(TIMESTAMPDIFF(HOUR, ${gte}, receivedAt) / ${hours}) AS bucket,
                        paymentMethod, SUM(settled) AS orders, SUM(amount) AS revenue,
-                       SUM(estimated) AS estimatedOrders
+                       SUM(estimated) AS estimatedOrders,SUM(settled*demo) AS demoOrders
                 FROM (${receiptEvents(range.createdAt)}) receipts
                 GROUP BY bucket, paymentMethod`,
             revenue({ gte: previousStart, lt: gte })
@@ -51,14 +52,17 @@ exports.getRevenueReport = async (req, res) => {
             if (!Number(row.orders)) continue;
             methods.set(row.paymentMethod, (methods.get(row.paymentMethod) || 0) + Number(row.orders));
         }
-        res.json({
+        const report={
+            demoOrders:rows.reduce((sum,row)=>sum+Number(row.demoOrders),0),
             startDate: range.from, endDate: range.to, trend, hours,
             totalRevenue: trend.reduce((sum, point) => sum + point.revenue, 0),
             totalOrders: [...methods.values()].reduce((sum, count) => sum + count, 0),
             previousRevenue: Number(previous[0].totalRevenue ?? 0),
             estimatedOrders: rows.reduce((sum, row) => sum + Number(row.estimatedOrders), 0),
             methods: Object.fromEntries(methods)
-        });
+        };
+        if(req.query.format!==undefined)return await files.send(res,req.query.format,files.revenue(report),'sales-'+range.from+'-'+range.to);
+        res.json(report);
     } catch (err) {
         console.error(err);
         res.status(500).json({ message: 'Không tải được báo cáo doanh thu.' });

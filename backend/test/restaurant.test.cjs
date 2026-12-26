@@ -776,4 +776,40 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await api('waitlist/'+waiting.id,200,cancel);
         await api('waitlist/'+waiting.id,409,cancel);
     });
+
+    await t.test('loyalty uses settled net purchases, access rules and refund exclusions',async()=>{
+        const customer=users.find(u=>u.role==='CUSTOMER');
+        const mine=()=>api('loyalty/me',200,{auth:auth.CUSTOMER});
+        await api('loyalty/me',403,{auth:auth.ADMIN});
+        await api('loyalty',403,{auth:auth.CUSTOMER});
+        const before=await mine();
+        const order=await db.order.create({data:{userId:customer.id,totalPrice:3000000,orderStatus:'COMPLETED',paymentStatus:'PAID'}});
+        const after=await mine();
+        assert.equal(after.points,before.points+300);
+        assert.ok(['GOLD','DIAMOND'].includes(after.tier));
+        const result=await api('loyalty?q='+customer.username,200,{auth:auth.ADMIN});
+        assert.deepEqual(result.rows,[after]);
+        await db.payment.create({data:{orderId:order.id,amount:order.totalPrice,status:'REFUND_REQUIRED'}});
+        assert.deepEqual(await mine(),before);
+        await db.order.update({where:{id:order.id},data:{orderStatus:'FAILED'}});
+    });
+    await t.test('downloadable spreadsheets and PDF reports for admins',async()=>{
+        for(const route of ['reports/revenue','dish-report']){
+            await api(route+'?format=xlsx',403,{auth:auth.CASHIER});
+            await api(route+'?format=txt',400,{auth:auth.ADMIN});
+            for(const format of ['xlsx','pdf']){
+                const res=await fetch('http://127.0.0.1:'+port+'/api/'+route+'?format='+format,{headers:{Authorization:'Bearer '+auth.ADMIN}});
+                assert.equal(res.status,200);
+                assert.ok(res.headers.get('content-disposition').includes('.'+format));
+                const bytes=Buffer.from(await res.arrayBuffer());
+                if(format==='pdf')assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
+                else {
+                    const workbook=new(require('exceljs').Workbook)();
+                    await workbook.xlsx.load(bytes);
+                    assert.match(workbook.worksheets[0].getCell('A1').text,/VIET RESTAURANT/);
+                    assert.ok(workbook.worksheets[0].rowCount>5);
+                }
+            }
+        }
+    });
 });

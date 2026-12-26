@@ -10,6 +10,7 @@ import axios from 'axios';
 import {
     Wallet,
     ChartColumn,
+    Award,
     History,
     Boxes,
     CalendarCheck,
@@ -66,6 +67,7 @@ const groups = [
         ['/kitchen', 'Màn hình bếp', <ChefHat key="kitchen" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
     { title: 'Kinh doanh', items: [
+        ['/admin/members', 'Khách hàng thân thiết', <Award key="members" size={18} />, ['ADMIN']],
         ['/admin/dish-report', 'Hiệu quả món ăn', <ChartColumn key="dishReport" size={18} />, ['ADMIN']],
         ['/admin/inventory', 'Kho nguyên liệu', <Boxes key="stock" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/menu', 'Thực đơn', <UtensilsCrossed key="menu" size={18} strokeWidth={2} />, ['ADMIN']],

@@ -98,6 +98,7 @@ app.use('/api/menu', menuRoutes);
 app.use('/api/shifts', require('./routes/cashShiftRoutes'));
 app.use('/api/dish-report', require('./routes/dishReport'));
 app.use('/api/waitlist', require('./routes/waitlist'));
+app.use('/api/loyalty', require('./routes/loyalty'));
 app.use('/api/activity', require('./routes/activityRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/vouchers', require('./routes/voucherRoutes'));

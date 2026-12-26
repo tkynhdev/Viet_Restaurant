@@ -1,3 +1,4 @@
+import FileButtons from '../components/FileButtons';
 import { t, useLocale } from '../locale';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
@@ -341,6 +342,7 @@ const DashboardPage = () => {
                             </div>
                         </div>
 
+                        <FileButtons endpoint="reports/revenue" params={{from:report.startDate,to:report.endDate}} demo={report.demoOrders} />
                         <RevenueDetails report={report} />
                         <div className="report-pair">
                             <section>

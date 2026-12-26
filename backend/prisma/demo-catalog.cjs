@@ -38,6 +38,8 @@ async function run() {
             return require('./detailed-recipes.cjs').upgrade(tx);
         },{isolationLevel:'Serializable',timeout:30000});
         console.log('Detailed demo recipes:',changed);
+        const sales=await db.$transaction(require('./sales-demo.cjs'),{isolationLevel:'Serializable',timeout:60000});
+        console.log('Demo sales:',sales);
     } finally {
         await db.$disconnect();
     }

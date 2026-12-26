@@ -1,3 +1,4 @@
+import FileButtons from '../components/FileButtons';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Alert, Button, Container, Form, Table } from 'react-bootstrap';
@@ -51,6 +52,7 @@ export default function DishReport(){
             <Button onClick={reload} variant="outline-secondary">{t('Làm mới')}</Button>
         </ManagementHeader>
         <p>{tr('Tính theo ngày thu đủ tiền, giờ Việt Nam. Doanh thu sau giảm giá, giá vốn và lãi gộp chỉ tính trên phần có định lượng khi bán.','By final payment date in Vietnam. Net sales, costs and gross profit include only portions costed at sale.')}</p>
+        {data&&<FileButtons endpoint="dish-report" params={{days}} demo={sum('demo')} />}
         {sold>tracked&&<Alert variant="warning">{sold-tracked} {tr('phần chưa có giá vốn lúc bán. Không dùng giá hiện tại để tính ngược.','portions lack historical costs. Current prices are not substituted.')}</Alert>}
         {sum('estimated')>0&&<p>{tr('Đơn cũ thiếu biên nhận dùng ngày tạo đơn.','Legacy orders without receipts use the order date.')}</p>}
         <div className="d-flex gap-2 flex-wrap mb-3">

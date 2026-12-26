@@ -1,3 +1,4 @@
+import { MemberCard } from './MembersPage';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
 import BankTransfer from '../components/BankTransfer';
@@ -217,6 +218,7 @@ const ProfilePage = () => {
                                     {{ CUSTOMER: t('Khách hàng'), STAFF: t('Nhân viên'), CASHIER: t('Thu ngân'), ADMIN: t('Quản trị viên'), CHEF: t('Đầu bếp') }[user.role] || user.role}
                                 </span>
 
+                                {user.role==='CUSTOMER'&&<MemberCard/>}
                                 <div className="user-actions">
                                     <Button className="btn-change-pass" onClick={() => setShowChangePasswordModal(true)}>
                                         <KeyRound size={16} aria-hidden="true" /><span>{t("Đổi mật khẩu")}</span>

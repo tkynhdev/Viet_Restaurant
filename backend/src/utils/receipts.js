@@ -3,7 +3,7 @@ const { Prisma } = require('@prisma/client');
 // Each receipt contributes money once. Only the last receipt counts a fully paid order.
 function receiptEvents({ gte, lt }) {
     return Prisma.sql`
-        SELECT o.id AS orderId, o.paymentMethod,
+        SELECT o.id AS orderId, o.paymentMethod, IF(o.posRequestId LIKE 'DEMO40-%',1,0) AS demo,
                COALESCE(p.createdAt, o.createdAt) AS receivedAt,
                COALESCE(p.amount, o.totalPrice) AS amount,
                (p.id IS NULL AND o.totalPrice > 0) AS estimated,

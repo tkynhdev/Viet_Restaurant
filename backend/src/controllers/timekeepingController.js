@@ -1,14 +1,16 @@
-const { PrismaClient } = require('@prisma/client');
 const Joi = require('joi');
-const prisma = new PrismaClient();
+const {descriptor,coordinates,distance,distanceToShop,hasFace}=require('../utils/attendanceProof');
+const prisma = require('../db');
 const timeZone = 'Asia/Ho_Chi_Minh';
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
 const timeFormat = new Intl.DateTimeFormat('sv-SE', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const userFields = { username: true, role: true };
+const pageSize=50;
+const validPage=page=>Number.isInteger(page)&&page>=1&&page<=100000;
 const input = Joi.object({
     action: Joi.string().valid('IN', 'OUT').required(),
     workDate: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
-    location: Joi.string().trim().max(191).allow('').optional()
+    faceData:descriptor, coordinates
 });
 
 function midnight(day) {
@@ -48,12 +50,17 @@ exports.checkIn = async (req, res) => {
     if (value.workDate !== workDate) return res.status(409).json({ message: 'Đã sang ngày công mới. Hãy kiểm tra lại thao tác.' });
     const userId = req.user.id;
     try {
+        const user=await prisma.user.findUnique({where:{id:userId},select:{faceData:true}});
+        if(!hasFace(user?.faceData)) return res.status(403).json({message:'Vui lòng đăng ký khuôn mặt trước.'});
+        if(distance(value.faceData,user.faceData)>=0.5) return res.status(403).json({message:'Khuôn mặt không khớp.'});
+        const meters=distanceToShop(value.coordinates);
+        if(value.coordinates.accuracy>500||meters>7000) return res.status(403).json({message:'Vị trí không hợp lệ hoặc độ chính xác GPS quá thấp.'});
         let record = await todayRecord(userId, workDate);
         let changed = false;
         if (value.action === 'IN' && !record) {
             try {
                 record = await prisma.timekeeping.create({ data: {
-                    userId, workDate, checkIn: now, location: value.location,
+                    userId, workDate, checkIn: now, location: 'Cách quán '+Math.round(meters)+'m (GPS thiết bị)',
                     status: timeFormat.format(now) > '08:30' ? 'LATE' : 'ON_TIME'
                 } });
                 changed = true;
@@ -81,10 +88,14 @@ exports.checkIn = async (req, res) => {
 };
 
 exports.getAllTimelogs = async (req, res) => {
+    const page=Number(req.query.page??1);
+    if(!validPage(page))return res.status(400).json({message:'Trang không hợp lệ.'});
     try {
-        res.json(await prisma.timekeeping.findMany({
-            orderBy: { checkIn: 'desc' }, include: { user: { select: userFields } }
-        }));
+        const [logs,total]=await prisma.$transaction([prisma.timekeeping.findMany({
+            orderBy: [{checkIn:'desc'},{id:'desc'}], include:{user:{select:userFields}},
+            take:pageSize,skip:(page-1)*pageSize
+        }),prisma.timekeeping.count()]);
+        res.set('X-Total-Count',String(total)).set('Cache-Control','no-store').json(logs);
     } catch {
         res.status(500).json({ message: 'Không tải được lịch sử chấm công.' });
     }
@@ -93,34 +104,41 @@ exports.getAllTimelogs = async (req, res) => {
 exports.summary = async (req, res) => {
     const month = Number(req.query.month);
     const year = Number(req.query.year);
+    const page=Number(req.query.page??1);
+    const userId=req.query.userId===undefined?undefined:Number(req.query.userId);
+    const missing=req.query.missing??'false';
+    if(!validPage(page)||(userId!==undefined&&(!Number.isInteger(userId)||userId<1||userId>2147483647))||!['true','false'].includes(missing))
+        return res.status(400).json({message:'Bộ lọc không hợp lệ.'});
     if (!Number.isInteger(month) || month < 1 || month > 12 || !Number.isInteger(year) || year < 2000 || year > 2099) {
         return res.status(400).json({ message: 'Tháng hoặc năm không hợp lệ.' });
     }
     const start = midnight(year + '-' + String(month).padStart(2, '0') + '-01');
     const end = midnight((month === 12 ? year + 1 : year) + '-' + String(month % 12 + 1).padStart(2, '0') + '-01');
     try {
-        const logs = await prisma.timekeeping.findMany({
-            where: { checkIn: { gte: start, lt: end } }, orderBy: [{ checkIn: 'asc' }, { id: 'asc' }],
-            include: { user: { select: userFields } }
-        });
-        const days = new Map();
-        for (const log of logs) {
-            const key = log.userId + ':' + (log.workDate ?? dateFormat.format(log.checkIn));
-            const existing = days.get(key);
-            if (!existing || (!existing.workDate && log.workDate)) days.set(key, log);
-        }
-        const summary = new Map();
-        for (const log of days.values()) {
-            const row = summary.get(log.userId) ?? {
-                userId: log.userId, ...log.user, daysPresent: 0, onTime: 0, late: 0, missingCheckOut: 0
-            };
-            row.daysPresent++;
-            if (log.status === 'LATE') row.late++;
-            else if (log.status === 'ON_TIME') row.onTime++;
-            if (!log.checkOutTime) row.missingCheckOut++;
-            summary.set(log.userId, row);
-        }
-        res.json({ logs: logs.reverse(), summary: [...summary.values()] });
+        const period={checkIn:{gte:start,lt:end}};
+        const filter={...period,...(userId?{userId}:{}),...(missing==='true'?{checkOutTime:null}:{})};
+        // The database ranks duplicate legacy check-ins rather than loading the whole month into Node.
+        const [rows,logs,total,monthTotal,late,missingTotal]=await prisma.$transaction([
+            prisma.$queryRaw`
+                WITH ranked AS (
+                    SELECT userId,status,checkOutTime,ROW_NUMBER() OVER(
+                        PARTITION BY userId,COALESCE(workDate,DATE_FORMAT(DATE_ADD(checkIn,INTERVAL 7 HOUR),'%Y-%m-%d'))
+                        ORDER BY (workDate IS NULL),checkIn,id
+                    ) AS rn FROM Timekeeping WHERE checkIn>=${start} AND checkIn<${end}
+                )
+                SELECT r.userId,u.username,u.role,COUNT(*) AS daysPresent,
+                    SUM(r.status='ON_TIME') AS onTime,SUM(r.status='LATE') AS late,
+                    SUM(r.checkOutTime IS NULL) AS missingCheckOut
+                FROM ranked r JOIN \`User\` u ON u.id=r.userId WHERE rn=1 GROUP BY r.userId,u.username,u.role
+                ORDER BY u.username`,
+            prisma.timekeeping.findMany({where:filter,orderBy:[{checkIn:'desc'},{id:'desc'}],
+                include:{user:{select:userFields}},skip:(page-1)*pageSize,take:pageSize}),
+            prisma.timekeeping.count({where:filter}),prisma.timekeeping.count({where:period}),
+            prisma.timekeeping.count({where:{...period,status:'LATE'}}),prisma.timekeeping.count({where:{...period,checkOutTime:null}})
+        ]);
+        const summary=rows.map(r=>({userId:r.userId,username:r.username,role:r.role,daysPresent:Number(r.daysPresent),
+            onTime:Number(r.onTime),late:Number(r.late),missingCheckOut:Number(r.missingCheckOut)}));
+        res.set('Cache-Control','no-store').json({logs,summary,page,pageSize,total,stats:{total:monthTotal,late,missing:missingTotal}});
     } catch {
         res.status(500).json({ message: 'Không tải được bảng công tháng.' });
     }

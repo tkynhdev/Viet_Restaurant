@@ -175,6 +175,7 @@ const LoginPage = () => {
                                 <Form.Control
                                     type={reveal ? 'text' : 'password'} autoComplete={isRegister ? 'new-password' : 'current-password'}
                                     placeholder="••••••••"
+                                    minLength={isRegister ? 8 : 6} maxLength={isRegister ? 72 : 256}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="custom-input"

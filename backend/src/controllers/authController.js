@@ -1,20 +1,23 @@
-const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const Joi = require('joi');
+const { descriptor, hasFace } = require('../utils/attendanceProof');
 const { randomUUID } = require('node:crypto');
 const { verifyGoogleIdentity } = require('../utils/firebaseAuth');
 
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
-const loginSchema = Joi.object({
-    username: Joi.string().min(3).required(),
-    password: Joi.string().min(6).required()
-});
+const username = Joi.string().min(3).max(191).required();
+const newPassword = Joi.string().strict().min(8).custom((v,h) => Buffer.byteLength(v,'utf8') <= 72 ? v : h.error('any.invalid')).required();
+const loginSchema = Joi.object({ username, password: Joi.string().strict().min(6).max(256).required() });
+const registerSchema = Joi.object({ username, password:newPassword });
+const invalidCredentials = 'Tên đăng nhập ít nhất 3 ký tự; mật khẩu mới tối thiểu 8 ký tự và tối đa 72 byte.';
 
 exports.register = async (req, res) => {
     try {
-        const { username, password } = req.body;
+        const { error, value } = registerSchema.validate(req.body);
+        if (error) return res.status(400).json({ message: invalidCredentials });
+        const { username, password } = value;
         const existUser = await prisma.user.findUnique({ where: { username } });
         if (existUser) return res.status(400).json({ message: 'Tên đăng nhập đã tồn tại' });
 
@@ -27,7 +30,8 @@ exports.register = async (req, res) => {
 
         res.status(201).json({ message: 'Đăng ký thành công! Hãy đăng nhập.' });
     } catch (err) {
-        console.error(err);
+        if(err.code==='P2002') return res.status(409).json({message:'Tên đăng nhập đã tồn tại.'});
+        console.error(err.code || err.name);
         res.status(500).json({ message: 'Lỗi server khi đăng ký' });
     }
 };
@@ -65,7 +69,7 @@ exports.getMe = async (req, res) => {
         const user = await prisma.user.findUnique({ where: { id: req.user.id } });
         if (!user) return res.status(404).json({ message: 'User not found' });
         const { id, username, email, role, faceData } = user;
-        res.json({ id, username, email, role, faceData });
+        res.set('Cache-Control','no-store').json({ id, username, email, role, hasFaceData:hasFace(faceData) });
     } catch (err) {
         res.status(500).json({ message: 'Lỗi server' });
     }
@@ -152,7 +156,9 @@ exports.loginGoogle = async (req, res) => {
 exports.changePassword = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { oldPassword, newPassword } = req.body;
+        const { error, value } = Joi.object({ oldPassword:Joi.string().strict().min(6).max(256).required(), newPassword }).validate(req.body);
+        if(error) return res.status(400).json({message:invalidCredentials});
+        const { oldPassword, newPassword: replacement } = value;
 
         const user = await prisma.user.findUnique({ where: { id: userId } });
         if (!user || !user.password) {
@@ -163,12 +169,13 @@ exports.changePassword = async (req, res) => {
         if (!isMatch) return res.status(400).json({ message: 'Mật khẩu cũ không chính xác.' });
 
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(newPassword, salt);
-
-        await prisma.user.update({
-            where: { id: userId },
-            data: { password: hashedPassword }
+        const hashedPassword = await bcrypt.hash(replacement, salt);
+        const changed = await prisma.user.updateMany({
+            where: { id:userId,password:user.password,sessionVersion:req.user.sessionVersion ?? 0,isActive:true },
+            data: { password:hashedPassword,sessionVersion:{increment:1} }
         });
+        if(!changed.count) return res.status(409).json({message:'Phiên vừa thay đổi. Vui lòng đăng nhập lại.'});
+        req.app.get('socketio').in('user_'+userId).disconnectSockets(true);
 
         res.json({ message: 'Đổi mật khẩu thành công!' });
     } catch (err) {
@@ -179,7 +186,7 @@ exports.changePassword = async (req, res) => {
 exports.createStaff = async (req, res) => {
     try {
         const { staffRoles } = require('../middleware/authMiddleware');
-        const { value, error } = loginSchema.keys({ role: Joi.string().valid(...staffRoles).required() }).validate(req.body);
+        const { value, error } = registerSchema.keys({ role: Joi.string().valid(...staffRoles).required() }).validate(req.body);
         if (error) return res.status(400).json({ message: 'Tên đăng nhập, mật khẩu hoặc chức vụ không hợp lệ.' });
         const { username, password, role } = value;
         const exist = await prisma.user.findUnique({ where: { username } });
@@ -202,18 +209,24 @@ exports.createStaff = async (req, res) => {
 exports.registerFace = async (req, res) => {
     try {
         const userId = req.user.id;
-        const { faceData } = req.body; // Mảng số (Descriptor)
-
-        if (!faceData) return res.status(400).json({ message: "Thiếu dữ liệu khuôn mặt" });
-
-        await prisma.user.update({
-            where: { id: userId },
-            data: { faceData: faceData } // Lưu mảng số vào cột Json
+        const {error,value}=Joi.object({faceData:descriptor,password:Joi.string().strict().min(6).max(256)}).validate(req.body);
+        if(error)return res.status(400).json({message:'Dữ liệu khuôn mặt không hợp lệ.'});
+        const user=await prisma.user.findUnique({where:{id:userId},select:{faceData:true,password:true,sessionVersion:true}});
+        if(!user) return res.status(404).json({message:'Không tìm thấy tài khoản.'});
+        if(hasFace(user.faceData)&&(!value.password||!user.password||!await bcrypt.compare(value.password,user.password)))
+            return res.status(403).json({message:'Nhập mật khẩu hiện tại để đăng ký lại khuôn mặt.'});
+        // Lock row, so two concurrent first enrollments cannot overwrite one another.
+        const changed=await prisma.$transaction(async tx=>{
+            await tx.$queryRaw`SELECT id FROM User WHERE id=${userId} FOR UPDATE`;
+            const current=await tx.user.findUnique({where:{id:userId},select:{faceData:true,password:true,sessionVersion:true,isActive:true}});
+            if(!current?.isActive||current.password!==user.password||current.sessionVersion!==user.sessionVersion||JSON.stringify(current.faceData)!==JSON.stringify(user.faceData))return false;
+            await tx.user.update({where:{id:userId},data:{faceData:value.faceData}});return true;
         });
+        if(!changed)return res.status(409).json({message:'Dữ liệu vừa thay đổi. Hãy thử lại.'});
 
         res.json({ message: "Đăng ký khuôn mặt thành công!" });
     } catch (err) {
-        console.error(err);
+        console.error(err.code || err.name);
         res.status(500).json({ message: "Lỗi server khi lưu khuôn mặt" });
     }
 };

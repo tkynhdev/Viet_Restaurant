@@ -4,9 +4,15 @@ const authController = require('../controllers/authController');
 const staffController = require('../controllers/staffController');
 const { verifyToken, verifyAdmin, verifyStaff } = require('../middleware/authMiddleware');
 
-router.post('/login', authController.login);
-router.post('/register', authController.register);
-router.post('/google', authController.loginGoogle);
+const rateLimit = require('express-rate-limit');
+const authLimit = rateLimit({windowMs:15*60_000,max:120,skipSuccessfulRequests:true,
+    message:{message:'Quá nhiều yêu cầu xác thực. Vui lòng thử lại sau.'}});
+const accountLimit = rateLimit({windowMs:15*60_000,max:10,skipSuccessfulRequests:true,
+    keyGenerator:req=>typeof req.body?.username==='string' ? req.body.username.trim().toLowerCase().slice(0,191) : 'invalid',
+    message:{message:'Quá nhiều lần đăng nhập không thành công. Vui lòng thử lại sau.'}});
+router.post('/login', authLimit,accountLimit, authController.login);
+router.post('/register',authLimit, authController.register);
+router.post('/google',authLimit, authController.loginGoogle);
 
 // Các route cần đăng nhập
 router.post('/change-password', verifyToken, authController.changePassword);

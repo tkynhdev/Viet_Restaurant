@@ -2,11 +2,10 @@ const recordActivity = require('../utils/recordActivity');
 const { soldOut } = require('../utils/inventory');
 const fs = require('fs');
 const path = require('path');
-const { PrismaClient } = require('@prisma/client');
 const Joi = require('joi');
 const { cloudinary, isCloudinaryConfigured } = require('../../config/cloudinary');
 
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const uploadsDir = path.join(__dirname, '../../uploads');
 
 // Validate dữ liệu đầu vào (Cập nhật thêm model3dUrl)
@@ -23,7 +22,8 @@ const resolveImageUrl = (req, imagePath) => {
     if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
         return imagePath;
     }
-    return `${req.protocol}://${req.get('host')}${imagePath.startsWith('/') ? '' : '/'}${imagePath}`;
+    const origin = process.env.PUBLIC_API_URL?.replace(/\/$/,'') || ((process.env.NODE_ENV==='production'?'https':req.protocol)+'://'+req.get('host'));
+    return origin + (imagePath.startsWith('/')?'':'/')+imagePath;
 };
 
 const extractUploadedPath = (file) => {

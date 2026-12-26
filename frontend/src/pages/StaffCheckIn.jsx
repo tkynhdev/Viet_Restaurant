@@ -38,7 +38,9 @@ const StaffCheckIn = () => {
     const [cameraError, setCameraError] = useState('');
     const [loadFailed, setLoadFailed] = useState(false);
     const [modelsLoaded, setModelsLoaded] = useState(false);
-    const [userFaceData, setUserFaceData] = useState(null); // Dữ liệu mặt gốc từ DB
+    const [userFaceData, setUserFaceData] = useState(false);
+    const [replaceFace,setReplaceFace]=useState(false);
+    const [enrollPassword,setEnrollPassword]=useState(''); // Dữ liệu mặt gốc từ DB
     const [processing, setProcessing] = useState(false);
 
     // --- STATE KIỂM TRA ---
@@ -108,10 +110,7 @@ const StaffCheckIn = () => {
                     headers: { Authorization: `Bearer ${token}` }
                 });
 
-                if (res.data.faceData) {
-                    const floatArray = new Float32Array(Object.values(res.data.faceData));
-                    setUserFaceData(floatArray);
-                }
+                setUserFaceData(Boolean(res.data.hasFaceData));
 
                 setModelsLoaded(true);
                 checkGPS();
@@ -140,7 +139,7 @@ const StaffCheckIn = () => {
     // 4. XỬ LÝ: ĐĂNG KÝ KHUÔN MẶT
     const handleRegister = async () => {
         setProcessing(true);
-        const detection = await detectFace();
+        const detection = await detectFace().catch(()=>null);
 
         if (!detection) {
             toast.warning(t('Không tìm thấy khuôn mặt! Vui lòng giữ yên đầu.'));
@@ -152,12 +151,12 @@ const StaffCheckIn = () => {
             const faceArray = Array.from(detection.descriptor);
             const token = localStorage.getItem('token');
 
-            await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/register-face`, { faceData: faceArray }, {
+            await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/register-face`, { faceData: faceArray, ...(replaceFace ? {password:enrollPassword} : {}) }, {
                 headers: { Authorization: `Bearer ${token}` }
             });
 
             toast.success(t('Đăng ký khuôn mặt thành công!'));
-            setUserFaceData(detection.descriptor);
+            setUserFaceData(true); setReplaceFace(false); setEnrollPassword('');
         } catch (err) {
             toast.error(t(err.response?.data?.message) || t("Lỗi khi lưu dữ liệu"));
         } finally {
@@ -182,7 +181,7 @@ const StaffCheckIn = () => {
         if (!userFaceData) return toast.warning(t('Vui lòng đăng ký khuôn mặt trước!'));
         setProcessing(true);
 
-        const detection = await detectFace();
+        const detection = await detectFace().catch(()=>null);
 
         if (!detection) {
             toast.warning(t('Không thấy mặt! Vui lòng nhìn thẳng camera.'));
@@ -196,14 +195,15 @@ const StaffCheckIn = () => {
             return;
         }
 
-        const distance = faceapi.euclideanDistance(detection.descriptor, userFaceData);
-
-        if (distance < 0.5) {
+        {
             try {
                 const token = localStorage.getItem('token');
                 const action = attendance.record ? 'OUT' : 'IN';
                 const { data } = await axios.post(`${import.meta.env.VITE_API_URL}/api/timekeeping`, {
-                    location: locationName,
+                    faceData: Array.from(detection.descriptor),
+                    coordinates: await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+                        ({coords})=>resolve({latitude:coords.latitude,longitude:coords.longitude,accuracy:coords.accuracy}),reject,
+                        {timeout:12000,enableHighAccuracy:true,maximumAge:0})),
                     action,
                     workDate: attendance.workDate
                 }, {
@@ -221,8 +221,6 @@ const StaffCheckIn = () => {
                     }).then(({ data }) => setAttendance(data)).catch(() => setAttendance(null));
                 }
             }
-        } else {
-            toast.error(t('Khuôn mặt không khớp! Vui lòng thử lại.'));
         }
         setProcessing(false);
     };
@@ -294,17 +292,22 @@ const StaffCheckIn = () => {
 
                         {/* 3. ĐIỀU KHIỂN */}
                         <div>
-                            {!userFaceData ? (
+                            {(!userFaceData || replaceFace) ? (
                                 // --- CHẾ ĐỘ ĐĂNG KÝ ---
                                 <div className="alert alert-info border-0 shadow-sm">
                                     <strong>{t("Chưa có dữ liệu khuôn mặt.")}</strong><br />
                                     {t("Vui lòng nhìn thẳng camera và đăng ký lần đầu.")}
                                     <div className="mt-3">
+                                        {replaceFace && <div className="mb-3">
+                                            <label htmlFor="enroll-password">{t('Mật khẩu hiện tại')}</label>
+                                            <input id="enroll-password" type="password" autoComplete="current-password" className="form-control" value={enrollPassword} onChange={e=>setEnrollPassword(e.target.value)}/>
+                                            <Button variant="link" onClick={()=>{setReplaceFace(false);setEnrollPassword('');}}>{t('Hủy')}</Button>
+                                        </div>}
                                         <Button
                                             variant="primary"
                                             size="lg"
                                             onClick={handleRegister}
-                                            disabled={!cameraReady || processing}
+                                            disabled={!cameraReady || processing || (replaceFace && !enrollPassword)}
                                             className="btn-checkin-action w-100 fw-bold"
                                         >
                                             {processing ? <Spinner size="sm" /> : <><Camera size={19} aria-hidden="true" /><span>{t("Chụp ảnh & Lưu dữ liệu")}</span></>}
@@ -315,6 +318,7 @@ const StaffCheckIn = () => {
                                 // --- CHẾ ĐỘ CHẤM CÔNG ---
                                 <div>
                                     <h6 className="text-muted text-uppercase small fw-bold mb-2">{t("2. Xác thực sinh trắc học")}</h6>
+                                    <small className="d-block text-muted mb-2">{t("Máy chủ đối chiếu khuôn mặt và vị trí do thiết bị gửi; chưa phải xác minh chống giả mạo.")}</small>
                                     <Button
                                         variant={gpsValid ? "success" : "secondary"}
                                         size="lg"
@@ -326,7 +330,7 @@ const StaffCheckIn = () => {
                                     </Button>
 
                                     <div className="mt-3">
-                                        <Button variant="link" className="text-muted small text-decoration-none d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }} onClick={() => { if (window.confirm(t('Bạn muốn xóa dữ liệu cũ để đăng ký lại?'))) { setUserFaceData(null); } }}>
+                                        <Button variant="link" className="text-muted small text-decoration-none d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }} onClick={() => { if (window.confirm(t('Bạn muốn xóa dữ liệu cũ để đăng ký lại?'))) { setReplaceFace(true); } }}>
                                             <RefreshCw size={15} aria-hidden="true" /><span>{t("Đăng ký lại khuôn mặt")}</span>
                                         </Button>
                                     </div>

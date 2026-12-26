@@ -154,6 +154,9 @@ const ProfilePage = () => {
             toast.success(t('Đổi mật khẩu thành công!'));
             setShowChangePasswordModal(false);
             setPasswordData({ oldPassword: '', newPassword: '', confirmPassword: '' });
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            navigate('/login',{replace:true,state:{from:'/profile'}});
         } catch (err) {
             toast.error(t(err.response?.data?.message) || t('Có lỗi xảy ra'));
         }
@@ -371,11 +374,11 @@ const ProfilePage = () => {
                         </Form.Group>
                         <Form.Group className="mb-3">
                             <Form.Label>{t("Mật khẩu mới")}</Form.Label>
-                            <Form.Control type="password" name="newPassword" value={passwordData.newPassword} onChange={handleInputChange} required className="form-control-custom" />
+                            <Form.Control type="password" name="newPassword" minLength={8} maxLength={72} value={passwordData.newPassword} onChange={handleInputChange} required className="form-control-custom" />
                         </Form.Group>
                         <Form.Group className="mb-3">
                             <Form.Label>{t("Xác nhận mật khẩu mới")}</Form.Label>
-                            <Form.Control type="password" name="confirmPassword" value={passwordData.confirmPassword} onChange={handleInputChange} required className="form-control-custom" />
+                            <Form.Control type="password" name="confirmPassword" minLength={8} maxLength={72} value={passwordData.confirmPassword} onChange={handleInputChange} required className="form-control-custom" />
                         </Form.Group>
                     </Modal.Body>
                     <Modal.Footer>

@@ -1,6 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const staffRoles = ['ADMIN', 'CASHIER', 'CHEF', 'STAFF'];
 const operationsRoles = ['ADMIN', 'CASHIER', 'STAFF'];
 const verifySessionToken = token => jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });

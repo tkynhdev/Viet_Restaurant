@@ -20,6 +20,7 @@ export default function AdminTimekeepingPage() {
     const [employee, setEmployee] = useState('');
     const [missingOnly, setMissingOnly] = useState(false);
     const [reload, setReload] = useState(0);
+    const [page,setPage]=useState(1);
 
     useEffect(() => {
         if (!period) return;
@@ -30,7 +31,7 @@ export default function AdminTimekeepingPage() {
             const request = ++requestVersion;
             try {
                 const response = await axios.get(import.meta.env.VITE_API_URL + '/api/timekeeping/summary', {
-                    params: { month, year }, signal: controller.signal,
+                    params: { month, year,page,userId:employee||undefined,missing:String(missingOnly) }, signal: controller.signal,
                     headers: { Authorization: 'Bearer ' + localStorage.getItem('token') }
                 });
                 if (request !== requestVersion) return;
@@ -46,17 +47,12 @@ export default function AdminTimekeepingPage() {
         socket.on('new_checkin', load);
         socket.connect();
         return () => { controller.abort(); socket.disconnect(); };
-    }, [period, reload]);
+    }, [period, reload,page,employee,missingOnly]);
 
     const summary = data?.summary.filter(row => !employee || String(row.userId) === employee) ?? [];
-    const logs = data?.logs.filter(log => (!employee || String(log.userId) === employee) &&
-        (!missingOnly || !log.checkOutTime)) ?? [];
-
-    const stats = data && [
-        [t('lượt chấm công'), data.logs.length],
-        [t('đi trễ'), data.logs.filter(log => log.status === 'LATE').length],
-        [t('thiếu giờ ra'), data.logs.filter(log => !log.checkOutTime).length]
-    ];
+    const logs=data?.logs??[];
+    const stats=data&&[[t('lượt chấm công'),data.stats.total],[t('đi trễ'),data.stats.late],[t('thiếu giờ ra'),data.stats.missing]];
+    const maxPage=Math.max(1,Math.ceil((data?.total??0)/(data?.pageSize??50)));
 
     return <>
         <MyNavbar />
@@ -68,19 +64,19 @@ export default function AdminTimekeepingPage() {
                 <Form.Group controlId="attendance-month" className="timekeeping-filter-field">
                     <Form.Label>{t("Tháng báo cáo")}</Form.Label>
                     <Form.Control type="month" value={period} onChange={event => {
-                        setData(null); setError(''); setEmployee(''); setPeriod(event.target.value);
+                        setData(null); setError(''); setEmployee(''); setPage(1); setPeriod(event.target.value);
                     }} />
                 </Form.Group>
                 <Form.Group controlId="attendance-employee" className="timekeeping-filter-field">
                     <Form.Label>{t("Nhân viên")}</Form.Label>
-                    <Form.Select value={employee} disabled={!data} onChange={event => setEmployee(event.target.value)}>
+                    <Form.Select value={employee} disabled={!data} onChange={event => {setEmployee(event.target.value);setPage(1);}}>
                         <option value="">{t("Tất cả nhân viên")}</option>
                         {data?.summary.map(row => <option key={row.userId} value={row.userId}>{row.username}</option>)}
                     </Form.Select>
                 </Form.Group>
                 <div className="timekeeping-missing-toggle">
                     <Form.Check type="switch" id="attendance-missing" label={t("Chỉ xem lượt thiếu giờ ra")}
-                        checked={missingOnly} onChange={event => setMissingOnly(event.target.checked)} />
+                        checked={missingOnly} onChange={event => {setMissingOnly(event.target.checked);setPage(1);}} />
                 </div>
             </div>
             {error && <p role="alert" className="alert alert-danger">{t(error)} <Button variant="link"
@@ -127,7 +123,7 @@ export default function AdminTimekeepingPage() {
                 <section className="timekeeping-section" aria-labelledby="timekeeping-logs-heading">
                     <div className="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
                         <h2 id="timekeeping-logs-heading" className="timekeeping-section-title mb-0">{t("Lịch sử vào–ra")}</h2>
-                        <span className="text-secondary small">{logs.length} {t("lượt")}</span>
+                        <span className="text-secondary small">{data.total} {t("lượt")}</span>
                     </div>
                     {!logs.length ? (
                         <div className="offer-empty" role="status">
@@ -166,6 +162,11 @@ export default function AdminTimekeepingPage() {
                             </tbody>
                         </Table>
                     )}
+                    <div className="d-flex gap-2 align-items-center justify-content-end mt-2">
+                        <Button size="sm" variant="outline-secondary" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>‹</Button>
+                        <span>{page}/{maxPage}</span>
+                        <Button size="sm" variant="outline-secondary" disabled={page>=maxPage} onClick={()=>setPage(p=>p+1)}>›</Button>
+                    </div>
                 </section>
             </>}
         </Container>

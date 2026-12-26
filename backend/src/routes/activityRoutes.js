@@ -1,8 +1,7 @@
 const router = require('express').Router();
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { verifyAdmin } = require('../middleware/authMiddleware');
-const db = new PrismaClient();
+const db = require('../db');
 const day = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((v,h)=>{
     const d=new Date(v+'T00:00:00Z');
     return Number.isFinite(+d)&&d.toISOString().startsWith(v)&&d.getUTCFullYear()>=1000?v:h.error('any.invalid');

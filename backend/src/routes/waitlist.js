@@ -1,11 +1,10 @@
 const router = require('express').Router();
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { verifyOperations } = require('../middleware/authMiddleware');
 const { OrderError } = require('../utils/orderValidation');
 const { lockTable, activeVisit, openVisit, notifyTable } = require('../utils/tableVisits');
 const record = require('../utils/recordActivity');
-const db = new PrismaClient();
+const db = require('../db');
 const id = Joi.number().integer().positive().max(2147483647).required();
 router.use(verifyOperations,(req,res,next)=>{
     res.set('Cache-Control','no-store');

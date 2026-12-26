@@ -1,11 +1,10 @@
 const recordActivity = require('../utils/recordActivity');
 const router = require('express').Router();
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { verifyAdmin } = require('../middleware/authMiddleware');
 const { choicesFor } = require('../utils/qrChoices');
 const { OrderError } = require('../utils/orderValidation');
-const db = new PrismaClient();
+const db = require('../db');
 router.use(verifyAdmin);
 
 const integer = Joi.number().integer().min(0).max(1000000000).required();
@@ -24,18 +23,20 @@ const endpoint = fn => async (req,res) => {
     }
 };
 
-router.get('/', endpoint(async () => {
-    const [ingredients, menus, moves, totals, waste, batches] = await db.$transaction([
+router.get('/', endpoint(async req => {
+    const movesPage=await Joi.number().integer().min(1).max(100000).default(1).validateAsync(req.query.movesPage);
+    const [ingredients, menus, moves, totals, waste, batches,movesTotal] = await db.$transaction([
         db.ingredient.findMany({ orderBy:{ name:'asc' } }),
         db.menu.findMany({ select:{ id:true, name:true, price:true, recipe:true }, orderBy:{ name:'asc' } }),
-        db.stockMove.findMany({ orderBy:{ id:'desc' }, take:60 }),
+        db.stockMove.findMany({ orderBy:{ id:'desc' }, take:60,skip:(movesPage-1)*60 }),
         db.dishCost.groupBy({ by:['menuId'], where:{ order:{
             paymentStatus:'PAID', orderStatus:{ not:'FAILED' }, payments:{ none:{ status:'REFUND_REQUIRED' } }
         } }, _sum:{ quantity:true, revenue:true, cost:true } }),
         db.stockMove.groupBy({ by:['ingredientId','kind'], where:{ kind:{ in:['IN','WASTE'] } }, _sum:{ delta:true } }),
-        db.prepBatch.findMany({orderBy:{createdAt:"desc"},take:30})
+        db.prepBatch.findMany({orderBy:{createdAt:"desc"},take:30}),
+        db.stockMove.count()
     ]);
-    return { batches, ingredients, menus: menus.map(row => ({ ...row, options:choicesFor(row) })), moves, totals, waste };
+    return { batches, ingredients,movesPage,movesTotal,movesPageSize:60, menus: menus.map(row => ({ ...row, options:choicesFor(row) })), moves, totals, waste };
 }));
 
 const fields = { name:Joi.string().trim().max(100).required(), minimum:integer, unitCost:cost };
@@ -61,18 +62,28 @@ router.put('/ingredients/:id', endpoint(async req => {
 }));
 
 router.post('/moves', endpoint(async req => {
-    const { ingredientId, amount, kind, note } = await Joi.object({
+    const { ingredientId, amount, kind, note, requestId } = await Joi.object({
+        requestId:Joi.string().guid({version:"uuidv4"}).required(),
         ingredientId:positive, amount:positive, kind:Joi.string().valid('IN','WASTE','OUT').required(),
         note:Joi.string().trim().max(160).allow('')
     }).required().validateAsync(req.body);
     const delta = kind === 'IN' ? amount : -amount;
     return db.$transaction(async tx => {
+        // Serialize the ingredient before checking the request id. A replay of
+        // the same logical receipt never changes stock or writes another log.
+        await tx.$queryRaw`SELECT id FROM Ingredient WHERE id=${ingredientId} FOR UPDATE`;
+        const existing=await tx.stockMove.findUnique({where:{requestId}});
+        if(existing){
+            if(existing.actorId!==req.user.id||existing.ingredientId!==ingredientId||existing.delta!==delta||existing.kind!==kind||(existing.note??'')!==(note??''))
+                throw new OrderError(409,'Mã phiếu đã được sử dụng cho dữ liệu khác.');
+            return existing;
+        }
         const changed = await tx.ingredient.updateMany({ where:{ id:ingredientId,
             stock: delta > 0 ? { lte:1000000000-delta } : { gte:amount } }, data:{ stock:{ increment:delta } } });
         if (!changed.count) throw new OrderError(409,'Số lượng ngoài giới hạn tồn kho.');
         const { unitCost } = await tx.ingredient.findUniqueOrThrow({ where:{id:ingredientId} });
         await recordActivity(tx,req.user,'STOCK_'+kind,ingredientId,{delta});
-        return tx.stockMove.create({ data:{ ingredientId, kind, delta, unitCost, note, actorId:req.user.id } });
+        return tx.stockMove.create({ data:{ requestId, ingredientId, kind, delta, unitCost, note, actorId:req.user.id } });
     });
 }));
 

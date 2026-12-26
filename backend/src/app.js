@@ -32,6 +32,18 @@ const aiRoutes = require('./routes/aiRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 
 const app = express();
+// Only configure proxy hops for a known, trusted reverse-proxy topology.
+// Never trust arbitrary client-supplied forwarding headers by default.
+if(process.env.TRUST_PROXY_HOPS!==undefined){
+    const hops=Number(process.env.TRUST_PROXY_HOPS);
+    if(!Number.isInteger(hops)||hops<0||hops>5)throw new Error('Invalid TRUST_PROXY_HOPS');
+    app.set('trust proxy',hops);
+}
+if(process.env.PUBLIC_API_URL){
+    const apiUrl=new URL(process.env.PUBLIC_API_URL);
+    if(!['http:','https:'].includes(apiUrl.protocol)||(production&&apiUrl.protocol!=='https:')||apiUrl.username||apiUrl.password||apiUrl.pathname!=='/'||apiUrl.search||apiUrl.hash)
+        throw new Error('PUBLIC_API_URL must be an API origin (HTTPS in production).');
+}
 const PORT = process.env.PORT || 5000;
 const timekeepingRoutes = require('./routes/timekeepingRoutes');
 

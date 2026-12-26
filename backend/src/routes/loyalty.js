@@ -1,7 +1,7 @@
 const router=require('express').Router();
-const {PrismaClient,Prisma}=require('@prisma/client');
+const { Prisma }=require('@prisma/client');
 const {verifyToken,verifyAdmin}=require('../middleware/authMiddleware');
-const db=new PrismaClient();
+const db=require('../db');
 const tiers=[['MEMBER',0],['SILVER',100],['GOLD',300],['DIAMOND',600]];
 function member(row){
     const spend=Number(row.spend);

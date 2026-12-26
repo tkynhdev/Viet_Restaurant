@@ -1,10 +1,9 @@
 const router = require('express').Router();
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { verifyOperations } = require('../middleware/authMiddleware');
 const { OrderError } = require('../utils/orderValidation');
 const { lockShift } = require('../utils/cashShift');
-const db = new PrismaClient();
+const db = require('../db');
 router.use(verifyOperations, (req,res,next) => ['ADMIN','CASHIER'].includes(req.user.role)
     ? next() : res.status(403).json({message:'Không có quyền quản lý ca.'}));
 

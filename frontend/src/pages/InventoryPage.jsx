@@ -18,6 +18,7 @@ export default function InventoryPage() {
     const [data,setData] = useState(empty);
     const [tab,setTab] = useState(0);
     const [revision,reload] = useState(0);
+    const [movesPage,setMovesPage]=useState(1);
     const [loading,setLoading] = useState(true);
     const [saving,setSaving] = useState(false);
     const [error,setError] = useState('');
@@ -36,11 +37,11 @@ export default function InventoryPage() {
     const refresh = () => reload(n => n+1);
     useEffect(() => {
         const abort = new AbortController();
-        axios.get(base,{headers:headers(), signal:abort.signal}).then(res => setData(res.data))
+        axios.get(base,{headers:headers(), signal:abort.signal,params:{movesPage}}).then(res => setData(res.data))
             .catch(err => { if (!abort.signal.aborted) setError(err.response?.data?.message || 'Không tải được kho.'); })
             .finally(() => { if (!abort.signal.aborted) setLoading(false); });
         return () => abort.abort();
-    },[revision]);
+    },[revision,movesPage]);
     const cost = recipe => recipe.reduce((sum,line) => sum + line.amount * (byId.get(line.ingredientId)?.unitCost || 0),0);
     const batchTitle = tr('Sơ chế theo mẻ','Prepare batch');
     const [output,setOutput] = useState(0);
@@ -105,7 +106,7 @@ export default function InventoryPage() {
             body = lines;
         } else if (mode === 'move') {
             url = '/moves';
-            body = { ...form, ingredientId:item.id, amount:Number(form.amount) };
+            body = { ...form, ingredientId:item.id, amount:Number(form.amount), requestId:dialog.requestId };
         } else {
             body = { ...form, minimum:Number(form.minimum), unitCost:Number(form.unitCost) };
             if (item) { method = 'PUT'; url += '/'+item.id; }
@@ -168,7 +169,7 @@ export default function InventoryPage() {
                 <strong className="fs-4">{tabs[2]} · {money(totalRevenue-totalCost)}</strong>
                 <div>{tr('Các món có công thức lúc bán trong đơn đã thu đủ, sau giảm giá. Không gồm đơn hủy, chờ hoàn hoặc chi phí vận hành.','All fully paid items with recipes at sale, after discounts. Excludes cancellations, pending refunds and operating expenses.')}</div>
             </div>}
-            {tab===3 && <small>{tr('60 thay đổi gần nhất','Latest 60 changes')}</small>}
+            {tab===3 && <small>{data.movesTotal??moves.length} {tr("biến động kho","stock movements")}</small>}
             <Table responsive hover className="align-middle bg-white">
                 <thead><tr>{columns[tab].map(h=><th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
@@ -180,7 +181,7 @@ export default function InventoryPage() {
                                 <td><span className={row.stock<=row.minimum?'badge text-bg-warning':'fw-semibold'}>{number(row.stock)} {unit(row)} {row.stock<=row.minimum && tr('· Tồn thấp','· Low')}</span></td>
                                 <td>{number(row.minimum)}</td><td>{number(row.unitCost)} ₫</td>
                                 <td>{number(qty('WASTE'))} {unit(row)} · {qty('IN')?number(Math.round(qty('WASTE')*1000/qty('IN'))/10)+'%':'—'}</td>
-                                <td><Button size="sm" onClick={()=>open({mode:'move',item:row})}>{move}</Button> <Button size="sm" variant="outline-secondary" onClick={()=>open({mode:'ingredient',item:row})}>{t('Sửa')}</Button></td></tr>;
+                                <td><Button size="sm" onClick={()=>open({mode:'move',item:row,requestId:crypto.randomUUID()})}>{move}</Button> <Button size="sm" variant="outline-secondary" onClick={()=>open({mode:'ingredient',item:row})}>{t('Sửa')}</Button></td></tr>;
                         }
                         if(tab===1) {
                             const basic = row.recipe.filter(l=>l.variant==='base');
@@ -202,6 +203,11 @@ export default function InventoryPage() {
                     })}
                 </tbody>
             </Table>
+            {tab===3&&<div className="d-flex gap-2 align-items-center justify-content-end">
+                <Button variant="outline-secondary" size="sm" disabled={loading||movesPage<=1} onClick={()=>{setLoading(true);setMovesPage(p=>p-1);}}>‹</Button>
+                <span>{movesPage}/{Math.max(1,Math.ceil((data.movesTotal??0)/60))}</span>
+                <Button variant="outline-secondary" size="sm" disabled={loading||movesPage*60>=(data.movesTotal??0)} onClick={()=>{setLoading(true);setMovesPage(p=>p+1);}}>›</Button>
+            </div>}
         </Container>
         <Modal show={!!dialog} onHide={close} size={dialog?.mode==='ingredient'||dialog?.mode==='move'?undefined:'lg'} centered>
             <Form onSubmit={save}>

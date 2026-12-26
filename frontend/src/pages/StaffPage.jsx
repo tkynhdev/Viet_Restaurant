@@ -115,7 +115,7 @@ const StaffPage = () => {
                             </Form.Group>
                             <Form.Group controlId="staff-password" className="mb-3">
                                 <Form.Label>{t("Mật khẩu")}</Form.Label>
-                                <Form.Control type="password" autoComplete="new-password" value={info.password}
+                                <Form.Control type="password" minLength={8} maxLength={72} autoComplete="new-password" value={info.password}
                                     onChange={e => setInfo({ ...info, password: e.target.value })} required />
                             </Form.Group>
                             <Form.Group controlId="staff-role">

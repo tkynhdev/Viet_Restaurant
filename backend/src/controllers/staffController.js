@@ -1,7 +1,6 @@
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { staffRoles } = require('../middleware/authMiddleware');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const select = { id: true, username: true, email: true, role: true, isActive: true };
 const input = Joi.object({ role: Joi.string().valid(...staffRoles), isActive: Joi.boolean().strict() }).min(1);
 

@@ -1,6 +1,5 @@
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const input = Joi.object({
     rating: Joi.number().integer().min(1).max(5).required(),
     comment: Joi.string().trim().max(500).allow('').default('')

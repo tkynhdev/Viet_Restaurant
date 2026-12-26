@@ -2,12 +2,11 @@ const recordActivity = require('../utils/recordActivity');
 const { lockShift } = require('../utils/cashShift');
 const { kitchenWait } = require('../utils/kitchenWait');
 const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
-const { PrismaClient } = require('@prisma/client');
 const { createHash, randomUUID } = require('node:crypto');
-const { qrCartSchema, choicesFor, customize } = require('../utils/qrChoices');
+const { qrCartSchema, configuredChoices, customize } = require('../utils/qrChoices');
 const { quoteCart, OrderError } = require('../utils/orderValidation');
 const { checkPendingApprovals, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function handle(handler) {
@@ -36,10 +35,10 @@ exports.menu = handle(async (req, res, id) => {
     const table = await prisma.table.findUnique({ where: { id }, select: { name: true } });
     if (!table) throw new OrderError(404, 'Không tìm thấy bàn.');
     const visit = await activeVisit(prisma, id);
-    const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
+    const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true, recipe:{select:{variant:true}} }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
     const unavailable = await soldOut(prisma);
     const wait = visit && await kitchenWait(prisma);
-    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, waitMinutes:wait?.next, fallback:wait?.fallback, menu: menu.filter(item => !unavailable.has(item.id)).map(item => ({ ...item, options: choicesFor(item) })) });
+    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, waitMinutes:wait?.next, fallback:wait?.fallback, menu: menu.filter(item => !unavailable.has(item.id)).map(item => {const {recipe,...row}=item;return {...row,options:configuredChoices(item)};}) });
 });
 
 exports.join = handle(async (req, res, id) => {

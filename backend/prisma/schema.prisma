@@ -278,6 +278,7 @@ model RecipeLine {
 
 model StockMove {
   id Int @id @default(autoincrement())
+  requestId String? @unique @db.VarChar(36)
   ingredientId Int
   ingredient Ingredient @relation(fields: [ingredientId], references: [id])
   orderId Int?

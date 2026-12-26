@@ -1,7 +1,6 @@
 const { notifyVisit } = require('../utils/tableVisits');
-const { PrismaClient } = require('@prisma/client');
 const { equalHex, guestPaymentToken, signedQuery, sign, readCallback } = require('../utils/vnpay');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
 const vnTime = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',

@@ -1,7 +1,6 @@
 const files=require('../utils/reportFiles');
 const { receiptEvents } = require('../utils/receipts');
-const { PrismaClient } = require('@prisma/client');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 const vietnamDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 function dateInVietnam(value) {

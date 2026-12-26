@@ -24,7 +24,7 @@ class OrderError extends Error {
 async function quoteCart(db, items, customize) {
     const { error, value } = cartSchema.validate(items);
     if (error) throw new OrderError(400, 'Giỏ hàng hoặc số lượng món không hợp lệ.');
-    const menus = await db.menu.findMany({ where: { id: { in: value.map(item => item.id) } } });
+    const menus = await db.menu.findMany({ where: { id: { in: value.map(item => item.id) } }, ...(customize ? { include:{recipe:{select:{variant:true}}} } : {}) });
     const menuById = new Map(menus.map(menu => [menu.id, menu]));
     let totalPrice = 0;
     const orderItems = value.map(item => {

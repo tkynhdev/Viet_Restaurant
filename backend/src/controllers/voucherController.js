@@ -1,9 +1,8 @@
 const recordActivity = require('../utils/recordActivity');
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 const { money, codeSchema, voucherCode, quoteVoucher } = require('../utils/voucher');
 const { quoteCart, OrderError } = require('../utils/orderValidation');
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
 const schema = Joi.object({
     code: codeSchema,

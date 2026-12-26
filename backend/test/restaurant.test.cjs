@@ -24,7 +24,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         cwd: path.join(__dirname, '..'),
         env: {
             ...process.env, JWT_SECRET: secret, PORT: port, DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: 'test',
-            GEMINI_API_KEY: 'local-mock-key',
+            GEMINI_API_KEY: 'local-mock-key', PUBLIC_API_URL:'https://qa.example.invalid',
             VNP_URL: 'https://example.invalid/pay', VNP_RETURN_URL: 'http://localhost:5173/payment-result'
         },
         stdio: ['ignore', 'pipe', 'inherit']
@@ -66,8 +66,26 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         auth[account.role] = session.token;
     }
 
+    await t.test('authentication validation and session revocation',async()=>{
+        const user=marker+'-new';
+        await api('auth/register',400,{method:'POST',body:{username:user,password:'1'}});
+        assert.equal(await db.user.count({where:{username:user}}),0);
+        await api('auth/register',201,{method:'POST',body:{username:user,password}});
+        const login=await api('auth/login',200,{method:'POST',body:{username:user,password}});
+        await api('auth/change-password',400,{method:'POST',auth:login.token,body:{oldPassword:password,newPassword:'1'}});
+        await api('auth/me',200,{auth:login.token});
+        const nextPassword='NewLocalSmokeOnly456!';
+        await api('auth/change-password',200,{method:'POST',auth:login.token,body:{oldPassword:password,newPassword:nextPassword}});
+        await api('auth/me',403,{auth:login.token});
+        await api('auth/login',400,{method:'POST',body:{username:user,password}});
+        const next=await api('auth/login',200,{method:'POST',body:{username:user,password:nextPassword}});
+        await api('auth/me',200,{auth:next.token});
+    });
+
     const menu = await db.menu.create({ data: { name: 'Phở bò CI ' + marker, price: 35005, category: 'DoAn' } });
     const cartItems = [{ id: menu.id, quantity: 1 }];
+    await db.menu.update({where:{id:menu.id},data:{image:'/uploads/qa-image.jpg'}});
+    assert.equal((await api('menu',200)).find(row=>row.id===menu.id).imageUrl,'https://qa.example.invalid/uploads/qa-image.jpg');
     const table = await api('tables', 201, { method: 'POST', auth: auth.ADMIN, body: { name: 'Bàn ' + marker, capacity: 4 } });
 
     await t.test('draft comes from AI, explicit confirmation is idempotent', async () => {
@@ -189,6 +207,11 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await api(route, 409, { method:'POST', body:{ ...customized({ large:true }), requestId:followup.requestId }, visitToken:phoneA.token });
         assert.equal((await api(route, 200, { method:'POST', body:followup, visitToken:phoneA.token })).id, third.id);
         assert.equal(await qrStock(),640);
+        await putRecipe([{ingredientId:qrIngredient.id,amount:100,variant:'base'}]);
+        const restrictedMenu=await api(route,200);
+        const restricted=restrictedMenu.menu.find(row=>row.id===menu.id);
+        assert.equal(restricted.options.large,0);assert.equal(restricted.options.toppings.length,0);
+        await api(route,400,{method:'POST',body:customized({large:true}),visitToken:phoneA.token});
         await putRecipe([]);
         await api('orders/'+third.id, 200, {
             method:'PUT', body:{ orderStatus:'FAILED' }, auth:auth.CASHIER
@@ -560,13 +583,36 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
     await t.test('staff can check in/out, customer cannot and admin can see report', async () => {
         const { workDate } = await api('timekeeping/today',200,{ auth:auth.STAFF });
         await api('timekeeping/today',403,{ auth:auth.CUSTOMER });
-        const data = await api('timekeeping',201,{ method:'POST', auth:auth.STAFF, body:{ action:'IN', workDate } });
-        const checkout = await api('timekeeping',200,{ method:'POST', auth:auth.STAFF, body:{ action:'OUT', workDate } });
+        const descriptor=Array(128).fill(0.09);
+        const coordinates={latitude:10.855022,longitude:106.785327,accuracy:25};
+        const proof={faceData:descriptor,coordinates};
+        await api('timekeeping',400,{method:'POST',auth:auth.STAFF,body:{action:'IN',workDate}});
+        await api('auth/register-face',400,{method:'POST',auth:auth.STAFF,body:{faceData:{invalid:true}}});
+        await api('timekeeping',403,{method:'POST',auth:auth.STAFF,body:{action:'IN',workDate,...proof}});
+        await api('auth/register-face',200,{method:'POST',auth:auth.STAFF,body:{faceData:descriptor}});
+        await api('auth/register-face',403,{method:'POST',auth:auth.STAFF,body:{faceData:Array(128).fill(-0.09)}});
+        const me=await api('auth/me',200,{auth:auth.STAFF});
+        assert.equal(me.hasFaceData,true);assert.equal('faceData'in me,false);
+        await api('timekeeping',403,{method:'POST',auth:auth.STAFF,body:{action:'IN',workDate,...proof,faceData:Array(128).fill(-0.09)}});
+        await api('timekeeping',403,{method:'POST',auth:auth.STAFF,body:{action:'IN',workDate,...proof,coordinates:{latitude:0,longitude:0,accuracy:25}}});
+        const data = await api('timekeeping',201,{ method:'POST', auth:auth.STAFF, body:{ action:'IN', workDate,...proof } });
+        const checkout = await api('timekeeping',200,{ method:'POST', auth:auth.STAFF, body:{ action:'OUT', workDate,...proof } });
         assert.equal(checkout.record.id,data.record.id);
         assert.ok(checkout.record.checkOutTime);
         const [year,month] = workDate.split('-');
         const report = await api('timekeeping/summary?month='+month+'&year='+year,200,{ auth:auth.ADMIN });
         assert.ok(report.summary.some(row => row.username === marker+'-STAFF' && row.daysPresent === 1 && !row.missingCheckOut));
+        const staffId=users.find(u=>u.role==='STAFF').id;
+        await db.timekeeping.createMany({data:Array.from({length:51},(_,i)=>({userId:staffId,
+            checkIn:new Date(Date.parse(workDate+'T00:00:00+07:00')+i*1000),workDate:null,status:'ON_TIME'}))});
+        const page1=await api('timekeeping/summary?month='+month+'&year='+year+'&userId='+staffId+'&page=1',200,{auth:auth.ADMIN});
+        const page2=await api('timekeeping/summary?month='+month+'&year='+year+'&userId='+staffId+'&page=2',200,{auth:auth.ADMIN});
+        assert.equal(page1.logs.length,50);assert.equal(page2.logs.length,2);assert.equal(page1.total,52);
+        assert.ok(page1.logs.every(row=>!page2.logs.some(other=>other.id===row.id)));
+        assert.equal(page1.summary.find(row=>row.userId===staffId).daysPresent,1);
+        const missing=await api('timekeeping/summary?month='+month+'&year='+year+'&userId='+staffId+'&missing=true',200,{auth:auth.ADMIN});
+        assert.equal(missing.total,51);
+        await api('timekeeping/summary?month='+month+'&year='+year+'&page=0',400,{auth:auth.ADMIN});
         const staff = users.find(account => account.role === 'STAFF');
         await api('auth/staff/'+staff.id, 200, { method:'PUT', auth:auth.ADMIN, body:{ isActive:false } });
         await api('timekeeping/today',403,{ auth:auth.STAFF });
@@ -702,11 +748,18 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await api('orders/pos',200,request);
         assert.equal(await stock(),100);
         await api('inventory/ingredients/'+ingredientId,200,{...admin,method:'PUT',body:{name:marker,minimum:50,unitCost:30}});
-        const move = { ...admin, method:'POST',body:{ingredientId,kind:'WASTE',amount:60}};
-        await api('inventory/moves',200,move);
-        await api('inventory/moves',409,move);
+        const move = { ...admin, method:'POST',body:{ingredientId,kind:'WASTE',amount:60,requestId:randomUUID()}};
+        const [m1,m2]=await Promise.all([api('inventory/moves',200,move),api('inventory/moves',200,move)]);
+        assert.equal(m1.id,m2.id);
+        await api('inventory/moves',409,{...move,body:{...move.body,amount:20}});
+        await api('inventory/moves',409,{...move,body:{...move.body,requestId:randomUUID()}});
+        await api('inventory/moves',400,{...move,body:{ingredientId,kind:'IN',amount:20}});
         assert.equal(await stock(),40);
         const report = await api('inventory',200,admin);
+        assert.equal(report.movesPage,1);assert.ok(report.movesTotal>=report.moves.length);
+        const older=await api('inventory?movesPage=2',200,admin);assert.equal(older.movesPage,2);
+        assert.ok(older.moves.every(row=>!report.moves.some(other=>other.id===row.id)));
+        await api('inventory?movesPage=0',400,admin);
         const sum = report.totals.find(row=>row.menuId===menu.id)._sum;
         assert.equal(Number(sum.cost),1250+500);
         assert.equal(sum.revenue,menu.price*2);

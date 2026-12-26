@@ -26,9 +26,17 @@ function choicesFor(menu) {
     };
 }
 
+function configuredChoices(menu) {
+    const options=choicesFor(menu);
+    // Legacy/no-recipe menus still sell untracked; once an ingredient recipe
+    // exists, only variants with explicit incremental quantities can be sold.
+    if(!Array.isArray(menu.recipe)||menu.recipe.length===0)return options;
+    const variants=new Set(menu.recipe.map(line=>line.variant));
+    return {large:variants.has('large')?options.large:0,toppings:options.toppings.filter(t=>variants.has(t.code))};
+}
 function customize(menu, item) {
     const { large, topping, allergy } = item.choices || {};
-    const options = choicesFor(menu);
+    const options = configuredChoices(menu);
     const extra = options.toppings.find(row => row.code === topping);
     if ((large && !options.large) || (topping && !extra)) {
         throw new OrderError(400, 'Tùy chọn không phù hợp với món.');
@@ -39,4 +47,4 @@ function customize(menu, item) {
     return { note, price: menu.price + (large ? options.large : 0) + (extra?.price || 0) };
 }
 
-module.exports = { qrCartSchema, choicesFor, customize };
+module.exports = { qrCartSchema, choicesFor, configuredChoices, customize };

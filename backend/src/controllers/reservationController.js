@@ -1,9 +1,8 @@
 const { returnStock } = require('../utils/inventory');
 const { releaseVoucher } = require('../utils/voucher');
 const Joi = require('joi');
-const { PrismaClient } = require('@prisma/client');
 
-const prisma = new PrismaClient();
+const prisma = require('../db');
 
 const { bookingSchema, OrderError, canTransitionOrder, isFutureBooking } = require('../utils/orderValidation');
 

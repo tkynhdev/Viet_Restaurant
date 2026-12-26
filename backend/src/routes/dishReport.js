@@ -1,9 +1,8 @@
 const files=require('../utils/reportFiles');
 const router = require('express').Router();
-const { PrismaClient } = require('@prisma/client');
 const { receiptEvents } = require('../utils/receipts');
 const { verifyAdmin } = require('../middleware/authMiddleware');
-const db = new PrismaClient();
+const db = require('../db');
 
 router.get('/',verifyAdmin,async(req,res)=>{
     res.set('Cache-Control','no-store');

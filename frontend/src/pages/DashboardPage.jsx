@@ -221,7 +221,7 @@ const DashboardPage = () => {
                 </div>
 
                 {overviewError && <Alert variant="danger">{t(overviewError)} <Button variant="link" onClick={() => setReload(value => value + 1)}>{t("Thử lại")}</Button></Alert>}
-                <Row xs={2} lg={4} className="g-3 mb-4" aria-label={t("Tình hình trong ca")}>
+                <Row xs={2} lg={4} className="g-3 mb-4 dashboard-kpis" aria-label={t("Tình hình trong ca")}>
                     {[
                         { label: t('Đơn cần xử lý'), value: overview?.orders, href: '/admin/orders' },
                         { label: t('Đặt bàn hôm nay'), value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today' },

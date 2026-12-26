@@ -11,7 +11,7 @@ export const Invoice = React.forwardRef(({ order }, ref) => {
     const paid = order.paymentStatus === 'PAID';
 
     return (
-        <div ref={ref} style={{ padding: '40px', fontFamily: 'Arial, sans-serif', color: '#000', backgroundColor: '#fff', width: '100%', maxWidth: '800px', margin: '0 auto' }}>
+        <div ref={ref} className="restaurant-invoice" style={{ padding: '40px', fontFamily: 'Arial, sans-serif', color: '#000', backgroundColor: '#fff', width: '100%', maxWidth: '800px', margin: '0 auto' }}>
             <div style={{ textAlign: 'center', marginBottom: '20px', borderBottom: '2px solid #000', paddingBottom: '10px' }}>
                 <h2 style={{ margin: 0, textTransform: 'uppercase' }}>VIET RESTAURANT</h2>
                 <p style={{ margin: '5px 0', fontSize: '14px' }}>{t("Khu Công Nghệ Cao, TP.HCM")}</p>

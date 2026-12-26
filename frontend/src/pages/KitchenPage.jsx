@@ -1,3 +1,5 @@
+import { guides } from './kitchenGuides';
+import { Modal, Form } from 'react-bootstrap';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { t, useLocale } from '../locale';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -14,7 +16,30 @@ import MyNavbar from '../components/MyNavbar';
 import './KitchenPage.css';
 
 const KitchenPage = ({ role }) => {
-    useLocale();
+    const vi = useLocale()==='vi';
+    const [guide,setGuide]=useState(null);
+    const [guideMenus,setGuideMenus]=useState([]);
+    const [selected,select]=useState(null);
+    const [guideError,setGuideError]=useState(false);
+    const instruction = guide && Object.hasOwn(guides,guide.name) && guides[guide.name];
+    const guideTitle=vi?'Sổ tay bếp':'Kitchen guide';
+    useEffect(()=>{
+        if (!selected) return;
+        const controller=new AbortController();
+        const config={signal:controller.signal,headers:{Authorization:'Bearer '+localStorage.getItem('token')}};
+        const api=import.meta.env.VITE_API_URL+'/api/';
+        const fail=()=>{ if(!controller.signal.aborted) setGuideError(true); };
+        if(!selected.id) {
+            axios.get(api+'menu',config).then(({data})=>setGuideMenus(data)).catch(fail);
+        } else {
+            axios.get(api+'orders/kitchen/guide/'+selected.id,config)
+                .then(({data})=>{if(!controller.signal.aborted)setGuide(data);}).catch(fail);
+        }
+        return ()=>controller.abort();
+    },[selected]);
+    function showGuide(item) {
+        setGuide(null);setGuideError(false);select(item);
+    }
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState('');
@@ -111,6 +136,7 @@ const KitchenPage = ({ role }) => {
                 <header className="kitchen-heading">
                     {role === 'CHEF' && <LanguageSwitch />}
                 <h1>{t("Màn hình bếp")}</h1>
+                    <Button variant="outline-primary" onClick={()=>showGuide({})}>{guideTitle}</Button>
                     {role === 'CHEF' && (
                         <div className="d-flex align-items-center gap-2">
                             <Link to="/checkin" className="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-2" style={{ minHeight: 44 }}>
@@ -179,6 +205,7 @@ const KitchenPage = ({ role }) => {
                                                 {order.items.map(item => (
                                                     <li key={item.id}>
                                                         <span>{item.menu.name}
+                                                            <button type="button" className="btn btn-link btn-sm d-block px-0" onClick={()=>showGuide({...item.menu,note:item.note})}>{guideTitle}</button>
                                                             {item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}
                                                         </span>
                                                         <strong>×{item.quantity}</strong>
@@ -207,6 +234,32 @@ const KitchenPage = ({ role }) => {
                     </Row>
                 )}
             </Container>
+            <Modal centered scrollable show={!!selected} onHide={()=>showGuide(null)}>
+                <Modal.Header closeButton><Modal.Title>{guideTitle}</Modal.Title></Modal.Header>
+                <Modal.Body>
+                    {selected&&!selected.id&&<Form.Select aria-label={guideTitle} value="" onChange={e=>showGuide({id:Number(e.target.value),browse:true})}>
+                        <option value="" disabled>{vi?'Chọn món':'Choose a dish'}</option>
+                        {guideMenus.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}
+                    </Form.Select>}
+                    {selected?.browse&&<Button className="mb-2" size="sm" variant="outline-secondary" onClick={()=>showGuide({})}>{vi?'Chọn món khác':'Change dish'}</Button>}
+                    {selected?.note&&<div className="alert alert-warning text-break">{selected.note}</div>}
+                    {guideError?<div role="alert">{vi?'Không tải được công thức.':'Guide unavailable.'}</div>:selected?.id&&!guide?<p>{t('Đang tải')}</p>:guide&&<>
+                        <h4>{guide.name}</h4>
+                        {instruction?<><p>{vi?'Sơ chế ~':'Prep ~'}{instruction[0]} min · {vi?'Chế biến ~':'Cook ~'}{instruction[1]} min</p>
+                            <ol>{instruction[vi?2:3].split('. ').map(step=><li className="mb-1" key={step}>{step}</li>)}</ol>
+                        </>:<p>{vi?'Chưa có hướng dẫn.':'No instructions yet.'}</p>}
+                        <small>{vi?'Kiểm tra ghi chú dị ứng và thành phần của nước dùng, sốt trước khi làm món.':'Check allergy notes and the contents of sauces and stocks before preparing.'}</small>
+                        {Object.entries({base:vi?'Một phần':'One portion',large:vi?'Thêm cho cỡ lớn':'Extra for large',egg:vi?'Thêm trứng':'Extra egg',pearls:vi?'Thêm trân châu':'Extra pearls'}).map(([code,label])=>{
+                            const lines=guide.recipe.filter(r=>r.variant===code);
+                            return lines.length>0&&<section key={code}><h6 className="mt-3">{label}</h6>
+                                {lines.map(r=><div key={r.ingredient.name} className="d-flex justify-content-between border-bottom py-1">
+                                    <span>{r.ingredient.name}</span><strong>{r.amount} {r.ingredient.unit}</strong></div>)}
+                            </section>;
+                        })}
+                        {!guide.recipe.length&&<p>{vi?'Chưa có định lượng.':'No quantities yet.'}</p>}
+                    </>}
+                </Modal.Body>
+            </Modal>
         </div>
     );
 };

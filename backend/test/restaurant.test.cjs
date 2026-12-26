@@ -655,6 +655,28 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal((await api('shifts',200,cashier)).active,null);
     });
 
+    await t.test('prep batches: permissions, duplicates, loss and weighted cost',async()=>{
+        const admin={auth:auth.ADMIN,method:'POST'};
+        const add=(name,stock,unitCost)=>api('inventory/ingredients',200,{...admin,body:{name:marker+name,stock,unitCost,minimum:0,unit:'g'}});
+        const raw=await add('raw',1000,210);
+        const cooked=await add('prepared',100,100);
+        const body={id:randomUUID(),outputId:cooked.id,expected:1000,actual:900,inputs:[{ingredientId:raw.id,amount:1000}]};
+        const post=(payload,status,authToken=auth.ADMIN)=>api('inventory/batches',status,{...admin,auth:authToken,body:payload});
+        await post(body,403,auth.CASHIER);
+        await post({...body,outputId:raw.id},400);
+        await post({...body,inputs:[...body.inputs,...body.inputs]},400);
+        await post({...body,actual:0},400);
+        await post(body,200);
+        await post(body,409);
+        await post({...body,id:randomUUID()},409);
+        const out=await db.ingredient.findUnique({where:{id:cooked.id}});
+        assert.equal(out.stock,1000);
+        assert.equal(Number(out.unitCost),220);
+        assert.equal((await db.ingredient.findUnique({where:{id:raw.id}})).stock,0);
+        const guide=await api('orders/kitchen/guide/'+menu.id,200,{auth:auth.CHEF});
+        assert.equal(guide.name,menu.name);
+        await api('orders/kitchen/guide/'+menu.id,403,{auth:auth.CASHIER});
+    });
     await t.test('inventory: concurrent checkout, stock return, immutable costs, waste and admin access', async () => {
         const admin = { auth:auth.ADMIN };
         await api('inventory',403,{auth:auth.CASHIER});

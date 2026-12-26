@@ -129,6 +129,18 @@ exports.getMyOrders = async (req, res) => {
     }
 };
 
+exports.kitchenGuide = async (req,res)=>{
+    if (!['ADMIN','CHEF'].includes(req.user.role)) return res.status(403).json({message:"Không có quyền xem công thức."});
+    if (!/^[1-9]\d{0,8}$/.test(req.params.id)) return res.status(400).json({message:"Mã món không hợp lệ."});
+    try {
+        const dish = await prisma.menu.findUnique({where:{id:Number(req.params.id)},select:{
+            name:true, recipe:{select:{amount:true,variant:true,ingredient:{select:{name:true,unit:true}}}}
+        }});
+        if (!dish) return res.status(404).json({message:"Không tìm thấy món."});
+        res.json(dish);
+    } catch { res.status(500).json({message:"Không tải được công thức."}); }
+};
+
 exports.getKitchenOrders = async (req, res) => {
     if (!['ADMIN', 'CHEF'].includes(req.user.role)) {
         return res.status(403).json({ message: 'Bạn không có quyền xem đơn bếp.' });
@@ -144,7 +156,7 @@ exports.getKitchenOrders = async (req, res) => {
                     where: { orderStatus: { not: 'FAILED' } }, orderBy: { id: 'asc' }, take: 1, select: { id: true }
                 } } },
                 reservation: { select: { note: true } },
-                items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, menu: { select: { name: true } } } }
+                items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, menu: { select: { id:true, name: true } } } }
             }
         });
         const wait = await kitchenWait(prisma, orders);

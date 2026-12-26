@@ -302,3 +302,13 @@ model CashShift {
   payments Payment[]
   @@index([cashierId,openedAt])
 }
+model PrepBatch {
+  id String @id @db.VarChar(36)
+  actorId Int
+  outputId Int
+  expected Int
+  actual Int
+  totalCost Decimal @db.Decimal(24,4)
+  inputs Json
+  createdAt DateTime @default(now())
+}

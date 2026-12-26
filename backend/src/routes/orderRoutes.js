@@ -6,6 +6,7 @@ const { optionalVerifyToken, verifyToken, verifyStaff, verifyOperations } = requ
 router.post('/payment-status', optionalVerifyToken, require('../controllers/paymentController').checkoutStatus);
 router.post('/pos', verifyStaff, orderController.createPosOrder);
 router.post('/', optionalVerifyToken, orderController.createOrder);
+router.get('/kitchen/guide/:id', verifyStaff, orderController.kitchenGuide);
 router.get('/kitchen', verifyStaff, orderController.getKitchenOrders);
 router.get('/mine', verifyToken, orderController.getMyOrders);
 router.get('/', verifyStaff, orderController.getAllOrders); // <-- Dòng gây lỗi nếu thiếu getAllOrders

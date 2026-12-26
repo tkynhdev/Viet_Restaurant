@@ -351,3 +351,11 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 32–33 | Nhập giá, tồn và công thức theo dữ liệu thực tế. Migration cloud chưa chạy. |
 | 34 | Hiệu chỉnh thời lượng và số đơn song song bằng dữ liệu ca thật. Chưa triển khai cloud. |
 | 35 | Chưa thử đối chiếu két tiền thật và chưa triển khai cloud. |
+
+## Đợt 35A–35E – Công thức, sơ chế và sổ tay bếp
+
+- Mẫu demo gồm 25 món, 83 nguyên liệu và 242 dòng định lượng. Giá và thời gian là giả định. Chạy node prisma/detailed-recipes.cjs --local-demo trong backend sau khi nạp bộ công thức gốc trên XAMPP. Script từ chối ghi đè công thức khác mẫu. Northflank chỉ nâng cấp bộ demo đúng 25 món, 29 nguyên liệu trên restaurant_demo với đúng FRONTEND_URL.
+- Admin mở Kho nguyên liệu → Sơ chế theo mẻ. Khai báo mã thành phẩm riêng, chọn đầu vào và nhập lượng dự kiến, thực thu cùng đơn vị đầu ra. POST /api/inventory/batches dùng UUID chống lặp, ghi PrepBatch và StockMove trong một transaction. Giá tồn mới tính bình quân gia quyền. Báo cáo chênh lệch từng mẻ ở Lịch sử kho, tách khỏi phiếu hủy WASTE.
+- Khi bán chỉ trừ các dòng trên công thức. Nếu tự nấu nước dùng thì chỉ khai báo nước dùng trong món, nguyên liệu nấu nước dùng thuộc phiếu sơ chế. Số phần có thể bán tính riêng từng lựa chọn, không cộng dồn các món dùng chung tồn kho.
+- Admin và CHEF mở Sổ tay bếp trong màn hình bếp hoặc trên phiếu món. API orders/kitchen/guide/:id chỉ trả công thức, không trả giá vốn. Hướng dẫn song ngữ nằm tại frontend/src/pages/kitchenGuides.js, tra theo tên món. Món đổi tên cần cập nhật hướng dẫn.
+- Kiểm thử 23/23 trên MySQL tách biệt, kiểm tra nâng cấp 15 → 25 món, chạy lại không tăng kho. Trước khi dùng thật cần duyệt định lượng, dị ứng, quy trình bếp và đối chiếu két tiền trên thiết bị.

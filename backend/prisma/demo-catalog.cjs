@@ -32,6 +32,12 @@ async function run() {
     try {
         const added = await db.$transaction(populate,{isolationLevel:'Serializable',timeout:30000});
         console.log('Demo catalog:',added ? 'added' : 'skipped');
+        const changed = await db.$transaction(async tx=>{
+            if (await tx.stockMove.findFirst({where:{note:'Demo 35A'}})) return 0;
+            if (await tx.menu.count()!==25 || await tx.ingredient.count()!==29) return 0;
+            return require('./detailed-recipes.cjs').upgrade(tx);
+        },{isolationLevel:'Serializable',timeout:30000});
+        console.log('Detailed demo recipes:',changed);
     } finally {
         await db.$disconnect();
     }

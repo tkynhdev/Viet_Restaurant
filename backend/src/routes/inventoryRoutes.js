@@ -24,16 +24,17 @@ const endpoint = fn => async (req,res) => {
 };
 
 router.get('/', endpoint(async () => {
-    const [ingredients, menus, moves, totals, waste] = await db.$transaction([
+    const [ingredients, menus, moves, totals, waste, batches] = await db.$transaction([
         db.ingredient.findMany({ orderBy:{ name:'asc' } }),
         db.menu.findMany({ select:{ id:true, name:true, price:true, recipe:true }, orderBy:{ name:'asc' } }),
         db.stockMove.findMany({ orderBy:{ id:'desc' }, take:60 }),
         db.dishCost.groupBy({ by:['menuId'], where:{ order:{
             paymentStatus:'PAID', orderStatus:{ not:'FAILED' }, payments:{ none:{ status:'REFUND_REQUIRED' } }
         } }, _sum:{ quantity:true, revenue:true, cost:true } }),
-        db.stockMove.groupBy({ by:['ingredientId','kind'], where:{ kind:{ in:['IN','WASTE'] } }, _sum:{ delta:true } })
+        db.stockMove.groupBy({ by:['ingredientId','kind'], where:{ kind:{ in:['IN','WASTE'] } }, _sum:{ delta:true } }),
+        db.prepBatch.findMany({orderBy:{createdAt:"desc"},take:30})
     ]);
-    return { ingredients, menus: menus.map(row => ({ ...row, options:choicesFor(row) })), moves, totals, waste };
+    return { batches, ingredients, menus: menus.map(row => ({ ...row, options:choicesFor(row) })), moves, totals, waste };
 }));
 
 const fields = { name:Joi.string().trim().max(100).required(), minimum:integer, unitCost:cost };
@@ -82,5 +83,15 @@ router.put('/recipes/:id', endpoint(async req => {
         if (lines.length) await tx.recipeLine.createMany({ data:lines.map(line => ({ menuId, ...line })) });
         return { menuId };
     });
+}));
+
+router.post('/batches', endpoint(async req=>{
+    const data = await Joi.object({
+        id:Joi.string().guid({version:'uuidv4'}).required(),
+        outputId:positive, expected:positive, actual:positive,
+        inputs:Joi.array().min(1).max(50).unique('ingredientId')
+            .items(Joi.object({ingredientId:positive,amount:positive})).required()
+    }).required().validateAsync(req.body);
+    return db.$transaction(tx=>require('../utils/prepare')(tx,data,req.user.id),{timeout:15000});
 }));
 module.exports = router;

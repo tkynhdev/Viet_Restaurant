@@ -232,3 +232,4 @@
     .kitchen-layout .kitchen-total { flex-direction: column; text-align: center; padding: 10px 4px; font-size: .82rem; }
     .kitchen-layout .kitchen-totals { gap: 6px; }
 }
+@media (max-width: 800px) { .kitchen-heading { flex-wrap: wrap; gap: 10px; } }

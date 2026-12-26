@@ -29,7 +29,7 @@ export default function InventoryPage() {
     const byId = new Map(ingredients.map(i => [i.id,i]));
     const lowCount = ingredients.filter(i => i.stock <= i.minimum).length;
     const tabs = [tr('Nguyên liệu','Ingredients'),tr('Công thức','Recipes'),tr('Lãi gộp','Gross profit'),tr('Lịch sử kho','Stock history')];
-    const kinds = { IN:tr('Nhập kho','Receive'), OUT:tr('Xuất khác','Other withdrawal'), WASTE:tr('Hao hụt','Waste'), SALE:tr('Đơn hàng','Order'), RETURN:tr('Hoàn kho','Return') };
+    const kinds = { PREP:tr("Xuất sơ chế","Prep input"), IN:tr('Nhập kho','Receive'), OUT:tr('Xuất khác','Other withdrawal'), WASTE:tr('Hao hụt','Waste'), SALE:tr('Đơn hàng','Order'), RETURN:tr('Hoàn kho','Return') };
     const variants = { base:tr('Cơ bản','Base'), large:tr('Thêm khi chọn cỡ lớn','Extra for large'), egg:t('Trứng'), pearls:t('Trân châu') };
     const unit = i => i.unit === 'cái' ? tr('cái','pcs') : i.unit;
     const matches = name => name.toLowerCase().includes(query.trim().toLowerCase());
@@ -42,6 +42,50 @@ export default function InventoryPage() {
         return () => abort.abort();
     },[revision]);
     const cost = recipe => recipe.reduce((sum,line) => sum + line.amount * (byId.get(line.ingredientId)?.unitCost || 0),0);
+    const batchTitle = tr('Sơ chế theo mẻ','Prepare batch');
+    const [output,setOutput] = useState(0);
+    const [actual,setActual] = useState('');
+    const [expected,setExpected] = useState('');
+    const [batchId,setBatchId] = useState('');
+    const product = byId.get(output);
+    const beginBatch = () => {
+        setBatchId(crypto.randomUUID());
+        setOutput(0); setActual(''); setExpected('');
+        setLines([{ingredientId:0,amount:''}]);
+        setError(''); open({mode:'batch'});
+    };
+    function availability(recipe) {
+        if (!recipe.some(l=>l.variant==='base')) return '—';
+        const amounts = new Map();
+        for (const {ingredientId,amount} of recipe) {
+            if (!amount || !byId.has(ingredientId)) return '—';
+            amounts.set(ingredientId,(amounts.get(ingredientId)||0)+Number(amount));
+        }
+        const limits = [...amounts].map(([id,qty])=>{
+            const {stock,name}=byId.get(id);
+            return {name,count:Math.floor(stock/qty)};
+        });
+        const count = Math.min(...limits.map(i=>i.count));
+        return <span className={count?'':'text-danger'}>{number(count)} {tr('phần','servings')}
+            <small className="d-block">{tr('Giới hạn bởi','Limited by')} {limits.filter(i=>i.count===count).map(i=>i.name).join(', ')}</small>
+        </span>;
+    }
+    function preview(dish) {
+        const groups = [['base',0],...(dish.options.large?[['large',dish.options.large]]:[]),
+            ...dish.options.toppings.map(t=>[t.code,t.price])];
+        return <div className="table-responsive"><table className="table table-sm align-middle">
+            <thead><tr>{[tr('Khẩu phần','Serving'),tr('Giá vốn','Cost'),tr('Lãi gộp','Gross profit'),tr('Theo tồn kho','Stock capacity')].map(h=><th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{groups.map(([code,extra])=>{
+                const recipe=lines.filter(l=>l.variant==='base'||l.variant===code);
+                const ready=recipe.some(l=>l.variant===code)&&recipe.some(l=>l.variant==='base')&&recipe.every(l=>l.amount>0);
+                const price=Number(dish.price)+Number(extra);
+                const profit=price-cost(recipe);
+                return <tr key={code}><td>{code==='large'?tr('Cỡ lớn','Large'):code==='base'?variants.base:variants.base+' + '+variants[code]}</td>
+                    {ready?<><td>{money(cost(recipe))}</td><td className={profit<0?'text-danger':''}>{money(profit)} {price>0&&'('+number(Math.round(profit/price*1000)/10)+'%)'}</td>
+                    <td>{availability(recipe)}</td></>:<td colSpan={3}>{tr('Thiếu định lượng','Missing quantities')}</td>}</tr>;
+            })}</tbody>
+        </table></div>;
+    }
     const editRecipe = menu => {
         setLines(menu.recipe.map(({ingredientId,variant,amount}) => ({ingredientId,variant,amount})));
         open({ mode:'recipe', item:menu });
@@ -52,7 +96,10 @@ export default function InventoryPage() {
         const form = Object.fromEntries(new FormData(event.currentTarget));
         const { mode,item } = dialog;
         let method = 'POST', url = '/ingredients', body;
-        if (mode === 'recipe') {
+        if (mode === 'batch') {
+            url='/batches';
+            body={id:batchId,inputs:lines,outputId:output,expected:Number(expected),actual:Number(actual)};
+        } else if (mode === 'recipe') {
             method = 'PUT';
             url = '/recipes/'+item.id;
             body = lines;
@@ -95,6 +142,7 @@ export default function InventoryPage() {
         <Container className="management pb-5">
             <ManagementHeader title={t('Kho nguyên liệu')} stats={[[tabs[0],ingredients.length],[tr('Sắp hết','Low stock'),lowCount],[tr('Giá trị tồn','Stock value'),money(ingredients.reduce((s,i)=>s+i.stock*i.unitCost,0))]]}>
                 <Button variant="outline-secondary" onClick={()=>{setLoading(true);setError('');refresh();}} disabled={loading}><RefreshCw size={16}/> {t('Làm mới')}</Button>
+                <Button variant="outline-primary" disabled={loading||ingredients.length<2} onClick={beginBatch}>{batchTitle}</Button>
                 <Button onClick={()=>open({mode:'ingredient'})} disabled={loading}><Plus size={18}/> {add}</Button>
             </ManagementHeader>
             <div className="d-flex flex-wrap gap-2 mb-3">
@@ -106,6 +154,14 @@ export default function InventoryPage() {
                 <Form.Control type="search" style={{maxWidth:340}} value={query} aria-label={tabs[tab]} placeholder={tr('Tìm theo tên','Search by name')} onChange={e=>setQuery(e.target.value)}/>
                 {!tab && <Form.Check id="low" checked={low} onChange={e=>setLow(e.target.checked)} label={tr('Chỉ hiện tồn thấp','Low stock only')}/>}
             </div>}
+            {tab===3 && data.batches?.length>0 && <details className="mb-3">
+                <summary>{batchTitle} · {tr('30 mẻ gần nhất','Last 30 batches')}</summary>
+                {data.batches.map(b=><details className="border rounded p-2 mt-2" key={b.id}>
+                    <summary>{byId.get(b.outputId)?.name} · {b.actual}/{b.expected} {byId.get(b.outputId)?.unit} · {money(b.totalCost)} · {new Date(b.createdAt).toLocaleString()}</summary>
+                    <small>{b.id} · {tr('Người ghi','Actor')} #{b.actorId} · {tr('Chênh lệch','Variance')} {number(100*(b.actual-b.expected)/b.expected)}%</small>
+                    {b.inputs.map(i=><div key={i.ingredientId}>{byId.get(i.ingredientId)?.name} · {i.amount} {byId.get(i.ingredientId)?.unit}</div>)}
+                </details>)}
+            </details>}
             {tab===0 && <p className="text-secondary">{tr('Hao hụt tính trên tổng lượng nhập, gồm tồn đầu kỳ.','Waste as a share of all receipts including opening stock.')}</p>}
             {tab===1 && <p>{tr('Món chưa có công thức vẫn bán được và chưa tính giá vốn.','Dishes without recipes remain available and are excluded from costing.')}</p>}
             {tab===2 && <div className="border rounded-3 p-3 bg-white mb-3">
@@ -128,10 +184,10 @@ export default function InventoryPage() {
                         }
                         if(tab===1) {
                             const basic = row.recipe.filter(l=>l.variant==='base');
-                            return <tr key={row.id}><td>{row.name}</td><td>{basic.map(l=>{
+                            return <tr key={row.id}><td><strong>{row.name}</strong><div>{availability(basic)}</div></td><td><details><summary>{basic.length} {tr('nguyên liệu','ingredients')}</summary>{basic.map(l=>{
                                 const i=byId.get(l.ingredientId);
                                 return <div key={i.id} className={i.stock<l.amount?'text-danger fw-bold':''}>{i.name} · {l.amount} {unit(i)}</div>;
-                            })}{!basic.length && '—'}</td><td>{basic.length?money(cost(basic)):'—'}</td><td>{money(row.price)}</td>
+                            })}{!basic.length && '—'}</details></td><td>{basic.length?money(cost(basic)):'—'}</td><td>{money(row.price)}</td>
                             <td><Button size="sm" variant="outline-primary" onClick={()=>editRecipe(row)}>{tabs[1]}</Button></td></tr>;
                         }
                         if(tab===2) {
@@ -147,11 +203,46 @@ export default function InventoryPage() {
                 </tbody>
             </Table>
         </Container>
-        <Modal show={!!dialog} onHide={close} size={dialog?.mode==='recipe'?'lg':undefined} centered>
+        <Modal show={!!dialog} onHide={close} size={dialog?.mode==='ingredient'||dialog?.mode==='move'?undefined:'lg'} centered>
             <Form onSubmit={save}>
-                <Modal.Header closeButton={!saving}><Modal.Title>{item?.name || add}</Modal.Title></Modal.Header>
+                <Modal.Header closeButton={!saving}><Modal.Title>{dialog?.mode==='batch'?batchTitle:item?.name || add}</Modal.Title></Modal.Header>
                 <Modal.Body className="d-grid gap-3">
                     {error && <Alert variant="danger">{t(error)}</Alert>}
+                    {dialog?.mode==='batch' && <>
+                        <p className="mb-0">{tr('Chọn một mã kho riêng cho thành phẩm. Khi bán, công thức chỉ dùng thành phẩm này.','Use a separate stock item for the output. Use only that item in the dish recipe.')}</p>
+                        <label>{tr('Thành phẩm nhập kho','Output')}
+                            <Form.Select required value={output||''} onChange={e=>setOutput(Number(e.target.value))}>
+                                <option value="">{tr('Chọn thành phẩm','Select output')}</option>
+                                {ingredients.map(i=><option key={i.id} disabled={lines.some(l=>l.ingredientId===i.id)} value={i.id}>{i.name} ({unit(i)})</option>)}
+                            </Form.Select>
+                        </label>
+                        <strong>{tr('Nguyên liệu xuất kho','Inputs')}</strong>
+                        {lines.map((line,k)=>{
+                            const source=byId.get(line.ingredientId);
+                            return <div key={k} className="d-flex flex-wrap gap-2 align-items-center">
+                                <Form.Select required style={{flex:'2 1 210px'}} aria-label={titles[0]} value={line.ingredientId||''} onChange={e=>updateLine(k,{ingredientId:Number(e.target.value)})}>
+                                    <option value="">{tr('Chọn nguyên liệu','Choose ingredient')}</option>
+                                    {ingredients.map(i=><option key={i.id} disabled={i.id===output||lines.some((l,j)=>j!==k&&l.ingredientId===i.id)} value={i.id}>{i.name} · {number(i.stock)} {unit(i)}</option>)}
+                                </Form.Select>
+                                <Form.Control required aria-label={t('Số lượng')} style={{width:115}} type="number" min="1" max={source?.stock} value={line.amount||''} onChange={e=>updateLine(k,{amount:Number(e.target.value)})}/>
+                                {source&&unit(source)}
+                                <Button variant="outline-danger" aria-label={t('Xóa')} disabled={lines.length===1} onClick={()=>setLines(lines.filter((_,j)=>j!==k))}><Trash2 size={16}/></Button>
+                            </div>;
+                        })}
+                        <Button variant="outline-secondary" disabled={lines.length>=Math.min(50,ingredients.length-1)} onClick={()=>setLines([...lines,{ingredientId:0,amount:''}])}>+ {add}</Button>
+                        <div className="d-flex gap-2">
+                            <label>{tr('Dự kiến','Expected')} {product&&unit(product)}<Form.Control type="number" required min="1" max="1000000000" value={expected} onChange={e=>setExpected(e.target.value)}/></label>
+                            <label>{tr('Thực thu','Actual yield')} {product&&unit(product)}<Form.Control type="number" required min="1" max="1000000000" value={actual} onChange={e=>setActual(e.target.value)}/></label>
+                        </div>
+                        <div className="p-3 border rounded bg-light">{tr('Tổng giá vốn','Input cost')} · <strong>{money(cost(lines))}</strong>
+                            {actual>0&&expected>0&&product&&<>
+                                <div>{tr('Giá vốn mẻ','Batch cost')} · {number(cost(lines)/actual)} ₫/{unit(product)}</div>
+                                <div>{tr('Giá bình quân sau nhập','New average')} · {number((product.stock*product.unitCost+cost(lines))/(product.stock+Number(actual)))} ₫/{unit(product)}</div>
+                                <div>{Number(actual)>Number(expected)?tr('Vượt dự kiến','Extra yield'):tr('Hao hụt so với dự kiến','Loss vs expected')} · {number(Math.abs(expected-actual))} {unit(product)} ({number(Math.abs(expected-actual)*100/expected)}%)</div>
+                            </>}
+                        </div>
+                        <small>{tr('Lưu sẽ trừ nguyên liệu và nhập lượng thực thu. Không ghi hao hụt lần nữa.','Saving consumes inputs and adds actual output. Do not record the loss twice.')}</small>
+                    </>}
                     {dialog?.mode==='ingredient' && <>
                         <label>{titles[0]}<Form.Control required maxLength={100} name="name" defaultValue={item?.name}/></label>
                         {!item && <label>{tr('Đơn vị','Unit')}<Form.Select name="unit">{['g','ml','cái'].map(u=><option key={u} value={u}>{unit({unit:u})}</option>)}</Form.Select></label>}
@@ -165,7 +256,7 @@ export default function InventoryPage() {
                         <label>{t('Ghi chú')}<Form.Control name="note" maxLength={160}/></label>
                     </>}
                     {dialog?.mode==='recipe' && <>
-                        <strong>{tr('Giá vốn cơ bản','Base cost')} · {money(cost(lines.filter(l=>l.variant==='base')))}</strong>
+                        {preview(item)}
                         <small>{tr('Nhập lượng cho một phần. Với cỡ lớn và topping, chỉ nhập lượng thêm.','Use quantities per serving. For large portions and toppings enter only the additional amount.')}</small>
                         {lines.map((line,k)=><div key={k} className="d-flex flex-wrap gap-2 border-bottom pb-2">
                             <Form.Select style={{flex:'2 1 175px'}} aria-label={titles[0]} value={line.ingredientId} onChange={e=>updateLine(k,{ingredientId:Number(e.target.value)})}>
@@ -175,14 +266,14 @@ export default function InventoryPage() {
                                 {['base',...(item.options.large?['large']:[]),...item.options.toppings.map(x=>x.code)].map(v=><option value={v} key={v}>{variants[v]}</option>)}
                             </Form.Select>
                             <Form.Control style={{width:105}} type="number" min="1" max="1000000" required aria-label={t('Số lượng')} value={line.amount || ''} onChange={e=>updateLine(k,{amount:Number(e.target.value)})}/>
-                            <Button variant="outline-danger" aria-label={t('Xóa')} onClick={()=>setLines(lines.filter((_,i)=>i!==k))}><Trash2 size={17}/></Button>
+                            <span className="align-self-center text-end" style={{minWidth:90}}>{money(cost([line]))}</span><Button variant="outline-danger" aria-label={t('Xóa')} onClick={()=>setLines(lines.filter((_,i)=>i!==k))}><Trash2 size={17}/></Button>
                         </div>)}
                         {ingredients.length ? <Button variant="outline-secondary" onClick={()=>setLines([...lines,{ingredientId:ingredients[0].id,amount:1,variant:'base'}])}>+ {add}</Button> : <p>{tr('Hãy thêm nguyên liệu trước.','Add ingredients first.')}</p>}
                         {!lines.length && !!item.recipe.length && <Form.Check required id="clear-recipe" label={tr('Xóa công thức và dừng trừ kho cho món này','Remove recipe and stop tracking this dish')}/>}
                     </>}
                 </Modal.Body>
                 <Modal.Footer><Button variant="light" disabled={saving} onClick={close}>{t('Hủy')}</Button>
-                    <Button type="submit" disabled={saving}>{saving?t('Đang lưu…'):t('Lưu')}</Button></Modal.Footer>
+                    <Button type="submit" disabled={saving}>{saving?t('Đang lưu…'):dialog?.mode==='batch'?tr('Xuất nguyên liệu và nhập thành phẩm','Consume inputs and receive output'):t('Lưu')}</Button></Modal.Footer>
             </Form>
         </Modal>
     </>;

@@ -9,6 +9,7 @@ datasource db {
 
 // 1. User
 model User {
+  shifts CashShift[]
   id           Int           @id @default(autoincrement())
   username     String        @unique
   email        String?       @unique
@@ -129,6 +130,9 @@ model OrderItem {
 
 // 7. Payment
 model Payment {
+  shiftId Int?
+  shift CashShift? @relation(fields:[shiftId],references:[id],onDelete:Restrict)
+  @@index([shiftId])
   id            Int      @id @default(autoincrement())
   orderId       Int
   amount        Float
@@ -282,4 +286,19 @@ model DishCost {
   revenue Int
   cost Decimal @db.Decimal(20, 4)
   @@id([orderId, menuId])
+}
+
+model CashShift {
+  id Int @id @default(autoincrement())
+  cashierId Int
+  cashier User @relation(fields:[cashierId], references:[id], onDelete:Restrict)
+  activeCashier Int? @unique
+  openingCash Int
+  countedCash Decimal? @db.Decimal(16,0)
+  expectedCash Decimal? @db.Decimal(16,0)
+  note String? @db.VarChar(240)
+  openedAt DateTime @default(now())
+  closedAt DateTime?
+  payments Payment[]
+  @@index([cashierId,openedAt])
 }

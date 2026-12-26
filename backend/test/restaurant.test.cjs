@@ -306,6 +306,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
 
     await t.test('partial receipts survive transfer and merge, retries cannot double charge', async () => {
         const authOptions = { auth:auth.CASHIER };
+        const shift = await api('shifts/open',200,{...authOptions,method:'POST',body:{openingCash:50000}});
         const makeTable = suffix => db.table.create({ data:{ name:marker+suffix, capacity:6 } });
         const [a, b, c] = await Promise.all(['a','b','c'].map(makeTable));
         const pos = tableId => api('orders/pos', 201, { ...authOptions, method:'POST', body:{
@@ -329,6 +330,9 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await api('tables/floor', 403, { auth:auth.STAFF });
         const partial = await api('orders/'+first.id, 200, authOptions);
         assert.equal(partial.payments.filter(row => row.status === 'TABLE_RECEIPT').reduce((sum,row) => sum + row.amount, 0), 10000);
+        const shiftSummary = await api('shifts',200,authOptions);
+        assert.equal(shiftSummary.active.expectedCash,60000);
+        await api('shifts/close',200,{...authOptions,method:'POST',body:{id:shift.id,receiptCount:1,countedCash:60000}});
         const interim = await revenue();
         assert.equal(interim.totalRevenue - before.totalRevenue, 10000);
         assert.equal(interim.totalOrders, before.totalOrders);
@@ -623,6 +627,33 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(after.totalOrders-before.totalOrders, count*2);
     });
 
+
+    await t.test('cash shift separates cash from transfers and protects reconciliation', async () => {
+        const cashier = {auth:auth.CASHIER};
+        const submit = (action,body,status=200,token=auth.CASHIER) =>
+            api('shifts/'+action,status,{method:'POST',body,auth:token});
+        await api('shifts',403,{auth:auth.STAFF});
+        await submit('open',{openingCash:-1},400);
+        const {id} = await submit('open',{openingCash:100000});
+        await submit('open',{openingCash:0},409);
+        const pos = { ...cashier,method:'POST',body:{items:cartItems,paymentMethod:'BANK',isPaid:true,requestId:randomUUID()} };
+        await api('orders/pos',201,pos);
+        await api('orders/pos',200,pos);
+        const order = await api('orders',201,{method:'POST',body:{cartItems,paymentMethod:'CASH',requestId:randomUUID()}});
+        await api('orders/'+order.id,200,{...cashier,method:'PUT',body:{paymentStatus:'PAID',orderStatus:'CONFIRMED'}});
+        const {active} = await api('shifts',200,cashier);
+        assert.equal(active.receiptCount,2);
+        assert.equal(active.totals.BANK,menu.price);
+        assert.equal(active.expectedCash,100000+menu.price);
+        const close = {id,countedCash:active.expectedCash-1000,receiptCount:2};
+        await submit('close',close,409,auth.ADMIN);
+        await submit('close',{...close,receiptCount:1},409);
+        await submit('close',close,400);
+        const result = await submit('close',{...close,note:'test'});
+        assert.equal(result.difference,-1000);
+        await submit('close',close,409);
+        assert.equal((await api('shifts',200,cashier)).active,null);
+    });
 
     await t.test('inventory: concurrent checkout, stock return, immutable costs, waste and admin access', async () => {
         const admin = { auth:auth.ADMIN };

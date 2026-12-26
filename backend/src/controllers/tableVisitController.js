@@ -1,3 +1,4 @@
+const { lockShift } = require('../utils/cashShift');
 const { kitchenWait } = require('../utils/kitchenWait');
 const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
@@ -318,6 +319,7 @@ exports.checkout = handle(async (req, res, id) => {
         if (amount === due && orders.some(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus))) {
             throw new OrderError(409, 'Bàn còn đơn chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.');
         }
+        const shiftId = amount ? await lockShift(tx,req.user.id) : null;
         let remaining = amount;
         for (const order of orders) {
             if (order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') continue;
@@ -326,7 +328,7 @@ exports.checkout = handle(async (req, res, id) => {
             if (applied > 0) {
                 await tx.payment.create({ data: {
                     orderId: order.id, amount: applied, bankCode: paymentMethod,
-                    status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id
+                    shiftId, status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id
                 } });
                 remaining -= applied;
             }

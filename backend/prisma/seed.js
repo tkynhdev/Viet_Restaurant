@@ -18,6 +18,7 @@ async function seed(prisma) {
         await prisma.tableGuestApproval.deleteMany();
         await prisma.tableServiceRequest.deleteMany();
         await prisma.payment.deleteMany();
+        await prisma.cashShift.deleteMany();
         await prisma.orderItem.deleteMany();
         await prisma.order.deleteMany();
         await prisma.reservation.deleteMany();

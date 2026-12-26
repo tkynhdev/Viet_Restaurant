@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 34 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 35 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -317,6 +317,13 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Mặc định 3 đơn song song và 12 phút mỗi đơn. Khi có từ 5 quan sát hợp lệ trong 60 đơn hoàn tất gần nhất có thời gian nấu, dùng trung vị, loại thời lượng ngoài 1–120 phút. Làm mới mẫu sau 60 giây. Đơn chưa xử lý từ ca cũ vẫn nằm trong hàng đợi.
 - Đạt 3 kiểm thử ước tính, 16 kịch bản API trên DB tạm, 12 kiểm thử frontend, lint và build. Chrome đã thử QR 390 px đến duyệt, bếp, thông báo thu ngân và khách.
 
+## Đợt 35 · Ca thu ngân
+
+- Admin và thu ngân vào /shifts, mỗi tài khoản chỉ được mở một ca và chốt ca của mình. Admin xem 30 ca mới nhất của cả nhóm. Thu ngân chỉ xem ca của mình.
+- Tiền mặt dự kiến bằng tiền đầu ca cộng khoản CASH đã nhận trong ca. POS thu ngay, xác nhận thủ công và thu tại bàn (kể cả thu một phần) gắn vào ca đang mở của người thao tác. Chuyển khoản và MoMo hiển thị riêng. VNPAY tự động và các khoản ngoài ca không gắn với ca mới.
+- Khi chốt phải kiểm đếm và giải thích nếu lệch. Nếu vừa thêm khoản thu thì tải lại số liệu trước khi chốt. XAMPP đã áp dụng 20261228110000_cash_shifts.
+- Đạt 17 kịch bản API MySQL tạm, 12 test frontend, lint và build. Chrome đã thử thu ngân mở ca 100.000 đ, chốt 99.000 đ, bắt buộc ghi chú và Admin xem lịch sử bằng tiếng Anh ở 390 px.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -343,3 +350,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 31 | Đối chiếu giá mẫu và món áp dụng trước vận hành. Bản local chưa triển khai. |
 | 32–33 | Nhập giá, tồn và công thức theo dữ liệu thực tế. Migration cloud chưa chạy. |
 | 34 | Hiệu chỉnh thời lượng và số đơn song song bằng dữ liệu ca thật. Chưa triển khai cloud. |
+| 35 | Chưa thử đối chiếu két tiền thật và chưa triển khai cloud. |

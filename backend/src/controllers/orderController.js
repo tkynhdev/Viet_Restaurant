@@ -1,3 +1,4 @@
+const { lockShift } = require('../utils/cashShift');
 const { kitchenWait, activeKitchen } = require('../utils/kitchenWait');
 const { createStockOrder, returnStock } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
@@ -270,7 +271,7 @@ exports.updateOrderStatus = async (req, res) => {
             if (paymentStatus === 'PAID' && current.paymentStatus !== 'PAID') {
                 await tx.payment.create({ data: {
                     orderId: key, amount: current.totalPrice, bankCode: current.paymentMethod,
-                    status: 'DIRECT_RECEIPT'
+                    status: 'DIRECT_RECEIPT', shiftId:await lockShift(tx,req.user.id)
                 } });
             }
             if (orderStatus === 'FAILED') {
@@ -430,7 +431,7 @@ exports.createPosOrder = async (req, res) => {
             const { totalPrice, orderItems } = await quoteCart(tx, cart);
             const order = await createStockOrder(tx, { data: {
                 totalPrice, tableId, tableVisitId: visit?.id, paymentMethod,
-                payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT' } } : undefined,
+                payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT', shiftId:await lockShift(tx,req.user.id) } } : undefined,
                 paymentStatus: isPaid ? 'PAID' : 'UNPAID', posRequestId: requestId,
                 requestHash, items: { create: orderItems }
             } });

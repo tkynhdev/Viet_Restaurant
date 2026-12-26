@@ -95,6 +95,7 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 // --- ROUTES ---
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
+app.use('/api/shifts', require('./routes/cashShiftRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/vouchers', require('./routes/voucherRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));

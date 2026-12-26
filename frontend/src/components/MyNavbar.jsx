@@ -8,6 +8,7 @@ import './MyNavbar.css';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
+    Wallet,
     Boxes,
     CalendarCheck,
     ChefHat,
@@ -58,6 +59,7 @@ const groups = [
     { title: 'Vận hành', items: [
         ['/admin/orders', 'Đơn hàng', <ClipboardList key="orders" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']],
         ['/admin/orders?tab=reservations', 'Lịch đặt bàn', <CalendarCheck key="res" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']],
+        ['/shifts', 'Ca thu ngân', <Wallet key="shift" size={18} strokeWidth={2} />, ['ADMIN','CASHIER']],
         ['/tables', 'Bàn và thu ngân', <Grid2x2 key="tables" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER']],
         ['/kitchen', 'Màn hình bếp', <ChefHat key="kitchen" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },

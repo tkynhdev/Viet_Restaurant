@@ -1,3 +1,4 @@
+const { kitchenWait } = require('../utils/kitchenWait');
 const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
 const { createHash, randomUUID } = require('node:crypto');
@@ -35,7 +36,8 @@ exports.menu = handle(async (req, res, id) => {
     const visit = await activeVisit(prisma, id);
     const menu = await prisma.menu.findMany({ where: { isAvailable: true }, select: { id: true, name: true, category: true, price: true, image: true }, orderBy: [{ category: 'asc' }, { name: 'asc' }] });
     const unavailable = await soldOut(prisma);
-    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, menu: menu.filter(item => !unavailable.has(item.id)).map(item => ({ ...item, options: choicesFor(item) })) });
+    const wait = visit && await kitchenWait(prisma);
+    res.set('Cache-Control', 'no-store').json({ table, visitId: visit?.id ?? null, waitMinutes:wait?.next, fallback:wait?.fallback, menu: menu.filter(item => !unavailable.has(item.id)).map(item => ({ ...item, options: choicesFor(item) })) });
 });
 
 exports.join = handle(async (req, res, id) => {
@@ -87,6 +89,7 @@ exports.guestOrders = handle(async (req, res, id) => {
             id: true, note: true, quantity: true, price: true, menu: { select: { name: true } }
         } } }
     });
+    const wait = await kitchenWait(prisma);
     const bill = orders.reduce((totals, order) => {
         if (order.orderStatus !== 'FAILED') {
             totals.total += order.totalPrice;
@@ -98,10 +101,10 @@ exports.guestOrders = handle(async (req, res, id) => {
         where: { visitId: visit.id, resolvedAt: null }, select: { kind: true }
     });
     res.set('Cache-Control', 'no-store').json({
-        approval,
+        approval, waitMinutes:wait.next, fallback:wait.fallback,
         orders: orders.map(order => {
             const { payments, ...publicOrder } = order;
-            return { ...publicOrder, paidAmount: paidAmount(order) };
+            return { ...publicOrder, waitMinutes:wait.remaining.get(order.id), paidAmount: paidAmount(order) };
         }),
         bill: { ...bill, due: bill.total - bill.paid }, pendingRequests: requests.map(request => request.kind)
     });

@@ -77,8 +77,9 @@ const KitchenPage = ({ role }) => {
         socket.on('new_order', schedule);
         socket.on('force_refetch_orders', schedule);
         socket.on('order_updated', schedule);
+        let ticks = 0;
         const poll = setInterval(() => {
-            if (!document.hidden && !socket.connected && navigator.onLine) schedule();
+            if (!document.hidden && navigator.onLine && (!socket.connected || ++ticks % 4 === 0)) schedule();
         }, 15000);
         window.addEventListener('online', schedule);
         socket.connect();
@@ -167,6 +168,7 @@ const KitchenPage = ({ role }) => {
                                                 <strong className="ticket-age">
                                                     {isLate(order) ? t('Chờ lâu · ') : ''}{minutesSince(now, order.createdAt)} {t("phút")}
                                                 </strong>
+                                                <small>{order.waitMinutes ? t('Còn khoảng')+' '+order.waitMinutes+' '+t('phút') : t('Quá thời gian dự kiến')}</small>
                                                 <time dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString('vi-VN')}>
                                                     {new Date(order.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' })}
                                                 </time>

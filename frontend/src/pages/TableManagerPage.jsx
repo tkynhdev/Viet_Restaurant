@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Container, Button, Modal, Form } from 'react-bootstrap';
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { showReady } from '../utils/ready';
 import MyNavbar from '../components/MyNavbar';
 import ConfirmModal from '../components/ConfirmModal';
 import { createAuthenticatedSocket } from '../utils/authenticatedSocket';
@@ -134,6 +135,7 @@ const TableManagerPage = () => {
         };
 
         const socket = createAuthenticatedSocket();
+        socket.on('order_ready', showReady);
         socket.on('qr_order_received', () => {
             const context = audio.current;
             if (!context || context.state !== 'running') return;

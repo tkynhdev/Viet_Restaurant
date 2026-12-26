@@ -1,3 +1,4 @@
+const { kitchenWait, activeKitchen } = require('../utils/kitchenWait');
 const { createStockOrder, returnStock } = require('../utils/inventory');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
@@ -133,13 +134,10 @@ exports.getKitchenOrders = async (req, res) => {
     }
     try {
         const orders = await prisma.order.findMany({
-            where: {
-                orderStatus: { in: ['PENDING', 'CONFIRMED', 'COOKING'] },
-                OR: [{ paymentMethod: { not: 'VNPAY' } }, { paymentStatus: 'PAID' }]
-            },
+            where: activeKitchen,
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             select: {
-                id: true, createdAt: true, orderStatus: true, paymentStatus: true,
+                id: true, createdAt: true, cookingStartedAt:true, orderStatus: true, paymentStatus: true,
                 table: { select: { name: true } },
                 tableVisit: { select: { orders: {
                     where: { orderStatus: { not: 'FAILED' } }, orderBy: { id: 'asc' }, take: 1, select: { id: true }
@@ -148,7 +146,9 @@ exports.getKitchenOrders = async (req, res) => {
                 items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, menu: { select: { name: true } } } }
             }
         });
+        const wait = await kitchenWait(prisma, orders);
         res.json(orders.map(({ tableVisit, ...order }) => ({
+            waitMinutes: wait.remaining.get(order.id),
             ...order, isAdditional: Boolean(tableVisit && tableVisit.orders[0]?.id < order.id)
         })));
     } catch (err) {
@@ -241,7 +241,7 @@ exports.updateOrderStatus = async (req, res) => {
         if (!Number.isSafeInteger(key) || key < 1 || key > 2147483647) return res.status(400).json({ message: 'Mã đơn không hợp lệ.' });
         const linked = await prisma.order.findUnique({ where: { id: key }, select: { reservationId: true } });
         if (!linked) throw new OrderError(404, 'Không tìm thấy đơn.');
-        const { updatedOrder, reservationChanged } = await prisma.$transaction(async tx => {
+        const { updatedOrder, reservationChanged, ready } = await prisma.$transaction(async tx => {
             if (linked.reservationId) {
                 await tx.$queryRaw`SELECT id FROM \`Reservation\` WHERE id = ${linked.reservationId} FOR UPDATE`;
             }
@@ -259,6 +259,9 @@ exports.updateOrderStatus = async (req, res) => {
             if (!canTransitionOrder(current, orderStatus, paymentStatus)) {
                 throw new OrderError(409, 'Không thể chuyển sang trạng thái này.');
             }
+            const ready = orderStatus === 'COMPLETED' && current.orderStatus !== 'COMPLETED';
+            if (orderStatus === 'COOKING' && !current.cookingStartedAt) dataToUpdate.cookingStartedAt = new Date();
+            if (ready) dataToUpdate.cookingFinishedAt = new Date();
             const result = await tx.order.updateMany({
                 where: { id: key, orderStatus: current.orderStatus, paymentStatus: current.paymentStatus },
                 data: dataToUpdate
@@ -299,13 +302,16 @@ exports.updateOrderStatus = async (req, res) => {
                 where: { id: key },
                 include: { user: { select: { username: true } }, reservation: true, table: true, items: { include: { menu: true } } }
             });
-            return { updatedOrder, reservationChanged };
+            return { updatedOrder, reservationChanged, ready };
         });
 
         const io = req.app.get('socketio');
 
         // Gửi thông báo cho Admin/Bếp để cập nhật giao diện
         io.to('staff').emit('order_updated', { id: updatedOrder.id });
+        if (ready) io.to('operations').emit('order_ready', {
+            id: updatedOrder.id, table: updatedOrder.table?.name
+        });
         notifyVisit(io, updatedOrder.tableVisitId);
 
         // Gửi thông báo riêng cho Khách hàng (nếu đơn có chủ)

@@ -98,7 +98,7 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 33 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+Xem bảng tổng hợp cuối Đợt 34 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -310,6 +310,13 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Báo cáo lũy kế theo món đã cấu hình, tính khi đơn đã thu đủ và không bị hủy hoặc chờ hoàn. Giá vốn dựa vào giá chuẩn lúc tạo đơn. Doanh thu sau phân bổ giảm giá theo giá trị món. Chưa trừ chi phí vận hành và hao hụt ngoài đơn. Chỉ tính nguyên liệu đã khai báo, cần nhập cả phần thêm nếu có.
 - MySQL 8 tạm đạt 16 kịch bản, gồm tranh phần cuối, hoàn sau thay đổi công thức, QR cỡ lớn kèm topping, duyệt và gửi lại, giá vốn đã chốt, quyền admin. Chrome đã thử tạo nguyên liệu, ghi hao hụt, lưu công thức, xem lịch sử và mở báo cáo, chuyển ngôn ngữ, kiểm tra chiều rộng 390 px. Lint, 12 test frontend và build đạt.
 
+## Đợt 34 · Ước tính thời gian bếp theo đơn
+
+- XAMPP local đã chạy prisma/inventory-demo.cjs --local-demo (25 công thức, 29 nguyên liệu, giá và định lượng mẫu). Chạy lại không ghi đè công thức hiện có. Đã áp dụng migration 20261228100000_kitchen_times.
+- QR hiện thời gian cho đơn mới sau khi duyệt và thời gian còn lại theo đơn. Bếp ghi thời điểm bắt đầu và hoàn tất. Socket order_ready báo phòng vận hành khi đơn vừa hoàn tất. Không tạo trạng thái riêng theo từng món.
+- Mặc định 3 đơn song song và 12 phút mỗi đơn. Khi có từ 5 quan sát hợp lệ trong 60 đơn hoàn tất gần nhất có thời gian nấu, dùng trung vị, loại thời lượng ngoài 1–120 phút. Làm mới mẫu sau 60 giây. Đơn chưa xử lý từ ca cũ vẫn nằm trong hàng đợi.
+- Đạt 3 kiểm thử ước tính, 16 kịch bản API trên DB tạm, 12 kiểm thử frontend, lint và build. Chrome đã thử QR 390 px đến duyệt, bếp, thông báo thu ngân và khách.
+
 ### Bảng việc chưa hoàn thành
 
 | Đợt | Cần kiểm tra |
@@ -335,3 +342,4 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 | 30 | Còn kiểm tra bản in, camera và trạng thái hiếm trên thiết bị thật. |
 | 31 | Đối chiếu giá mẫu và món áp dụng trước vận hành. Bản local chưa triển khai. |
 | 32–33 | Nhập giá, tồn và công thức theo dữ liệu thực tế. Migration cloud chưa chạy. |
+| 34 | Hiệu chỉnh thời lượng và số đơn song song bằng dữ liệu ca thật. Chưa triển khai cloud. |

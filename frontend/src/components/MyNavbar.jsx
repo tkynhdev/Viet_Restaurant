@@ -1,3 +1,4 @@
+import { showReady } from '../utils/ready';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { t, useLocale } from '../locale';
 import { Offcanvas, Dropdown } from 'react-bootstrap';
@@ -41,6 +42,7 @@ function ServiceBadge({ pendingCount }) {
                 if (sequence === request) setCount(null);
             }
         };
+        socket.on('order_ready', showReady);
         socket.on('connect', refresh);
         socket.on('table_service_requests_updated', refresh);
         socket.connect();

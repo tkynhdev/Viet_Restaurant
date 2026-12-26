@@ -1053,5 +1053,10 @@
   "Số lượng ngoài giới hạn tồn kho.": "Quantity exceeds stock limits.",
   "Kiểm tra lại công thức.": "Check recipe entries.",
   "Không tải được kho.": "Could not load inventory.",
-  "Không lưu được. Hãy tải lại để kiểm tra.": "Save failed. Reload to verify."
+  "Không lưu được. Hãy tải lại để kiểm tra.": "Save failed. Reload to verify.",
+  "Sẵn sàng phục vụ": "Ready to serve",
+  "Đơn mới dự kiến sau khi duyệt": "Estimated wait after approval",
+  "Ước tính theo hàng đợi và thời lượng mặc định": "Based on the queue and default cooking time",
+  "Còn khoảng": "About",
+  "Quá thời gian dự kiến": "Taking longer than estimated"
 }

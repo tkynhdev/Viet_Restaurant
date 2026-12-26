@@ -162,7 +162,11 @@ export default function TableOrderPage() {
         const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
         document.addEventListener('visibilitychange', onVisible);
         void refresh();
-        const fallback = setInterval(() => { if (!socket.connected) void refresh(); }, 5000);
+        let ticks = 0;
+        const fallback = setInterval(() => {
+            ticks++;
+            if (!document.hidden && (!socket.connected || ticks % 12 === 0)) void refresh();
+        }, 5000);
         return () => {
             refreshSnapshot.current = null;
             controller.abort();
@@ -290,6 +294,11 @@ export default function TableOrderPage() {
         <header className="qr-intro"><LanguageSwitch /><small>VIET RESTAURANT</small>
             <h1>{menu ? menu.table.name : t('Gọi món tại bàn')}</h1>
             <span>{t("Gọi món tại bàn · Thanh toán tại quầy")}</span>
+            {visitId && !visitEnded && (snapshot?.waitMinutes ?? menu?.waitMinutes) > 0 &&
+                <div className="mt-2 fw-semibold">
+                    {t('Đơn mới dự kiến sau khi duyệt')} · ~{snapshot?.waitMinutes ?? menu.waitMinutes} {t('phút')}
+                    {(snapshot?.fallback ?? menu.fallback) && <small className="d-block fw-normal">{t('Ước tính theo hàng đợi và thời lượng mặc định')}</small>}
+                </div>}
         </header>
         {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
         {menu && !menu.visitId && <div className="alert alert-warning">
@@ -358,7 +367,8 @@ export default function TableOrderPage() {
             {snapshot?.orders.map(order => <div key={order.id} className="border-top pt-2">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <strong>{t("Đơn #")}{order.id}</strong>
-                    <span>{t(orderLabels[order.orderStatus]) || order.orderStatus}</span>
+                    <span>{order.orderStatus === 'COMPLETED' ? t('Sẵn sàng phục vụ') : t(orderLabels[order.orderStatus]) || order.orderStatus}
+                        {order.waitMinutes != null && (order.waitMinutes ? ' · ~'+order.waitMinutes+' '+t('phút') : ' · '+t('Quá thời gian dự kiến'))}</span>
                 </div>
                 <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu?.name || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}

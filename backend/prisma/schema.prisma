@@ -77,6 +77,9 @@ model Reservation {
 
 // 5. Order (Đơn hàng)
 model Order {
+  cookingStartedAt DateTime?
+  cookingFinishedAt DateTime?
+  @@index([cookingFinishedAt])
   stockMoves StockMove[]
   costs DishCost[]
   id            Int      @id @default(autoincrement()) 

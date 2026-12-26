@@ -168,6 +168,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(await qrStock(),900);
         assert.equal((await api(route, 200, { method:'POST', body, visitToken:phoneA.token })).id, second.id);
         const shared = await api(ordersRoute, 200, { visitToken:phoneA.token });
+        assert.ok(shared.orders.find(o=>o.id===second.id).waitMinutes > 0);
         assert.deepEqual(shared.orders.map(order => order.id), [first.id, second.id]);
         assert.deepEqual((await api(ordersRoute, 200, { visitToken:phoneB.token })).orders, []);
         await api(route, 202, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneB.token });
@@ -241,6 +242,10 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await tryClose();
         await finish(first, 'COMPLETED');
         await finish(second, 'COMPLETED');
+        const timing = await db.order.findUniqueOrThrow({where:{id:second.id}});
+        assert.ok(timing.cookingStartedAt && timing.cookingFinishedAt >= timing.cookingStartedAt);
+        const ready = await api(ordersRoute,200,{visitToken:phoneA.token});
+        assert.equal(ready.orders.find(o=>o.id===second.id).waitMinutes,undefined);
         await api(route, 202, { method:'POST', body:{ ...body, requestId:randomUUID() }, visitToken:phoneB.token });
         await tryClose();
         assert.equal(await db.payment.count({ where:{ orderId:second.id } }), 0);

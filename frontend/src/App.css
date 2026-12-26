@@ -367,3 +367,10 @@ body :is(button, a, input, select, textarea, summary, [tabindex]):focus-visible 
 .stepper14 button:disabled { opacity:.5; }
 .stepper14 button:hover:not(:disabled) { background:var(--color-primary-100); }
 .stepper14 output { text-align:center; min-width:25px; }
+
+@media (max-width: 767.98px) {
+    .management.mobile-actions .btn.btn-sm {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}

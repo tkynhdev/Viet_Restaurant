@@ -46,7 +46,7 @@ export default function DishReport(){
     const maxPage=Math.max(1,Math.ceil(shown.length/pageSize));
     const currentPage=Math.min(page,maxPage);
     const displayed=shown.slice((currentPage-1)*pageSize,currentPage*pageSize);
-    return <><MyNavbar/><Container className="management pb-5">
+    return <><MyNavbar/><Container className="management mobile-actions pb-5">
         <ManagementHeader title={t('Hiệu quả món ăn')} stats={data?[
             [tr('phần bán','sold'),sold],[tr('có giá vốn','costed'),tracked],
             [tr('lãi gộp đã ghi nhận','recorded gross profit'),tracked?money(sum('profit')):'—']

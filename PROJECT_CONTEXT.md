@@ -394,3 +394,8 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 ## Đợt 42 — Thực đơn song ngữ và chia gói tải theo chức năng
 - frontend/src/dishes.json chứa 25 tên món đối chiếu API demo. Thêm bản dịch khi đổi tên hoặc tạo món. Tìm bằng tiếng Anh hoặc tiếng Việt không dấu. Giữ nguyên dữ liệu đơn và tên gốc khi chưa có bản dịch.
 - Tách Three.js và TensorFlow để cache riêng. Tổng dung lượng khi mở tính năng lần đầu gần như cũ. TensorFlow còn trên 500 kB. Không thay đổi schema hay seed.
+
+## Đợt 43–44 — QA và chuẩn bị bảo vệ
+- Đợt 43 chạy 29 test backend trên DB tạm và 14 test frontend. Đo 7 trang ở 360 px. Không phát sinh đơn cloud.
+- Đợt 44 ẩn thống kê kho khi chưa có kết quả, hiển thị trạng thái tải, thêm nhãn phân trang kho. Nút nhỏ của kho và báo cáo món có vùng chạm tối thiểu 44 × 44 px dưới 768 px. Test frontend, lint, build đạt. Đo CSS mẫu ở 360, 767, 768 và 1280 px. Chưa xác nhận trên thiết bị thật.
+- Xem KICH_BAN_BAO_VE_44.md. Còn kiểm tra tự động triển khai, thiết bị thật, thanh toán và dịch vụ bên ngoài. TensorFlow vẫn có cảnh báo kích thước.

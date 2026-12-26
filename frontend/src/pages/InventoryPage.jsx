@@ -140,8 +140,8 @@ export default function InventoryPage() {
     const close = () => {if(!saving){open(null);setError('');}};
     return <>
         <MyNavbar />
-        <Container className="management pb-5">
-            <ManagementHeader title={t('Kho nguyên liệu')} stats={[[tabs[0],ingredients.length],[tr('Sắp hết','Low stock'),lowCount],[tr('Giá trị tồn','Stock value'),money(ingredients.reduce((s,i)=>s+i.stock*i.unitCost,0))]]}>
+        <Container className="management mobile-actions pb-5">
+            <ManagementHeader title={t('Kho nguyên liệu')} stats={loading || data === empty ? undefined : [[tabs[0],ingredients.length],[tr('Sắp hết','Low stock'),lowCount],[tr('Giá trị tồn','Stock value'),money(ingredients.reduce((s,i)=>s+i.stock*i.unitCost,0))]]}>
                 <Button variant="outline-secondary" onClick={()=>{setLoading(true);setError('');refresh();}} disabled={loading}><RefreshCw size={16}/> {t('Làm mới')}</Button>
                 <Button variant="outline-primary" disabled={loading||ingredients.length<2} onClick={beginBatch}>{batchTitle}</Button>
                 <Button onClick={()=>open({mode:'ingredient'})} disabled={loading}><Plus size={18}/> {add}</Button>
@@ -169,11 +169,11 @@ export default function InventoryPage() {
                 <strong className="fs-4">{tabs[2]} · {money(totalRevenue-totalCost)}</strong>
                 <div>{tr('Các món có công thức lúc bán trong đơn đã thu đủ, sau giảm giá. Không gồm đơn hủy, chờ hoàn hoặc chi phí vận hành.','All fully paid items with recipes at sale, after discounts. Excludes cancellations, pending refunds and operating expenses.')}</div>
             </div>}
-            {tab===3 && <small>{data.movesTotal??moves.length} {tr("biến động kho","stock movements")}</small>}
+            {tab===3 && <small>{loading || data === empty ? '—' : (data.movesTotal??moves.length)} {tr("biến động kho","stock movements")}</small>}
             <Table responsive hover className="align-middle bg-white">
                 <thead><tr>{columns[tab].map(h=><th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
-                {loading || !rows.length ? <tr><td colSpan={columns[tab].length} className="text-center py-5">{loading?t('Đang tải'):tr('Chưa có dữ liệu','No data')}</td></tr> :
+                {loading || !rows.length ? <tr><td colSpan={columns[tab].length} className="text-center py-5">{loading?<span role="status">{tr('Đang tải kho…','Loading inventory…')}</span>:data === empty?'—':tr('Chưa có dữ liệu','No data')}</td></tr> :
                     rows.map(row=>{
                         if(tab===0) {
                             const qty = kind => Math.abs(waste.find(x=>x.ingredientId===row.id && x.kind===kind)?._sum.delta || 0);
@@ -204,9 +204,9 @@ export default function InventoryPage() {
                 </tbody>
             </Table>
             {tab===3&&<div className="d-flex gap-2 align-items-center justify-content-end">
-                <Button variant="outline-secondary" size="sm" disabled={loading||movesPage<=1} onClick={()=>{setLoading(true);setMovesPage(p=>p-1);}}>‹</Button>
+                <Button variant="outline-secondary" size="sm" aria-label={tr("Trang trước","Previous page")} disabled={loading||movesPage<=1} onClick={()=>{setLoading(true);setMovesPage(p=>p-1);}}>‹</Button>
                 <span>{movesPage}/{Math.max(1,Math.ceil((data.movesTotal??0)/60))}</span>
-                <Button variant="outline-secondary" size="sm" disabled={loading||movesPage*60>=(data.movesTotal??0)} onClick={()=>{setLoading(true);setMovesPage(p=>p+1);}}>›</Button>
+                <Button variant="outline-secondary" size="sm" aria-label={tr("Trang sau","Next page")} disabled={loading||movesPage*60>=(data.movesTotal??0)} onClick={()=>{setLoading(true);setMovesPage(p=>p+1);}}>›</Button>
             </div>}
         </Container>
         <Modal show={!!dialog} onHide={close} size={dialog?.mode==='ingredient'||dialog?.mode==='move'?undefined:'lg'} centered>

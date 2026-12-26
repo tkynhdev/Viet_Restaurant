@@ -4,6 +4,7 @@ import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import './App.css';
 import './DesignPolish.css';
+import './EditorialTheme.css';
 
 import { CartProvider } from './context/CartContext';
 

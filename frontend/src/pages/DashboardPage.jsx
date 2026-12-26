@@ -1,6 +1,6 @@
 import FileButtons from '../components/FileButtons';
 import { t, useLocale } from '../locale';
-import { useState, useEffect } from 'react';
+import { createElement, useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 // 1. THÊM IMPORT CẦN THIẾT CHO AI VÀ UI
 import { Container, Row, Col, Form, Spinner, Button, Card, Alert } from 'react-bootstrap';
@@ -11,7 +11,7 @@ import MyNavbar from '../components/MyNavbar';
 import { methodName } from '../utils/paymentMethod';
 import { handleImageError, FALLBACK_FOOD_IMAGE } from '../utils/imageFallback';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { ArrowRight, CheckCircle2, Package, ShieldAlert, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarDays, CheckCircle2, Package, ShieldAlert, TrendingUp, UtensilsCrossed, Wallet } from 'lucide-react';
 import './DashboardPage.css';
 import {
     Chart as ChartJS,
@@ -214,26 +214,25 @@ const DashboardPage = () => {
         <>
             <MyNavbar />
             <Container className="dashboard-container">
-                <div className="dashboard-header">
-                    <h1 className="page-title">{t("Tổng quan nhà hàng")}</h1>
-                    <Button size="sm" variant="outline-secondary" onClick={() => setReload(value => value + 1)}>{t("Làm mới số liệu")}</Button>
-                    <span className="current-date">{new Date().toLocaleDateString('vi-VN', { timeZone })}</span>
+                <div className="dashboard-header editorial-dashboard-header">
+                    <div><span className="dashboard-kicker">VIET RESTAURANT</span><h1 className="page-title">{t("Tổng quan nhà hàng")}</h1></div>
+                    <div className="dashboard-header-actions"><span className="current-date"><CalendarDays size={17} aria-hidden="true" /> {new Date().toLocaleDateString('vi-VN', { timeZone })}</span><Button variant="outline-secondary" onClick={() => setReload(value => value + 1)}>{t("Làm mới số liệu")}</Button></div>
                 </div>
 
                 {overviewError && <Alert variant="danger">{t(overviewError)} <Button variant="link" onClick={() => setReload(value => value + 1)}>{t("Thử lại")}</Button></Alert>}
-                <Row xs={2} lg={4} className="g-3 mb-4 dashboard-kpis" aria-label={t("Tình hình trong ca")}>
+                <section className="editorial-shift-overview" aria-labelledby="shift-overview-heading"><h2 id="shift-overview-heading">{t("Tình hình trong ca")}</h2><Row xs={2} lg={4} className="g-0 dashboard-kpis">
                     {[
-                        { label: t('Đơn cần xử lý'), value: overview?.orders, href: '/admin/orders' },
-                        { label: t('Đặt bàn hôm nay'), value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today' },
-                        { label: t('Bàn đang phục vụ'), value: overview?.tables, detail: overview?.freeTables !== undefined ? overview.freeTables + t(' bàn trống') : undefined, href: '/tables?status=OCCUPIED' },
-                        { label: t('Doanh thu hôm nay'), value: overview && amount.format(overview.revenue), href: '#sales-report' }
-                    ].map(({ label, value, href, detail }) => {
+                        { label: t('Đơn cần xử lý'), value: overview?.orders, href: '/admin/orders', Icon: Package },
+                        { label: t('Đặt bàn hôm nay'), value: overview?.reservations, href: '/admin/orders?tab=reservations&filter=today', Icon: CalendarDays },
+                        { label: t('Bàn đang phục vụ'), value: overview?.tables, detail: overview?.freeTables !== undefined ? overview.freeTables + t(' bàn trống') : undefined, href: '/tables?status=OCCUPIED', Icon: UtensilsCrossed },
+                        { label: t('Doanh thu hôm nay'), value: overview && amount.format(overview.revenue), href: '#sales-report', Icon: Wallet }
+                    ].map(({ label, value, href, detail, Icon }) => {
                         const overviewLoading = !overview && !overviewError;
                         return (
                         <Col key={label}>
                             <Card className="h-100 shadow-sm">
                                 <Card.Body>
-                                    <div className="text-body-secondary">{label}</div>
+                                    <div className="dashboard-kpi-label">{createElement(Icon, { size: 20, 'aria-hidden': true })}<span className="text-body-secondary">{label}</span></div>
                                     {overviewLoading ? (
                                         <div className="mt-1" role="status">
                                             <span className="dash-skeleton dash-skeleton-kpi" aria-hidden="true" />
@@ -248,7 +247,7 @@ const DashboardPage = () => {
                         </Col>
                         );
                     })}
-                </Row>
+                </Row></section>
 
                 {/* BỘ LỌC NGÀY (GIỮ NGUYÊN) */}
                 <div className="filter-panel" id="sales-report">

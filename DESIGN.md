@@ -1,25 +1,22 @@
-# Viet Restaurant · Design system
+# Viet Restaurant · Editorial dining design
 
-A Vietnamese restaurant with a calm, warm dining-room identity. Use the existing food photographs and moss, cream, brass and burnt-orange palette. Make ordering fast on 4G; the guest should see the table name, dishes and price immediately.
+Current direction (27 Dec 2026): a refined, contemporary Vietnamese dining identity with a warm ivory canvas, wine-colored accents, expressive photography and a quieter, data-first operational workspace. This supersedes the moss-green polish on branch `design/qr-polish-20261227` (commit 90c46d8). The customer sees a restaurant, not a generic technology landing page. Operational staff still see an efficient POS and kitchen workflow.
 
-## Design direction
-- Public and guest screens: warm cream surroundings, real food photos, quiet white surfaces, an expressive serif heading and readable Vietnamese sans-serif. Avoid fake claims, trendy gradients, excessive badges and decorative animation.
-- Operational screens: denser neutral surfaces and clear status labels; prioritize rapid table, kitchen and cashier workflows over decorative imagery.
-- Preserve existing brand colors and type from `frontend/src/App.css`: moss #14352a, cream #faf6ef, burnt orange #b84312, brass #c9933b; Be Vietnam Pro with system fallback and Playfair Display for public headings.
-- Component language: 12–24px corners, restrained borders, 8/12/16/24px spacing, 44px minimum primary touch targets, visible focus, semantic labels, tabular monetary values.
-- QR menu: show a full dish name and price next to the photograph. One column on phones, two on wide screens. Keep quantity and customization together. Cart and send action remain visible, with room below the content and safe-area padding. Preserve approvals, retries, notes and allergy warnings.
-- Images must reserve layout space, lazy-load below the fold, and use existing optimized assets; do not add remote fonts, animation packages or new image payloads for decoration.
-- Test at 320, 390, and 1280px, Vietnamese and English, empty/selected/filtered cart, keyboard access and disabled states. Keep changes scoped; do not change API, order amounts, authentication or data flows during UI-only work.
+## Visual system
+- Wine `#76273e` / dark wine `#5c192e` for primary actions, active navigation and major report highlights. Warm ivory `#f8f2e7`, cream paper `#fdfaf4`, ink `#302421`, subdued brass `#a77b47` for framing. Keep status colors independently meaningful (green for availability/success, amber for warnings, red for failed/destructive; use text as well as color).
+- Serif Playfair Display for editorial headlines and dish names, Be Vietnam Pro for navigation, forms, operational data and body. Reuse the project's fonts and optimised food photography. Do not add decorative large image payloads or external packages.
+- Wordmark: circular V monogram, Viet / RESTAURANT; consistent guest and operations branding. Do not replace with arbitrary generated brand marks.
+- Simple 6–12px card corners, thin warm dividers, tabular monetary values, 44px minimum primary mobile controls, visible keyboard focus. Motion only when it conveys useful state.
 
-## References
-Adapted design principles from [Awesome DESIGN.md, Airbnb analysis](https://github.com/VoltAgent/awesome-design-md/blob/990a5dcc995de6690a4af28ad65c2cad0b2eb475/design-md/airbnb/DESIGN.md) (photography, clean surfaces, spacing and touch controls), not its brand, font or exact page layout. [Taste Skill](https://github.com/Leonxlnx/taste-skill/tree/033b4aa63209158a6a8dd90c8a20bc2e782efbca) for art direction and browser verification; [Vercel agent skills](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97) for web guidelines and React performance.
+## Components and page layout
+- Home: horizontal split hero on desktop, stacked on phones, with existing dish photography in an architectural arch, high-contrast editorial typography and two working calls to action. Use a four-card photo-led featured grid at wide sizes, two where space allows, and a single column on narrow phones. Keep booking, offers, search, cart, chat and 3D actions.
+- QR: ivory table identity header, wine category filter, three columns at desktop and two photo-led cards at ordinary phone sizes; narrow phones use horizontal one-column cards. Quantity controls and notes remain adjacent to each dish. The persistent plum cart bar has a gold send button. Do not alter approval, idempotency, pricing or allergy logic.
+- Operations: light sidebar with dark wine active item; page titles on a flat neutral workspace instead of uniform dark cards. Dashboard has a wine header and a unified icon-led KPI strip, with revenue highlighted separately. Keep report filters, exports, order/booking actions, table status, inventory, loyalty and staff flows.
+- Kitchen: dark wine heading, clear status words, big item quantities and working action controls. Account, login, cart, cashier, payment and attendance use the shared tokens. The invoice remains print-safe.
+- Implementation in `frontend/src/EditorialTheme.css`; previous design styles are kept as base and fallback. JSX changes are confined to the presentation layer. Add future UI to these tokens and semantic components instead of introducing another palette.
 
-## Full-site application
-- Operations: use the shared neutral administrative shell, white page headers, visually distinct active navigation, compact summary values and semantic status labels. Keep financial totals tabular, retain horizontal scrolling inside data tables where needed, never make the whole page overflow.
-- Dashboard: KPIs and report cards use a light canvas and moss/orange accent edges, not large gradients. Show supporting metrics with their labels; preserve date filters and exports.
-- Public storefront: prioritize real dish imagery and a readable menu; use responsive cards, restrained motion, obvious booking and cart actions. Keep authentication, cart, profile and payment panels visually consistent.
-- Kitchen and cashier: keep buttons large and status text explicit; do not obscure task-critical information or change the existing workflow. Preserve print-specific invoice styling; screen-only rules may improve smaller phones.
-- Shared styling is in `frontend/src/DesignPolish.css`; QR-specific styling is in `frontend/src/pages/TableOrderPage.css`. New pages should extend these tokens rather than add competing palettes or component-heavy dependencies.
+## Skill sources
+Adapted original restaurant design from the photographic layouts and usable surfaces in [Awesome DESIGN.md](https://github.com/VoltAgent/awesome-design-md/blob/990a5dcc995de6690a4af28ad65c2cad0b2eb475/design-md/airbnb/DESIGN.md), [Taste Skill](https://github.com/Leonxlnx/taste-skill/tree/033b4aa63209158a6a8dd90c8a20bc2e782efbca) for art direction/browser review, and [Vercel agent skills](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97) for accessible interaction and React performance. No third-party component dependency or copied site.
 
-## UI verification (27 Dec 2026)
-Verified 22 route/view states on a local isolated MySQL 8.4 database with 15 migrations, seeded sample orders, menu, tables and five demo roles. Checked each at 320, 390 and 1280 CSS px in Edge: all 66 views rendered with no document-width overflow and zero observed JavaScript exceptions. Search, adding a dish to cart, opening the booking form and opening/closing the mobile admin drawer passed. The payment-result error state was tested without live VNPAY; camera/GPS were not available in headless testing. ESLint, 14 frontend tests and the production Vite build passed. No cloud deployment, credentials, real database or payment were changed.
+## Verification
+22 screens/view states tested with isolated local MySQL 8.4, all 15 migrations, five demo roles and sample restaurant data. 66 viewport renders (320, 390 and 1280 CSS px) loaded without document-width overflow or observed JavaScript exceptions. Tested actual guest QR submission awaiting cashier approval, public menu search, adding to cart, mobile admin drawer and opening the reservation modal. Payment-result error state tested without real VNPAY; camera/GPS hardware and AR rendering not certified. ESLint, 14 frontend unit tests and Vite production build passed. No changes to cloud, real database or payment flows.

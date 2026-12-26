@@ -111,7 +111,7 @@ export default function MyNavbar({ pendingCount }) {
     const firstPage = allowed[0].items[0][0];
     const title = allowed.flatMap(group => group.items).find(item => item[0] === current)?.[1] || t('Quản trị');
     const brand = <Link className="admin-brand15" to={firstPage} aria-label="Viet Restaurant" onClick={() => setDrawer(false)}>
-        <img src="/restaurant.svg" width="36" height="36" alt="" /><span>Viet Restaurant</span>
+        <span className="editorial-monogram admin-monogram" aria-hidden="true">V</span><span className="admin-wordmark">Viet<span>RESTAURANT</span></span>
     </Link>;
     const logout = () => {
         localStorage.removeItem('token');
@@ -152,7 +152,7 @@ export default function MyNavbar({ pendingCount }) {
             </Dropdown>
         </header>
         <Offcanvas show={drawer} onHide={() => setDrawer(false)} className="admin-drawer15">
-            <Offcanvas.Header closeButton closeVariant="white" closeLabel={t("Đóng menu")}>
+            <Offcanvas.Header closeButton closeLabel={t("Đóng menu")}>
                 <Offcanvas.Title>{brand}</Offcanvas.Title>
             </Offcanvas.Header>
             <Offcanvas.Body><NavigationLinks groups={allowed} current={current}

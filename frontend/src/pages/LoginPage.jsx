@@ -141,7 +141,7 @@ const LoginPage = () => {
                 </Form>
             </Modal>
             <div className="login-container">
-                <div className="login-visual-side" style={{backgroundImage: `linear-gradient(0deg, rgba(14, 39, 30, 0.95) 0%, rgba(20, 53, 42, 0.48) 56%, rgba(20, 53, 42, 0.1) 100%),url("${import.meta.env.VITE_API_URL || ''}/uploads/seed/bun-cha.jpg")`}}>
+                <div className="login-visual-side" style={{backgroundImage: `linear-gradient(0deg, rgba(40, 27, 29, 0.95) 0%, rgba(92, 25, 46, 0.42) 56%, rgba(92, 25, 46, 0.06) 100%),url("${import.meta.env.VITE_API_URL || ''}/uploads/seed/bun-cha.jpg")`}}>
                     <p>Viet Restaurant</p>
                     <h1>{t("Một bữa ngon,")}<br/>{t("một buổi sum vầy.")}</h1>
                 </div>

@@ -135,15 +135,13 @@ const HomePage = () => {
     };
 
     return (
-        <div className="homepage-wrapper" ref={storefrontRef}>
+        <div className="homepage-wrapper editorial-home" ref={storefrontRef}>
             {/* 1. NAVBAR CLIENT */}
             <Navbar ref={headerRef} expand="lg" expanded={navOpen} onToggle={setNavOpen} className="client-navbar">
                 <Container>
                     <Navbar.Brand as={Link} to="/" className="brand-logo-client">
-                        <div className="logo-icon">
-                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" width="24" height="24"><path d="M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z" /></svg>
-                        </div>
-                        <span>VIET RESTAURANT</span>
+                        <span className="editorial-monogram" aria-hidden="true">V</span>
+                        <span className="editorial-wordmark">Viet<span>RESTAURANT</span></span>
                     </Navbar.Brand>
 
                     <Button type="button" className="client-quick-book d-lg-none ms-auto me-2" onClick={() => setBookingOpen(true)}>{t("Đặt bàn")}</Button>
@@ -201,20 +199,26 @@ const HomePage = () => {
             </Navbar>
 
             {/* 2. HERO BANNER */}
-            <section className="hero-banner" aria-labelledby="hero-heading">
-                <img className="hero-photo" alt="" fetchPriority="high"
-                    src={`${import.meta.env.VITE_API_URL || ''}/uploads/seed/ga-nuong.jpg`} onError={handleImageError} />
-                <div className="hero-overlay">
-                    <Container>
-                        <span className="hero-subtitle">Viet Restaurant</span>
-                        <h1 className="hero-title" id="hero-heading">{t("Món Việt,")}<br /><em>{t("tròn vị nhà.")}</em></h1>
+            <section className="hero-banner editorial-hero" aria-labelledby="hero-heading">
+                <Container className="editorial-hero-grid">
+                    <div className="hero-overlay">
+                        <span className="editorial-kicker">{t("Hương vị Việt")}</span>
+                        <h1 className="hero-title" id="hero-heading">{t("Bữa ngon,")}<br /><em>{t("đậm vị Việt.")}</em></h1>
                         <p className="hero-desc">{t("Chọn món Việt yêu thích, hẹn một bữa ngon cùng gia đình và bạn bè.")}</p>
                         <div className="hero-actions">
-                            <Button type="button" onClick={() => setBookingOpen(true)} variant="hero-primary">{t("Đặt bàn ngay")}</Button>
-                            <Button href="#menu" variant="hero-secondary">{t("Xem thực đơn")}</Button>
+                            <Button type="button" onClick={() => setBookingOpen(true)} variant="hero-primary">{t("Đặt bàn ngay")} <span aria-hidden="true">↗</span></Button>
+                            <Button href="#menu" variant="hero-secondary">{t("Xem thực đơn")} <span aria-hidden="true">↓</span></Button>
                         </div>
-                    </Container>
-                </div>
+                        <div className="editorial-hero-meta"><span>{t("Dùng bữa tại nhà hàng")}</span><span className="editorial-meta-dot" aria-hidden="true" /><span>{t("Đặt món mang về")}</span></div>
+                    </div>
+                    <figure className="editorial-hero-figure">
+                        <div className="editorial-hero-image">
+                            <img className="hero-photo" alt={dishName('Bò Lúc Lắc Khoai Tây', locale)} fetchPriority="high"
+                                width={960} height={720} src={`${import.meta.env.VITE_API_URL || ''}/uploads/menu-demo/bo-luc-lac-khoai-tay.jpg`} onError={handleImageError} />
+                        </div>
+                        <figcaption><span>{dishName('Bò Lúc Lắc Khoai Tây', locale)}</span></figcaption>
+                    </figure>
+                </Container>
             </section>
 
             <HomeHighlights
@@ -230,9 +234,9 @@ const HomePage = () => {
             {/* 3. MENU SECTION */}
             <section className="menu-section" id="menu">
                 <Container>
-                    <div className="text-center mb-5">
+                    <div className="editorial-menu-heading">
                         <h2 className="section-title">{t("Thực đơn hôm nay")}</h2>
-                        <div className="title-underline"></div>
+                        <p>{t("Chọn món theo khẩu vị của bạn.")}</p>
                     </div>
 
                     <div className="menu-toolbar">

@@ -51,7 +51,7 @@ function recipe(key) {
     return [ ['base',portions[key]], ['large',key==='peach'?peachLarge:{}] ]
         .flatMap(([variant,values])=>Object.entries(values).map(([name,amount])=>({name,amount,variant})));
 }
-async function seed(tx) {
+async function seed(tx,note='Culinary demo local') {
     const dishes=await tx.menu.findMany({where:{image:{startsWith:'/uploads/culinary-'}},include:{recipe:true}});
     const existing=new Map((await tx.ingredient.findMany()).map(i=>[i.name,i]));
     let created=0, added=0;
@@ -68,7 +68,7 @@ async function seed(tx) {
                 const initial=name.startsWith('Vang ')?3000:minimum*6;
                 const row=await tx.ingredient.create({data:{
                     name,unit:spec.unit,unitCost:spec.unitCost,stock:initial,minimum,
-                    moves:{create:{kind:'IN',delta:initial,unitCost:spec.unitCost,note:'Culinary demo local'}}
+                    moves:{create:{kind:'IN',delta:initial,unitCost:spec.unitCost,note}}
                 }});
                 existing.set(name,row);
                 added++;

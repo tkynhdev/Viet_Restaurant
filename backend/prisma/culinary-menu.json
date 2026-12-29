@@ -1,0 +1,110 @@
+[
+  {
+    "name": "Burrata và cà chua",
+    "image": "/uploads/culinary-burrata.webp",
+    "price": 225000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Sò điệp áp chảo",
+    "image": "/uploads/culinary-scallops.webp",
+    "price": 310000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Carpaccio củ dền",
+    "image": "/uploads/culinary-beets.webp",
+    "price": 195000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Súp kem nấm",
+    "image": "/uploads/culinary-soup.webp",
+    "price": 165000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Ribeye nướng hương thảo",
+    "image": "/uploads/culinary-ribeye.webp",
+    "price": 690000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Cá hồi áp chảo",
+    "image": "/uploads/culinary-salmon.webp",
+    "price": 395000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Risotto nấm truffle",
+    "image": "/uploads/culinary-risotto.webp",
+    "price": 345000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Ức vịt sốt anh đào",
+    "image": "/uploads/culinary-duck.webp",
+    "price": 435000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Pappardelle bò hầm",
+    "image": "/uploads/culinary-pappardelle.webp",
+    "price": 325000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Cá chẽm sốt bơ chanh",
+    "image": "/uploads/culinary-seabass.webp",
+    "price": 380000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Súp lơ nướng & đậu gà",
+    "image": "/uploads/culinary-cauliflower.webp",
+    "price": 265000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Crémeux sô-cô-la",
+    "image": "/uploads/culinary-chocolate.webp",
+    "price": 175000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Tart cam mật ong",
+    "image": "/uploads/culinary-tart.webp",
+    "price": 165000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Panna cotta vani",
+    "image": "/uploads/culinary-panna.webp",
+    "price": 145000,
+    "category": "DoAn"
+  },
+  {
+    "name": "Pinot Noir",
+    "image": "/uploads/culinary-pinot.webp",
+    "price": 215000,
+    "category": "DoUong"
+  },
+  {
+    "name": "Chardonnay",
+    "image": "/uploads/culinary-chardonnay.webp",
+    "price": 195000,
+    "category": "DoUong"
+  },
+  {
+    "name": "Trà đào lạnh",
+    "image": "/uploads/culinary-peach.webp",
+    "price": 95000,
+    "category": "DoUong"
+  },
+  {
+    "name": "Spritz bưởi hương thảo",
+    "image": "/uploads/culinary-spritz.webp",
+    "price": 115000,
+    "category": "DoUong"
+  }
+]

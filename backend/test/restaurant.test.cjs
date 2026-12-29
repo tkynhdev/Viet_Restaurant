@@ -220,6 +220,13 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         })));
         const waiting = await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
         assert.equal(waiting.approval, 'PENDING');
+        const preview=await api(ordersRoute,200,{visitToken:phoneA.token});
+        assert.equal(preview.approval.items[0].note,'DỊ ỨNG: Đậu · Ít cay');
+        assert.equal(preview.approval.items[0].name,menu.name);
+        assert.equal(preview.approval.totalPrice,menu.price*cartItems[0].quantity);
+        assert.equal(preview.bill.due,0);
+        assert.deepEqual(preview.orders,[]);
+        assert.equal((await api(ordersRoute,200,{visitToken:phoneB.token})).approval,null);
         assert.equal(await qrStock(),1000);
         await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
         await api(route, 409, { method:'POST', body, visitToken:phoneB.token });

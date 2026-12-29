@@ -258,7 +258,7 @@ export default function TableOrderPage() {
             setNotes({});
             setQuantities({});
             if (data.approval === 'PENDING') {
-                setSnapshot(previous => ({ ...previous, approval: { status: 'PENDING' }, orders: [],
+                setSnapshot(previous => ({ ...previous, approval: { status: 'PENDING', items:body.cartItems, totalPrice:pending?undefined:total }, orders: [],
                     bill: { total: 0, paid: 0, due: 0 }, pendingRequests: [] }));
                 setBottomNotice({ type: 'success', waiting: true, text: t('Đã gửi đơn. Vui lòng chờ thu ngân xác nhận.') });
             } else if (data.approval === 'REJECTED') {
@@ -348,6 +348,7 @@ export default function TableOrderPage() {
                 >
                     <ReceiptText size={16} aria-hidden="true" />
                     <span>{t("Món đã gọi & Chia tiền")}</span>
+                    {approvalStatus==='PENDING'&&<span className="qr-tab-badge">{t('Chờ duyệt')}</span>}
                     {snapshot?.orders?.length > 0 && (
                         <span className="qr-tab-badge">{snapshot.orders.length}</span>
                     )}
@@ -361,13 +362,25 @@ export default function TableOrderPage() {
             hidden={activeTab !== 'orders'}
             className="card card-body mb-4"
         >
-            <h2 id="table-orders" className="h5">{t("Món cả bàn đã gọi")}</h2>
+            <h2 id="table-orders" className="h5">{approvalStatus==='PENDING'?(locale==='vi'?'Món bạn vừa gửi':'Your request'):t("Món cả bàn đã gọi")}</h2>
             {snapshotError && <p role="alert" className="alert alert-warning">
                 {t("Chưa cập nhật được hóa đơn.")} <button type="button" className="btn btn-link p-0"
                     onClick={() => refreshSnapshot.current?.()}>{t("Thử lại")}</button>
             </p>}
             {snapshot === null && !snapshotError && <p className="mb-0 text-muted">{t("Đang tải món đã gọi…")}</p>}
-            {snapshot?.orders.length === 0 && <p className="mb-0 text-muted">{t("Bàn chưa gọi món.")}</p>}
+            {approvalStatus==='PENDING'&&<div role="status" className="qr-waiting-order">
+                <strong className="text-warning-emphasis">{t('Đơn đầu tiên đang chờ thu ngân xác nhận.')}</strong>
+                <ul className="my-2">{snapshot.approval.items?.map(item=>
+                    <li key={item.id}>{item.quantity} × {dishName(item.name??menu?.menu.find(m=>m.id===item.id)?.name,locale)||t('Món đã xóa')}
+                        {item.note&&<small className="d-block text-break">{item.note}</small>}
+                    </li>)}</ul>
+                {snapshot.approval.totalPrice!=null&&<div className="d-flex justify-content-between border-top pt-2">
+                    <span>{t('Tổng tạm tính')}</span><strong>{formatVnd(snapshot.approval.totalPrice)}</strong>
+                </div>}
+                <p className="small text-muted mb-0">{locale==='vi'?'Bạn có thể chia tiền sau khi thu ngân duyệt đơn.':'Split the bill after cashier approval.'}</p>
+            </div>}
+            {approvalStatus==='REJECTED'&&<p role="status">{t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')}</p>}
+            {!['PENDING','REJECTED'].includes(approvalStatus)&&snapshot?.orders.length === 0 && <p className="mb-0 text-muted">{t("Bàn chưa gọi món.")}</p>}
             {snapshot?.orders.map(order => <div key={order.id} className="border-top pt-2">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <strong>{t("Đơn #")}{order.id}</strong>

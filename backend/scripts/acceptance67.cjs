@@ -171,6 +171,14 @@ async function workflow(browser,account){
     }
     await order();
     await see(u,'Chờ duyệt');
+    await u.locator('#qr-tab-orders').click();
+    await see(u.locator('.qr-waiting-order'),/Phở bò/);
+    await see(u.locator('.qr-waiting-order'),/75[., ]000/);
+    await u.reload({waitUntil:'domcontentloaded'});
+    await u.locator('#qr-tab-orders').click();
+    await see(u.locator('.qr-waiting-order'),/Phở bò/);
+    assert.equal(await u.locator('#qr-panel-orders').getByText('Bàn chưa gọi món.').count(),0);
+    await u.locator('#qr-tab-menu').click();
     assert.ok(await btn(u,'Chờ duyệt').isDisabled());
     step(c);
     await click(c,'Duyệt và gửi bếp');

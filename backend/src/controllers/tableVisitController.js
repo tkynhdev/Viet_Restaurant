@@ -54,10 +54,10 @@ exports.resolveGuestVisit = async (visitId, token) => {
     return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true } });
 };
 
-function deviceApproval(tx, visitId, deviceId) {
+function deviceApproval(tx, visitId, deviceId, details = false) {
     return tx.tableGuestApproval.findFirst({
         where: { visitId, deviceId }, orderBy: { id: 'desc' },
-        select: { id: true, status: true, orderId: true }
+        select: { id: true, status: true, orderId: true, items:details, totalPrice:details }
     });
 }
 
@@ -77,7 +77,15 @@ exports.guestOrders = handle(async (req, res, id) => {
     const visit = await exports.resolveGuestVisit(req.params.visitId, req.headers['x-table-visit-token']);
     if (visit?.tableId !== id) throw new OrderError(403, 'Lượt gọi món đã hết hiệu lực.');
     const deviceId = deviceFromVisitToken(visit.id, req.headers['x-table-visit-token']);
-    const approval = await deviceApproval(prisma, visit.id, deviceId);
+    const review = await deviceApproval(prisma, visit.id, deviceId, true);
+    const approval = review && {id:review.id,status:review.status,orderId:review.orderId};
+    if (review?.status === 'PENDING') {
+        // Only the submitting device sees its pending request, separate from the shared bill.
+        const menu = await prisma.menu.findMany({where:{id:{in:review.items.map(i=>i.id)}},select:{id:true,name:true}});
+        const names = new Map(menu.map(m=>[m.id,m.name]));
+        approval.totalPrice = review.totalPrice;
+        approval.items = review.items.map(i=>({id:i.id,name:names.get(i.id),quantity:i.quantity,note:i.displayNote??i.note}));
+    }
     if (approval?.status !== 'APPROVED') {
         return res.set('Cache-Control', 'no-store').json({
             approval, orders: [], bill: { total: 0, paid: 0, due: 0 }, pendingRequests: []

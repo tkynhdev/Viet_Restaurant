@@ -178,6 +178,33 @@ export default function TableOrderPage() {
         };
     }, [apiOrigin, endpoint, storageKey, token, tokenKey, visitEnded, visitId]);
 
+    async function ensureDevice() {
+        if (token) return token;
+        const { data } = await axios.post(endpoint + '/join', { visitId }, { timeout: 12000 });
+        localStorage.setItem(tokenKey, data.token);
+        setGuestSession({ key: tokenKey, token: data.token });
+        return data.token;
+    }
+
+    async function updateGroup(action, payload) {
+        if (requestBusy) return;
+        setRequestBusy(action);
+        setRequestMessage('');
+        try {
+            const deviceToken = await ensureDevice();
+            await axios.post(endpoint + '/visits/' + visitId + '/' + action, payload, {
+                headers: { 'X-Table-Visit-Token': deviceToken }, timeout: 12000
+            });
+            setActiveTab('orders');
+            setBottomNotice(null);
+        } catch (error) {
+            setRequestMessage(t(error.response?.data?.message) || t('Chưa gửi được yêu cầu. Vui lòng thử lại.'));
+        } finally {
+            await refreshSnapshot.current?.();
+            setRequestBusy(null);
+        }
+    }
+
     async function requestService(kind) {
         setRequestBusy(kind);
         setRequestMessage('');
@@ -228,20 +255,14 @@ export default function TableOrderPage() {
 
     async function send(event) {
         event.preventDefault();
-        if (invalidNote || sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
+        if (invalidNote || requestBusy || sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
         sending.current = true;
         setBusy(true);
         setMessage('');
         setBottomNotice(null);
         const body = pending || { visitId: menu.visitId, requestId: uuid(), cartItems };
         try {
-            let deviceToken = token;
-            if (!deviceToken) {
-                const { data } = await axios.post(endpoint + '/join', { visitId }, { timeout: 12000 });
-                deviceToken = data.token;
-                localStorage.setItem(tokenKey, deviceToken);
-                setGuestSession({ key: tokenKey, token: deviceToken });
-            }
+            const deviceToken = await ensureDevice();
             sessionStorage.setItem(storageKey, JSON.stringify(body));
             setPending(body);
             const accountToken = localStorage.getItem('token');
@@ -314,11 +335,19 @@ export default function TableOrderPage() {
         </p>}
         {visitId && !visitEnded && snapshot?.approval?.status !== 'APPROVED' &&
             <p role="status" className="alert alert-info">
-                {snapshot?.approval?.status === 'PENDING'
-                    ? t('Đơn đầu tiên đang chờ thu ngân xác nhận.')
-                    : snapshot?.approval?.status === 'REJECTED'
-                        ? t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')
-                        : t('Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.')}
+                {snapshot?.approval?.joinOnly
+                    ? approvalStatus === 'PENDING'
+                        ? t('Chờ thu ngân xác nhận tham gia. Đối chiếu mã yêu cầu') + ' #' + snapshot.approval.id
+                        : t('Yêu cầu tham gia đã bị từ chối.')
+                    : approvalStatus === 'PENDING'
+                        ? t('Đơn đầu tiên đang chờ thu ngân xác nhận.')
+                        : approvalStatus === 'REJECTED'
+                            ? t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')
+                            : t('Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.')}
+                {(!token || snapshot) && approvalStatus !== 'PENDING' && !pending && <button type="button"
+                    className="btn btn-outline-primary d-block mt-2" disabled={busy || !!requestBusy}
+                    onClick={() => updateGroup('participate', {})}>{t('Yêu cầu tham gia bàn')}</button>}
+                {requestMessage && <span className="d-block">{requestMessage}</span>}
             </p>}
         {token && !visitEnded && (
             <div className="qr-tabs" role="tablist" aria-label={t("Chế độ xem tại bàn")} onKeyDown={handleTabKey}>
@@ -362,13 +391,14 @@ export default function TableOrderPage() {
             hidden={activeTab !== 'orders'}
             className="card card-body mb-4"
         >
-            <h2 id="table-orders" className="h5">{approvalStatus==='PENDING'?(locale==='vi'?'Món bạn vừa gửi':'Your request'):t("Món cả bàn đã gọi")}</h2>
+            <h2 id="table-orders" className="h5">{snapshot?.approval?.joinOnly && approvalStatus!=='APPROVED' ? t('Yêu cầu tham gia bàn') : approvalStatus==='PENDING'?(locale==='vi'?'Món bạn vừa gửi':'Your request'):t("Món cả bàn đã gọi")}</h2>
             {snapshotError && <p role="alert" className="alert alert-warning">
                 {t("Chưa cập nhật được hóa đơn.")} <button type="button" className="btn btn-link p-0"
                     onClick={() => refreshSnapshot.current?.()}>{t("Thử lại")}</button>
             </p>}
             {snapshot === null && !snapshotError && <p className="mb-0 text-muted">{t("Đang tải món đã gọi…")}</p>}
-            {approvalStatus==='PENDING'&&<div role="status" className="qr-waiting-order">
+            {snapshot?.approval?.joinOnly && approvalStatus==='PENDING' && <p>{t('Sau khi được duyệt, bạn có thể xem món, gọi thêm và chia tiền cùng bàn.')}</p>}
+            {!snapshot?.approval?.joinOnly && approvalStatus==='PENDING'&&<div role="status" className="qr-waiting-order">
                 <strong className="text-warning-emphasis">{t('Đơn đầu tiên đang chờ thu ngân xác nhận.')}</strong>
                 <ul className="my-2">{snapshot.approval.items?.map(item=>
                     <li key={item.id}>{item.quantity} × {dishName(item.name??menu?.menu.find(m=>m.id===item.id)?.name,locale)||t('Món đã xóa')}
@@ -379,8 +409,8 @@ export default function TableOrderPage() {
                 </div>}
                 <p className="small text-muted mb-0">{locale==='vi'?'Bạn có thể chia tiền sau khi thu ngân duyệt đơn.':'Split the bill after cashier approval.'}</p>
             </div>}
-            {approvalStatus==='REJECTED'&&<p role="status">{t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')}</p>}
-            {!['PENDING','REJECTED'].includes(approvalStatus)&&snapshot?.orders.length === 0 && <p className="mb-0 text-muted">{t("Bàn chưa gọi món.")}</p>}
+            {!snapshot?.approval?.joinOnly && approvalStatus==='REJECTED'&&<p role="status">{t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')}</p>}
+            {!['PENDING','REJECTED'].includes(approvalStatus)&&snapshot?.orders.length === 0 && <p className="mb-0 text-muted">{approvalStatus==='APPROVED'?t('Bàn chưa gọi món.'):t('Chưa có quyền xem hóa đơn của bàn.')}</p>}
             {snapshot?.orders.map(order => <div key={order.id} className="border-top pt-2">
                 <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <strong>{t("Đơn #")}{order.id}</strong>
@@ -405,7 +435,8 @@ export default function TableOrderPage() {
                     })}
                 </div>
                 {snapshot.bill.due > 0 && <div hidden={snapshotError}>
-                    <TableBillSplit key={visitId} bill={snapshot.bill} lines={lines} />
+                    <TableBillSplit key={snapshot.revision} bill={snapshot.bill} lines={lines} shared={snapshot.split}
+                        busy={!!requestBusy} onShare={plan => updateGroup('split', {revision:snapshot.revision, plan})} />
                 </div>}
                 {requestMessage && <p role="status" className="alert alert-info py-2 px-3 mt-3 mb-0 small">{requestMessage}</p>}
             </>}
@@ -527,7 +558,7 @@ export default function TableOrderPage() {
                         event.currentTarget.form.scrollIntoView();
                     }}><ShoppingBag size={20} aria-hidden="true" /><span>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</span></button>
                     <div className="qr-total" aria-live="polite"><span>{t('Tạm tính')}</span><strong>{formatVnd(total)}</strong></div>
-                    <button className="btn btn-primary" disabled={invalidNote || busy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
+                    <button className="btn btn-primary" disabled={invalidNote || busy || !!requestBusy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
                         {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : t('Gửi món')}
                     </button>
                 </div>

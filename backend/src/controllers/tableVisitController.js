@@ -51,7 +51,7 @@ exports.join = handle(async (req, res, id) => {
 
 exports.resolveGuestVisit = async (visitId, token) => {
     if (typeof visitId !== 'string' || !uuid.test(visitId) || !deviceFromVisitToken(visitId, token)) return null;
-    return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true } });
+    return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true, sharedSplit: true } });
 };
 
 function deviceApproval(tx, visitId, deviceId, details = false) {
@@ -72,6 +72,83 @@ function paidAmount(order) {
     return order.payments.reduce((sum, receipt) => sum + receipt.amount, 0);
 }
 
+// The split is a proposal. Only checkout can record receipts.
+function billState(visit, orders) {
+    const open = orders.filter(o => o.orderStatus !== 'FAILED' && o.totalPrice > paidAmount(o));
+    const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+    const billKey = digest([visit.id, visit.tableId, open.map(o => [
+        o.id, o.totalPrice, paidAmount(o), o.items.map(i => [i.id, i.quantity, i.price])
+    ])]);
+    const saved = visit.sharedSplit;
+    return {
+        open, billKey, revision: digest([billKey, saved?.version]),
+        split: saved?.billKey === billKey ? saved.plan : null
+    };
+}
+
+function validatePlan(plan, open) {
+    if (plan === null) return null;
+    const { mode, people, allocations } = plan || {};
+    if (!Number.isInteger(people) || people < 2 || people > 20)
+        throw new OrderError(400, 'Chọn từ 2 đến 20 người.');
+    if (mode === 'even') return { mode, people };
+    const lines = open.flatMap(o => o.items.length
+        ? o.items.map(i => ['item-' + i.id, i.quantity]) : [['order-' + o.id, 1]]);
+    if (mode !== 'items' || !allocations || Array.isArray(allocations) ||
+        Object.keys(allocations).length !== lines.length || !lines.every(([key, quantity]) => {
+            const counts = allocations[key];
+            return Array.isArray(counts) && counts.length === people &&
+                counts.every(n => Number.isSafeInteger(n) && n >= 0 && n <= quantity) &&
+                counts.reduce((sum, n) => sum + n, 0) === quantity;
+        })) throw new OrderError(400, 'Vui lòng chia đủ số phần của từng món.');
+    return { mode, people, allocations };
+}
+
+function guestAction(action) {
+    return handle(async (req, res, id) => {
+        if (!validTableCode(id, req.params.code)) throw new OrderError(404, 'Mã QR không hợp lệ.');
+        const { visitId } = req.params;
+        const device = uuid.test(visitId) && deviceFromVisitToken(visitId, req.headers['x-table-visit-token']);
+        if (!device) throw new OrderError(403, 'Phiên gọi món không hợp lệ.');
+        const result = await prisma.$transaction(async tx => {
+            const table = await lockTable(tx, id);
+            const visit = await activeVisit(tx, id);
+            if (visit?.id !== visitId || table.status !== 'OCCUPIED') throw new OrderError(409, 'Lượt phục vụ đã kết thúc.');
+            const review = await deviceApproval(tx, visitId, device, true);
+            return action(tx, visit, device, review, req.body);
+        }, { isolationLevel: 'ReadCommitted' });
+        if (result.changed) notifyServiceRequest(req.app.get('socketio'), visitId);
+        res.status(result.status).json(result.data);
+    });
+}
+
+// An empty request is membership only. The normal QR cart schema requires at least one dish.
+exports.participate = guestAction(async (tx, visit, deviceId, review) => {
+    if (review?.status === 'PENDING' && !review.items.length)
+        return { status: 202, data: { id: review.id } };
+    if (review && review.status !== 'REJECTED') throw new OrderError(409, 'Yêu cầu đã được ghi nhận.');
+    const visitId = visit.id;
+    if (await tx.tableGuestApproval.count({ where: { visitId, status: 'PENDING' } }) >= 12)
+        throw new OrderError(429, 'Bàn có nhiều yêu cầu chờ. Vui lòng báo thu ngân.');
+    const row = await tx.tableGuestApproval.create({ data: {
+        visitId, deviceId, requestId: randomUUID(), requestHash: createHash('sha256').update('join').digest('hex'),
+        items: [], totalPrice: 0
+    } });
+    return { status: 202, changed: true, data: { id: row.id } };
+});
+
+exports.shareSplit = guestAction(async (tx, visit, device, review, body) => {
+    if (review?.status !== 'APPROVED') throw new OrderError(403, 'Cần thu ngân duyệt tham gia bàn.');
+    const { revision, open, billKey } = billState(visit, await visitOrders(tx, visit.id));
+    if (!open.length || body?.revision !== revision)
+        throw new OrderError(409, 'Hóa đơn hoặc cách chia đã thay đổi. Hãy kiểm tra lại.');
+    const plan = validatePlan(body.plan, open);
+    await tx.tableVisit.update({ where: { id: visit.id }, data: {
+        sharedSplit: { billKey, version: randomUUID(), plan }
+    } });
+    return { status: 200, changed: true, data: { split: plan } };
+});
+
 exports.guestOrders = handle(async (req, res, id) => {
     if (!validTableCode(id, req.params.code)) throw new OrderError(404, 'Mã QR không hợp lệ.');
     const visit = await exports.resolveGuestVisit(req.params.visitId, req.headers['x-table-visit-token']);
@@ -79,7 +156,8 @@ exports.guestOrders = handle(async (req, res, id) => {
     const deviceId = deviceFromVisitToken(visit.id, req.headers['x-table-visit-token']);
     const review = await deviceApproval(prisma, visit.id, deviceId, true);
     const approval = review && {id:review.id,status:review.status,orderId:review.orderId};
-    if (review?.status === 'PENDING') {
+    if (review && review.items.length === 0) approval.joinOnly = true;
+    if (review?.status === 'PENDING' && !approval.joinOnly) {
         // Only the submitting device sees its pending request, separate from the shared bill.
         const menu = await prisma.menu.findMany({where:{id:{in:review.items.map(i=>i.id)}},select:{id:true,name:true}});
         const names = new Map(menu.map(m=>[m.id,m.name]));
@@ -98,6 +176,7 @@ exports.guestOrders = handle(async (req, res, id) => {
             id: true, note: true, quantity: true, price: true, menu: { select: { name: true } }
         } } }
     });
+    const { revision, split } = billState(visit, orders);
     const wait = await kitchenWait(prisma);
     const bill = orders.reduce((totals, order) => {
         if (order.orderStatus !== 'FAILED') {
@@ -110,7 +189,7 @@ exports.guestOrders = handle(async (req, res, id) => {
         where: { visitId: visit.id, resolvedAt: null }, select: { kind: true }
     });
     res.set('Cache-Control', 'no-store').json({
-        approval, waitMinutes:wait.next, fallback:wait.fallback,
+        approval, revision, split, waitMinutes:wait.next, fallback:wait.fallback,
         orders: orders.map(order => {
             const { payments, ...publicOrder } = order;
             return { ...publicOrder, waitMinutes:wait.remaining.get(order.id), paidAmount: paidAmount(order) };
@@ -251,7 +330,7 @@ exports.pendingApprovals = handle(async (req, res) => {
     const menu = await prisma.menu.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } });
     const names = new Map(menu.map(item => [item.id, item.name]));
     res.set('Cache-Control', 'no-store').json(queue.map(row => ({
-        ...row, items: row.items.map(item => ({ ...item, note: item.displayNote ?? item.note, name: names.get(item.id) || 'Món đã xóa' }))
+        ...row, joinOnly: !row.items.length, items: row.items.map(item => ({ ...item, note: item.displayNote ?? item.note, name: names.get(item.id) || 'Món đã xóa' }))
     })));
 });
 
@@ -270,7 +349,7 @@ exports.decideApproval = handle(async (req, res, id) => {
         if (review.status === status) return { visitId: review.visitId, orderId: review.orderId, created: false };
         if (review.status !== 'PENDING') throw new OrderError(409, 'Yêu cầu đã được xử lý.');
         let orderId = null;
-        if (approve) {
+        if (approve && review.items.length) {
             const { totalPrice, orderItems } = await quoteCart(tx, review.items, customize);
             if (totalPrice !== review.totalPrice) throw new OrderError(409, 'Giá món đã thay đổi. Hãy từ chối và nhờ khách gửi lại.');
             const order = await createStockOrder(tx, {
@@ -291,7 +370,7 @@ exports.decideApproval = handle(async (req, res, id) => {
 function visitOrders(tx, tableVisitId) {
     return tx.order.findMany({ where: { tableVisitId }, orderBy: { id: 'asc' }, select: {
         payments: receipts, id: true, totalPrice: true, discount: true, voucherCode: true, orderStatus: true, paymentStatus: true, paymentMethod: true,
-        items: { select: { id: true, note: true, quantity: true, price: true, menu: { select: { name: true } } } }
+        items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, price: true, menu: { select: { name: true } } } }
     } });
 }
 

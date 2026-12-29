@@ -37,6 +37,8 @@ router.post('/:id/visit/checkout', verifyOperations, cashierOnly, visits.checkou
 router.get('/qr-approvals', verifyOperations, cashierOnly, queueLimit, visits.pendingApprovals);
 router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, cashierOnly, visits.decideApproval);
 router.post('/:id/qr/:code/join', guestLimit(20), visits.join);
+router.post('/:id/qr/:code/visits/:visitId/participate', guestLimit(20), visits.participate);
+router.post('/:id/qr/:code/visits/:visitId/split', guestLimit(30), visits.shareSplit);
 router.post('/:id/qr/:code/visits/:visitId/requests', guestLimit(12), visits.requestService);
 router.get('/:id/qr/:code/visits/:visitId/orders', guestLimit(240), visits.guestOrders);
 router.get('/:id/qr/:code', guestLimit(240), visits.menu);

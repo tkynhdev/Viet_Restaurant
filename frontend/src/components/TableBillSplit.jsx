@@ -3,10 +3,10 @@ import { useId, useState } from 'react';
 import { formatVnd } from '../utils/tableOrder';
 import { splitByItems, splitEvenly } from '../utils/splitBill';
 
-export default function TableBillSplit({ bill, lines }) {
-    const [mode, setMode] = useState('even');
-    const [people, setPeople] = useState(2);
-    const [allocations, setAllocations] = useState({});
+export default function TableBillSplit({ bill, lines, shared, busy, onShare }) {
+    const [mode, setMode] = useState(shared?.mode ?? 'even');
+    const [people, setPeople] = useState(shared?.people ?? 2);
+    const [allocations, setAllocations] = useState(shared?.allocations ?? {});
     const peopleId = useId();
     const modeId = useId();
     const peopleList = Array.from({ length: people }, (_, index) => index);
@@ -22,8 +22,8 @@ export default function TableBillSplit({ bill, lines }) {
         });
     }
 
-    return <details className="mt-3 border rounded p-3">
-        <summary className="fw-semibold">{t("Chia hóa đơn")}</summary>
+    return <details open={!!shared} className="mt-3 border rounded p-3">
+        <summary className="fw-semibold">{t("Chia hóa đơn")} {shared && <span className="small" aria-live="polite"> · {t('Cả bàn đang chia cho')} {shared.people} {t('người')}</span>}</summary>
         <p className="small text-muted mt-2">Chia {formatVnd(bill.due)} {t("còn phải trả. Thu ngân xác nhận thanh toán tại quầy.")}</p>
         <div className="row g-2 mb-3">
             <div className="col-6">
@@ -70,5 +70,11 @@ export default function TableBillSplit({ bill, lines }) {
                 <span>{t("Người")} {person + 1}</span><strong>{formatVnd(amount)}</strong>
             </li>)}
         </ul>
+        {onShare && <div className="d-flex flex-wrap gap-2 mt-3">
+            <button type="button" className="btn btn-primary" disabled={busy || (mode === 'items' && itemSplit.unassignedQuantity > 0)}
+                onClick={() => onShare({mode, people, ...(mode === 'items' && {allocations})})}>{t('Chia sẻ với bàn')}</button>
+            {shared && <button type="button" className="btn btn-outline-danger" disabled={busy}
+                onClick={() => onShare(null)}>{t('Xóa cách chia chung')}</button>}
+        </div>}
     </details>;
 }

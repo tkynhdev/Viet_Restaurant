@@ -194,6 +194,7 @@ model NotificationRead {
 }
 
 model TableVisit {
+  sharedSplit Json?
   guestCount Int @default(1)
   booking Reservation?
   id String @id @default(uuid())

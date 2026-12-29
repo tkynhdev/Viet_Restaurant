@@ -185,6 +185,24 @@ async function workflow(browser,account){
     step(k);
     await btn(k,'Bắt đầu nấu').first().waitFor();
     console.log('QR first approval to kitchen OK');
+    const companion=await browser.newPage({viewport:{width:360,height:800}});
+    await companion.goto(qr,{waitUntil:'domcontentloaded'});
+    await click(companion,'Yêu cầu tham gia bàn');
+    await see(companion,/Đối chiếu mã yêu cầu #/);
+    assert.equal(await companion.locator('#qr-panel-orders details').count(),0);
+    await click(c,'Duyệt tham gia');
+    await see(companion.locator('#qr-panel-orders'),/75[., ]000/);
+    await companion.locator('#qr-panel-orders details summary').click();
+    await companion.locator('#qr-panel-orders details select').last().selectOption('3');
+    await click(companion,'Chia sẻ với bàn');
+    await u.locator('#qr-tab-orders').click();
+    await see(u.locator('#qr-panel-orders details'),/25[., ]000/);
+    await companion.reload();
+    await companion.locator('#qr-tab-orders').click();
+    await see(companion.locator('#qr-panel-orders details'),/25[., ]000/);
+    await u.locator('#qr-tab-menu').click();
+    console.log('Second device, join approval, shared split and reload OK');
+
     step(c);
     await openVisit();
     await see(modal(c),/75[., ]000/);
@@ -196,6 +214,8 @@ async function workflow(browser,account){
     await order();
     step(k);
     await k.locator('.kitchen-ticket').nth(1).waitFor();
+    await companion.locator('#qr-panel-orders details[open]').waitFor({state:'hidden'});
+    await companion.close();
     assert.equal(await k.locator('.kitchen-ticket').filter({hasText:'Phở bò'}).count(),2);
     for(let i=0;i<2;i++){
         await btn(k,'Bắt đầu nấu').first().click();

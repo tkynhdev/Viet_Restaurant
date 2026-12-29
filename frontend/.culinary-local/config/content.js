@@ -1,0 +1,53 @@
+window.restaurantContent = {
+  rooms: [
+    { id: 'dining', name: 'Sảnh chính', photo: 'restaurant/dining-room.webp', size: '2–48 khách',
+      detail: 'Sảnh cửa vòm với ghế nhung màu rượu vang, bàn đôi bên cửa sổ và chỗ ngồi cho nhóm.' },
+    { id: 'private', name: 'Phòng tiệc riêng', photo: 'restaurant/private-room.webp', size: '8–18 khách',
+      detail: 'Bàn dài dành cho tiệc gia đình, bữa tối cùng đối tác và các dịp kỷ niệm.' },
+    { id: 'terrace', name: 'Sân vườn', photo: 'restaurant/terrace.webp', size: '2–20 khách',
+      detail: 'Bàn ngoài trời bên hiên nhà, có đèn dây và cây xanh. Chỗ ngồi tùy thời tiết.' },
+  ],
+  gallery: [
+    { name: 'Sảnh chính', type: 'rooms', photo: 'restaurant/dining-room.webp' },
+    { name: 'Sân vườn lúc chạng vạng', type: 'rooms', photo: 'restaurant/terrace.webp' },
+    { name: 'Phòng tiệc riêng', type: 'rooms', photo: 'restaurant/private-room.webp' },
+    { name: 'Bàn tối cho hai người', type: 'rooms', photo: 'restaurant/table.webp' },
+    { name: 'Bếp trưởng Linh Nguyễn', type: 'kitchen', photo: 'restaurant/chef.webp' },
+    { name: 'Ribeye nướng hương thảo', type: 'kitchen', photo: 'menu/category-mains.webp' },
+    { name: 'Burrata và cà chua', type: 'kitchen', photo: 'menu/category-starters.webp' },
+    { name: 'Tart cam mật ong', type: 'kitchen', photo: 'menu/tart.webp' },
+  ],
+  events: [
+    { id: 'private', name: 'Tiệc riêng', photo: 'restaurant/private-room.webp', size: '8–18 khách',
+      detail: 'Phòng riêng, thực đơn chung theo bàn và lựa chọn đồ uống theo món.' },
+    { id: 'garden', name: 'Tiệc sân vườn', photo: 'restaurant/terrace.webp', size: '6–20 khách',
+      detail: 'Set menu ngoài trời bên hiên. Sảnh trong nhà là phương án dự phòng khi trời mưa.' },
+    { id: 'exclusive', name: 'Đặt trọn không gian', photo: 'restaurant/dining-room.webp', size: '22–48 khách',
+      detail: 'Dành cho tiệc công ty và các dịp kỷ niệm, với phương án bố trí bàn riêng.' },
+    { id: 'catering', name: 'Catering tận nơi', photo: 'restaurant/table.webp', size: '15–80 khách',
+      detail: 'Tiệc tại địa điểm của bạn, với lựa chọn món dùng chung, đồ uống và phương án phục vụ theo yêu cầu.' },
+  ],
+  articles: [
+    { id: 'thuc-don-theo-mua', category: 'Trong bếp', date: '2026-11-18', name: 'Mùa mới trên bàn ăn', photo: 'menu/category-starters.webp',
+      summary: 'Bếp trưởng Linh bắt đầu thực đơn mới từ cà chua chín, rau thơm và những món có vị thanh.',
+      sections: [
+        ['Bắt đầu từ cà chua', 'Cà chua nhiều màu có vị khác nhau. Loại vàng ngọt, loại đỏ đậm vị hơn. Bếp dùng cả hai để đĩa burrata có độ chua, vị ngọt và vị béo vừa đủ.'],
+        ['Rau thơm vào sau cùng', 'Húng quế và dầu ô liu được thêm ngay trước khi mang món ra bàn. Khi dùng cùng burrata, hương lá tươi cân bằng phần kem của phô mai.'],
+        ['Gọi một bữa theo mùa', 'Thử bắt đầu với burrata, chọn cá chẽm hoặc súp lơ nướng cho món chính, rồi kết với tart cam mật ong.'],
+      ] },
+    { id: 'ruou-vang-theo-mon', category: 'Rượu vang', date: '2026-11-24', name: 'Chọn một ly vang cho bữa tối', photo: 'menu/category-wine.webp',
+      summary: 'Hai gợi ý ghép vang theo ly, từ cá chẽm sốt bơ chanh đến ức vịt sốt anh đào.',
+      sections: [
+        ['Chardonnay và cá chẽm', 'Trong thực đơn mẫu, Chardonnay có hương táo và cam chanh. Vị tươi của ly vang đi cùng sốt beurre blanc và chanh vàng trong đĩa cá.'],
+        ['Pinot Noir và ức vịt', 'Hương anh đào của Pinot Noir nối với phần sốt trên đĩa ức vịt. Nếu cả bàn gọi khác món, vang theo ly giúp mỗi người chọn một cách dùng riêng.'],
+        ['Một lựa chọn không cồn', 'Spritz bưởi hương thảo có vị chua nhẹ và hậu thơm. Thử dùng cùng burrata hoặc cá hồi áp chảo.'],
+      ] },
+    { id: 'mot-bua-tiec-rieng', category: 'Trải nghiệm', date: '2026-12-02', name: 'Một bữa tối bên bàn dài', photo: 'restaurant/private-room.webp',
+      summary: 'Gợi ý chuẩn bị một bữa tiệc riêng, từ số ghế, thời gian đến cách chọn thực đơn chung.',
+      sections: [
+        ['Chốt số khách trước', 'Phòng riêng có thể bố trí cho 8–18 khách. Số người, giờ bắt đầu và dịp gặp mặt là ba thông tin giúp lên sơ đồ bàn và nhịp phục vụ.'],
+        ['Chọn nhịp cho bữa tối', 'Với tiệc gia đình, các món khai vị dùng chung tạo thời gian để trò chuyện. Món chính có thể chọn trước để bếp chuẩn bị món chay hoặc phần riêng khi cần.'],
+        ['Gửi lưu ý cùng yêu cầu', 'Hãy ghi chú về dị ứng, trẻ nhỏ hoặc nhu cầu tiếp cận. Những chi tiết này giúp chuẩn bị chỗ ngồi và trao đổi thực đơn trước buổi tiệc.'],
+      ] },
+  ],
+};

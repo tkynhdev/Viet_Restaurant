@@ -89,15 +89,29 @@ const io = new Server(server, {
 
 app.set('socketio', io);
 
-// --- MIDDLEWARES ---
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+    res.set('X-Content-Type-Options', 'nosniff');
+    if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
+    next();
+});
+const health=require('./utils/systemHealth');
+const metrics=health.createMetrics();
+app.use('/api',metrics.observe);
 app.use(cors({
     origin: frontendOrigin,
     credentials: true
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-morgan.token('url', req => (req.originalUrl || req.url).replace(/(\/api\/tables\/\d+\/qr\/)[^/?]+/, '$1[hidden]'));
+morgan.token('url', req => req.path.replace(/(\/api\/tables\/\d+\/qr\/)[^/?]+/, '$1[hidden]'));
 app.use(morgan('dev'));
+app.use((err, req, res, next) => {
+    if (err.type === 'entity.parse.failed' || err.type === 'entity.too.large') {
+        return res.status(err.status).json({ message: 'Dữ liệu không hợp lệ hoặc quá lớn.' });
+    }
+    next(err);
+});
 app.get('/api/payment/vnpay_ipn', require('./controllers/paymentController').vnpayIpn);
 app.use('/api', limiter); // Áp dụng rate limit chung cho API
 
@@ -105,6 +119,43 @@ app.use('/api', limiter); // Áp dụng rate limit chung cho API
 app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 // --- ROUTES ---
+async function activeAlerts(req){
+    const local=production?null:require('./routes/backupRoutes').healthSnapshot(req);
+    return require('./utils/adminNotifications').notifications(require('./db'),local,metrics.snapshot().recent);
+}
+app.get('/api/admin/notifications',require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
+    try{
+        const alerts=await activeAlerts(req);
+        const store=require('./db').notificationRead;
+        const userId=req.user.id;
+        const saved=await store.findMany({where:{userId},select:{alertKey:true,readAt:true}});
+        const active=new Set(alerts.map(a=>a.key));
+        const stale=saved.filter(r=>!active.has(r.alertKey) &&
+            (!/^(backup|disk)/.test(r.alertKey)||Date.now()-r.readAt.getTime()>86400000));
+        if(stale.length)await store.deleteMany({where:{userId,alertKey:{in:stale.map(r=>r.alertKey)}}});
+        res.set('Cache-Control','no-store').json({alerts,seen:saved.map(r=>r.alertKey).filter(k=>active.has(k))});
+    }catch{res.status(503).json({code:'NOTIFICATIONS_UNAVAILABLE'});}
+});
+app.put('/api/admin/notifications/read',require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
+    try{
+        const keys=req.body?.keys;
+        if(!Array.isArray(keys)||!keys.length||keys.length>500||keys.some(k=>typeof k!=='string'||k.length>191))
+            return res.status(400).json({code:'INVALID_ALERT_KEYS'});
+        const requested=new Set(keys);
+        const data=(await activeAlerts(req)).filter(a=>requested.has(a.key))
+            .map(a=>({userId:req.user.id,alertKey:a.key}));
+        if(data.length)await require('./db').notificationRead.createMany({data,skipDuplicates:true});
+        res.sendStatus(204);
+    }catch{res.status(503).json({code:'NOTIFICATIONS_UNAVAILABLE'});}
+});
+app.get('/api/admin/health',(req,res,next)=>{
+    res.locals.healthCheck=true;
+    next();
+},require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
+    const database=await health.probe(require('./db'));
+    const local=production?null:require('./routes/backupRoutes').healthSnapshot(req);
+    res.json({checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
+});
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/shifts', require('./routes/cashShiftRoutes'));
@@ -112,6 +163,7 @@ app.use('/api/dish-report', require('./routes/dishReport'));
 app.use('/api/waitlist', require('./routes/waitlist'));
 app.use('/api/loyalty', require('./routes/loyalty'));
 app.use('/api/activity', require('./routes/activityRoutes'));
+if(!production)app.use('/api/backups',require('./routes/backupRoutes'));
 app.use('/api/inventory', require('./routes/inventoryRoutes'));
 app.use('/api/vouchers', require('./routes/voucherRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
@@ -168,7 +220,8 @@ io.on('connection', async socket => {
     socket.once('disconnect', () => clearTimeout(expiry));
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, process.env.DEMO_66==='1'?'127.0.0.1':undefined, () => {
+    if(!production)require('./routes/backupRoutes').startSchedule(server);
     console.log(`-----------------------------------------------`);
     console.log(` Server đang chạy tại: http://localhost:${PORT}`);
     console.log(` Socket.IO đang lắng nghe...`);

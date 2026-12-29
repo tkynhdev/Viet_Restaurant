@@ -5,6 +5,8 @@ RUN npm ci
 COPY index.html vite.config.js ./
 COPY public ./public
 COPY src ./src
+COPY culinary ./culinary
+COPY .culinary-local ./.culinary-local
 ARG VITE_API_URL
 RUN node -e "const url = new URL(process.env.VITE_API_URL); if (url.protocol !== 'https:' || url.origin !== process.env.VITE_API_URL) throw Error('Expected HTTPS API origin')" && npm run build
 

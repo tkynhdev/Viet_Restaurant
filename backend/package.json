@@ -7,7 +7,12 @@
     "seed": "node prisma/seed.js"
   },
   "scripts": {
-    "test": "node --test test/detailedRecipes.test.cjs test/restaurant.test.cjs test/kitchenWait.test.cjs",
+    "test:ui67": "node scripts/acceptance67.cjs",
+    "demo:66": "node scripts/rehearse66.cjs",
+    "backup:local": "node scripts/local-backup.cjs backup",
+    "backup:verify": "node scripts/local-backup.cjs verify",
+    "backup:restore": "node scripts/local-backup.cjs restore",
+    "test": "node --test test/localBackup.test.cjs test/adminNotifications.test.cjs test/systemHealth.test.cjs test/detailedRecipes.test.cjs test/restaurant.test.cjs test/kitchenWait.test.cjs test/culinaryRecipes.test.cjs",
     "dev": "nodemon src/app.js",
     "start": "node src/app.js"
   },

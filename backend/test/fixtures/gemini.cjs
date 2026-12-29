@@ -3,7 +3,11 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 GoogleGenerativeAI.prototype.getGenerativeModel = function () {
     return {
         async generateContent(prompt) {
-            return { response: { text: () => JSON.stringify({ prompt }) } };
+            return { response: { text: () => JSON.stringify({
+                trend_analysis: prompt,
+                forecast: { revenue_tomorrow: 0, order_count_tomorrow: 0, reasoning: 'test' },
+                inventory_advice: { action: 'test', details: 'test' }, alert: null
+            }) } };
         },
         startChat() {
             return {

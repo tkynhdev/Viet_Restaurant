@@ -1,3 +1,5 @@
+import {getCurrentUser} from '../utils/savedState';
+import ScrollableTable from '../components/ScrollableTable';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import { Alert, Button, Container, Form, Modal, Table } from 'react-bootstrap';
@@ -15,6 +17,21 @@ export default function CashShiftPage() {
     const tr = (vi,en) => lang === 'vi' ? vi : en;
     const date = value => new Date(value).toLocaleString(lang==='vi'?'vi-VN':'en-GB',{timeZone:'Asia/Ho_Chi_Minh'});
     const [data,setData] = useState(null);
+    const [filters,setFilters]=useState({page:1});
+    function filter(key,value){
+        setFilters(prev=>({...prev,page:1,[key]:value||undefined}));
+        refresh();
+    }
+    async function download(){
+        try{
+            const response=await axios.get(url+'/outside.xlsx',{...auth(),params:filters,responseType:'blob'});
+            const link=document.createElement('a');
+            link.href=URL.createObjectURL(response.data);
+            link.download='thu-ngoai-ca.xlsx';
+            link.click();
+            setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+        }catch{setError(tr('Không xuất được Excel. Kiểm tra bộ lọc và giới hạn 10.000 dòng.','Check filters and 10,000 row export limit.'));}
+    }
     const [version,setVersion] = useState(0);
     const [busy,setBusy] = useState(true);
     const [error,setError] = useState('');
@@ -37,12 +54,12 @@ export default function CashShiftPage() {
     };
     useEffect(()=>{
         const controller = new AbortController();
-        axios.get(url,{...auth(),signal:controller.signal,timeout:12000})
-            .then(res=>setData(res.data))
+        axios.get(url,{...auth(),params:filters,signal:controller.signal,timeout:12000})
+            .then(res=>{if(!controller.signal.aborted)setData(res.data);})
             .catch(err=>{if(!controller.signal.aborted)setError(err.response?.data?.message || 'Không xử lý được ca thu ngân.');})
             .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
         return ()=>controller.abort();
-    },[version]);
+    },[version,filters]);
     async function submit(event) {
         event.preventDefault();
         if (busy) return;
@@ -90,8 +107,31 @@ export default function CashShiftPage() {
                     </details>
                 </>}
             </section>}
+            {data?.outside&&<details className="mb-4 bg-white border rounded p-3">
+                <summary>{tr('Thu ngoài ca','Outside shifts')} · {data.outside.count} · {money(data.outside.total)}</summary>
+                <div className="d-flex flex-wrap gap-2 my-3 align-items-end">
+                    {[['from',tr('Từ ngày','From')],['to',tr('Đến ngày','To')]].map(([key,label])=>
+                        <label key={key}>{label}<Form.Control type="date" value={filters[key]||''} onChange={e=>filter(key,e.target.value)}/></label>)}
+                    {getCurrentUser()?.role==='ADMIN'&&<label>{tr('Mã nhân viên','Staff ID')}
+                        <Form.Control type="number" min="1" value={filters.staff||''} onChange={e=>filter('staff',e.target.value)}/></label>}
+                    <label>{tr('Hình thức','Method')}<Form.Select value={filters.method||''} onChange={e=>filter('method',e.target.value)}>
+                        <option value="">{tr('Tất cả','All')}</option>
+                        {['CASH','BANK','MOMO'].map(m=><option key={m} value={m}>{methods[m]}</option>)}
+                    </Form.Select></label>
+                    <Button variant="outline-primary" disabled={busy||!!error||!data.outside.count} onClick={download}>{tr('Xuất Excel','Export Excel')}</Button>
+                </div>
+                <ScrollableTable label={tr('Thu ngoài ca','Outside shifts')}>
+                    <thead><tr>{[tr('Thời gian','Time'),tr('Đơn','Order'),tr('Mã nhân viên','Staff ID'),tr('Hình thức','Method'),tr('Số tiền','Amount')].map(h=><th key={h}>{h}</th>)}</tr></thead>
+                    <tbody>{data.outside.rows.map(p=><tr key={p.id}><td>{date(p.createdAt)}</td><td>#{p.orderId}</td><td>{p.cashierId??'—'}</td><td>{methods[p.bankCode]||p.bankCode}</td><td>{money(p.amount)}</td></tr>)}</tbody>
+                </ScrollableTable>
+                {filters.page>1||data.outside.count>30?<div className="d-flex gap-2 align-items-center">
+                    <Button disabled={busy||filters.page===1} onClick={()=>filter('page',filters.page-1)}>‹</Button>
+                    {filters.page} / {Math.max(1,Math.ceil(data.outside.count/30))}
+                    <Button disabled={busy||filters.page*30>=data.outside.count} onClick={()=>filter('page',filters.page+1)}>›</Button>
+                </div>:null}
+            </details>}
             <h2 className="h5">{tr('30 ca gần nhất','Latest 30 shifts')}</h2>
-            <Table responsive className="bg-white align-middle">
+            <ScrollableTable label={tr('30 ca gần nhất','Latest 30 shifts')} className="bg-white align-middle">
                 <thead><tr>{[t('Thu ngân'),start,close,opening,expected,counted,difference,t('Ghi chú')].map(h=><th key={h}>{h}</th>)}</tr></thead>
                 <tbody>{history.map(row=><tr key={row.id}>
                     <td>#{row.id} · {row.cashier.username}</td><td>{date(row.openedAt)}</td>
@@ -100,7 +140,7 @@ export default function CashShiftPage() {
                     <td>{row.closedAt?money(row.countedCash):'—'}</td>
                     <td className={row.difference?'text-danger fw-bold':''}>{row.closedAt?money(row.difference):'—'}</td><td className="text-break">{row.note}</td>
                 </tr>)}</tbody>
-            </Table>
+            </ScrollableTable>
         </Container>
         <Modal centered show={modal} onHide={()=>!busy && setModal(false)}>
             <Form onSubmit={submit}>

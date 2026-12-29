@@ -9,7 +9,7 @@ WORKDIR /app
 COPY package*.json ./
 
 # Cài thư viện
-RUN npm install
+RUN npm ci --include=dev
 
 # Copy source code
 COPY . .

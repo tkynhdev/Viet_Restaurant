@@ -1,3 +1,4 @@
+import PayrollPanel from './PayrollPanel';
 import { t, useLocale } from '../locale';
 import { useEffect, useState } from 'react';
 import { Button, Container, Form, Table } from 'react-bootstrap';
@@ -11,7 +12,9 @@ const timeZone = 'Asia/Ho_Chi_Minh';
 const formatTime = value => value ? new Date(value).toLocaleString('vi-VN', { timeZone }) : '—';
 
 export default function AdminTimekeepingPage() {
-    useLocale();
+    const locale=useLocale();
+    const [payroll,setPayroll]=useState(false);
+    const [revision,setRevision]=useState(0);
     const [period, setPeriod] = useState(() => new Intl.DateTimeFormat('sv-SE', {
         timeZone, year: 'numeric', month: '2-digit'
     }).format(new Date()));
@@ -43,8 +46,9 @@ export default function AdminTimekeepingPage() {
         };
         void load();
         const socket = createAuthenticatedSocket();
-        socket.on('connect', load);
-        socket.on('new_checkin', load);
+        const sync=()=>{ setRevision(v=>v+1); void load(); };
+        socket.on('connect', sync);
+        socket.on('new_checkin', sync);
         socket.connect();
         return () => { controller.abort(); socket.disconnect(); };
     }, [period, reload,page,employee,missingOnly]);
@@ -58,6 +62,9 @@ export default function AdminTimekeepingPage() {
         <MyNavbar />
         <Container className="management timekeeping">
             <ManagementHeader title={t("Chấm công nhân viên")} stats={stats}>
+                <Button variant="outline-primary" aria-pressed={payroll} onClick={()=>setPayroll(v=>!v)}>
+                    {payroll?(locale==='vi'?'Xem chấm công':'Attendance'):(locale==='vi'?'Phân ca & bảng lương':'Shifts & payroll')}
+                </Button>
                 <Button type="button" onClick={() => setReload(value => value + 1)}>{t("Làm mới")}</Button>
             </ManagementHeader>
             <div className="management-filters timekeeping-filters">
@@ -67,18 +74,21 @@ export default function AdminTimekeepingPage() {
                         setData(null); setError(''); setEmployee(''); setPage(1); setPeriod(event.target.value);
                     }} />
                 </Form.Group>
-                <Form.Group controlId="attendance-employee" className="timekeeping-filter-field">
+                <Form.Group hidden={payroll} controlId="attendance-employee" className="timekeeping-filter-field">
                     <Form.Label>{t("Nhân viên")}</Form.Label>
                     <Form.Select value={employee} disabled={!data} onChange={event => {setEmployee(event.target.value);setPage(1);}}>
                         <option value="">{t("Tất cả nhân viên")}</option>
                         {data?.summary.map(row => <option key={row.userId} value={row.userId}>{row.username}</option>)}
                     </Form.Select>
                 </Form.Group>
-                <div className="timekeeping-missing-toggle">
+                <div hidden={payroll} className="timekeeping-missing-toggle">
                     <Form.Check type="switch" id="attendance-missing" label={t("Chỉ xem lượt thiếu giờ ra")}
                         checked={missingOnly} onChange={event => {setMissingOnly(event.target.checked);setPage(1);}} />
                 </div>
             </div>
+            {payroll ? (/^20\d\d-\d\d$/.test(period)
+                ? <PayrollPanel revision={revision} key={period+':'+reload} month={period} refresh={()=>setReload(v=>v+1)}/>
+                : <p>{t('Hãy chọn tháng báo cáo.')}</p>) : <>
             {error && <p role="alert" className="alert alert-danger">{t(error)} <Button variant="link"
                 onClick={() => setReload(value => value + 1)}>{t("Thử lại")}</Button></p>}
             {!data && !error && <p role="status">{period ? t('Đang tải bảng công…') : t('Hãy chọn tháng báo cáo.')}</p>}
@@ -168,6 +178,7 @@ export default function AdminTimekeepingPage() {
                         <Button size="sm" variant="outline-secondary" disabled={page>=maxPage} onClick={()=>setPage(p=>p+1)}>›</Button>
                     </div>
                 </section>
+            </>}
             </>}
         </Container>
     </>;

@@ -1,3 +1,4 @@
+import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
 import ManagementHeader from '../components/ManagementHeader';
 import { useCallback, useEffect, useState } from 'react';
@@ -22,7 +23,7 @@ const StaffPage = () => {
     const [loadState, setLoadState] = useState('loading');
     const [staff, setStaff] = useState([]);
     const [busy, setBusy] = useState(false);
-    const ownId = JSON.parse(localStorage.getItem('user') || '{}')?.id;
+    const ownId = (getCurrentUser() ?? {})?.id;
     const load = useCallback(async () => {
         try {
             setStaff((await axios.get(endpoint, auth())).data);

@@ -4,7 +4,7 @@ const Joi = require('joi');
 
 const prisma = require('../db');
 
-const { bookingSchema, OrderError, canTransitionOrder, isFutureBooking } = require('../utils/orderValidation');
+const { bookingSchema, OrderError, canTransitionOrder, bookingIssue, normalizePhone, bookingNote } = require('../utils/orderValidation');
 
 const requestSchema = bookingSchema.keys({ requestId: Joi.string().guid().lowercase().optional() });
 
@@ -14,12 +14,14 @@ exports.createReservation = async (req, res) => {
         const { error, value } = requestSchema.validate(req.body);
         if (error) return res.status(400).json({ message: 'Kiểm tra lại thông tin đặt bàn.' });
 
-        const { requestId, name, phone, date, people, note } = value;
+        const { requestId, name, phone, date, people } = value;
+        const note = bookingNote(value);
+        if (note?.length > 191) return res.status(400).json({ message: 'Ghi chú đặt bàn quá dài.' });
         const userId = req.user?.id ?? null;
         const where = requestId ? { bookingRequestId: requestId } : null;
 
         const replay = booking => {
-            if (booking.userId !== userId || booking.name !== name || booking.phone !== phone ||
+            if (booking.userId !== userId || booking.name !== name || (booking.phone !== phone && booking.phone !== normalizePhone(phone)) ||
                 booking.date.getTime() !== date.getTime() || booking.people !== people ||
                 (booking.note ?? '') !== (note ?? '')) {
                 return res.status(409).json({ message: 'Mã yêu cầu đã được dùng cho thông tin khác.' });
@@ -29,12 +31,13 @@ exports.createReservation = async (req, res) => {
 
         const previous = where && await prisma.reservation.findUnique({ where });
         if (previous) return replay(previous);
-        if (!isFutureBooking(date)) return res.status(400).json({ message: 'Giờ đặt bàn phải ở trong tương lai.' });
+        const issue = bookingIssue(value);
+        if (issue) return res.status(400).json({ message: issue });
 
         let newBooking;
         try {
             newBooking = await prisma.reservation.create({
-                data: { name, phone, date, people, note, userId, bookingRequestId: requestId, status: 'PENDING' }
+                data: { name, phone: normalizePhone(phone), date, people, note, userId, bookingRequestId: requestId, status: 'PENDING' }
             });
         } catch (err) {
             if (err.code !== 'P2002' || !where) throw err;
@@ -66,6 +69,9 @@ exports.getAllReservations = async (req, res) => {
         const conditions = [];
         if (day || filter === 'today') conditions.push({ date: { gte: start, lt: new Date(start.getTime() + 86400000) } });
         else if (filter === 'upcoming') conditions.push({ OR: [{ status: 'PENDING' }, { status: 'CONFIRMED', date: { gte: start } }] });
+        else if (filter === 'arrivals') conditions.push({status:'CONFIRMED',seatedVisitId:null,
+            date:{gte:new Date(Date.now()-90*60000),lte:new Date(Date.now()+30*60000)}});
+        else if (filter === 'overdue') conditions.push({ status:'PENDING', date:{lte:new Date()} });
         else if (filter === 'PENDING') conditions.push({ status: 'PENDING' });
         if (q) {
             const search = String(q).trim().replace(/^#/, '');
@@ -78,6 +84,7 @@ exports.getAllReservations = async (req, res) => {
             where, ...(page && { skip: (pageNumber - 1) * 20, take: 20 }),
             orderBy: page ? [{ date: 'asc' }, { id: 'asc' }] : { createdAt: 'desc' },
             include: {
+                seatedVisit: { select: { closedAt: true } },
                 scheduledTable: { select: { name: true } },
                 user: { select: { username: true } },
                 orders: {
@@ -130,7 +137,7 @@ exports.updateStatus = async (req, res) => {
         const { reservation, canceledOrders } = await prisma.$transaction(async tx => {
             await tx.$queryRaw`SELECT id FROM \`Reservation\` WHERE id = ${id} FOR UPDATE`;
             const current = await tx.reservation.findUnique({ where: { id }, include: {
-                orders: { select: { id: true, voucherCode: true, userId: true, tableVisitId: true, orderStatus: true, paymentStatus: true, paymentMethod: true } }
+                orders: { select: { id: true, totalPrice:true, voucherCode: true, userId: true, tableVisitId: true, orderStatus: true, paymentStatus: true, paymentMethod: true } }
             } });
             if (!current) throw new OrderError(404, 'Không tìm thấy lượt đặt bàn.');
             const { orders, ...reservation } = current;
@@ -139,7 +146,14 @@ exports.updateStatus = async (req, res) => {
                 throw new OrderError(409, 'Không thể chuyển lượt đặt bàn sang trạng thái này.');
             }
 
+            if (status === 'CONFIRMED' && reservation.date <= new Date()) {
+                throw new OrderError(409, 'Đã quá giờ hẹn. Hãy liên hệ khách trước khi xử lý.');
+            }
             const activeOrders = orders.filter(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus));
+            if (status === 'COMPLETED' && reservation.seatedVisitId &&
+                await tx.tableVisit.findFirst({where:{id:reservation.seatedVisitId,closedAt:null},select:{id:true}})) {
+                throw new OrderError(409,'Hãy chốt bàn tại màn hình thu ngân trước khi hoàn tất đặt bàn.');
+            }
             if (status === 'COMPLETED' && activeOrders.length) {
                 throw new OrderError(409, 'Hãy xử lý xong các đơn liên kết trước khi hoàn tất đặt bàn.');
             }
@@ -150,8 +164,8 @@ exports.updateStatus = async (req, res) => {
             const canceled = status === 'REJECTED' || status === 'NO_SHOW';
             if (canceled) {
                 if (reservation.seatedVisitId) throw new OrderError(409, 'Khách đã nhận bàn.');
-                if (orders.some(order => order.paymentStatus === 'PAID' || order.orderStatus === 'COMPLETED') ||
-                    activeOrders.some(order => order.paymentMethod === 'VNPAY' || !canTransitionOrder(order, 'FAILED', 'FAILED'))) {
+                if (orders.some(order => (order.paymentStatus === 'PAID' && order.totalPrice > 0) || order.orderStatus === 'COMPLETED') ||
+                    activeOrders.some(order => (order.paymentMethod === 'VNPAY' && order.totalPrice > 0) || !canTransitionOrder(order, 'FAILED', 'FAILED'))) {
                     throw new OrderError(409, 'Có đơn đã thu tiền, đang đối soát hoặc đang chế biến. Hãy xử lý đơn liên kết trước.');
                 }
                 for (const order of activeOrders) {
@@ -222,7 +236,7 @@ exports.schedule = async (req, res) => {
                 if (booking.date.getTime() > Date.now() + 30 * 60000) {
                     throw new OrderError(409, 'Chỉ có thể nhận bàn sớm tối đa 30 phút.');
                 }
-                visit = await openVisit(tx, tableId, id);
+                visit = await openVisit(tx, tableId, id, booking.people);
                 await tx.order.updateMany({ where: { reservationId: id, orderStatus: { not: 'FAILED' } },
                     data: { tableId, tableVisitId: visit.id } });
             }
@@ -240,9 +254,11 @@ exports.schedule = async (req, res) => {
 
 exports.availableTables = async (req, res, next) => {
     try {
+        const id=Number(req.params.id);
+        if(!Number.isInteger(id)||id<1||id>2147483647)return res.status(400).json({message:'Mã đặt bàn không hợp lệ.'});
         const minutes = Number(req.query.minutes);
         if (![60, 90, 120, 180].includes(minutes)) return res.sendStatus(400);
-        const booking = await prisma.reservation.findUnique({ where: { id: Number(req.params.id) } });
+        const booking = await prisma.reservation.findUnique({ where: { id } });
         if (!booking) return res.sendStatus(404);
         const end = new Date(booking.date.getTime() + minutes * 60000);
         const tables = await prisma.table.findMany({ where: { capacity: { gte: booking.people },

@@ -1,0 +1,49 @@
+.viet-account{position:relative;color:inherit}
+.viet-account summary{cursor:pointer;display:grid;place-items:center;color:#f8f3e8;list-style:none;width:34px;height:42px}
+.viet-account summary::-webkit-details-marker{display:none}
+.viet-account>div{position:absolute;top:100%;right:0;min-width:210px;background:#fdf9ef;border:1px solid #d8c5a8;box-shadow:0 12px 32px #35131d22;padding:6px;z-index:50}
+.viet-account>div>*{display:block;width:100%;padding:12px;text-align:left;font:600 14px "Plus Jakarta Sans",sans-serif;color:#481824}
+.viet-account>div>*:is(:hover,:focus-visible){background:#efe4ce}
+.viet-assistant,.viet-chat{position:fixed;z-index:9;bottom:max(22px,env(safe-area-inset-bottom));right:20px;box-shadow:0 6px 28px #35131d36;border:1px solid #d7b681}
+.viet-assistant:not([hidden]){display:grid;place-items:center;border-radius:50%;background:#481824;color:#f8f3e8;width:52px;height:52px}
+.viet-chat{border-radius:18px;background:#f8f3e8;width:min(390px,94vw);height:min(580px,84dvh)}
+.viet-model[open]{position:fixed;inset:0;margin:auto;width:min(92vw,760px);height:74dvh;padding:18px;background:#f8f3e8;color:#481824;border:1px solid #d8c5a8}
+.viet-model::backdrop{background:#210a14ad}
+.viet-model model-viewer{display:block;width:100%;height:calc(100% - 60px)}
+.viet-model p{position:absolute;top:50%;left:30%}
+.viet-3d{border:1px solid #805633;border-radius:24px;padding:6px 12px;color:#481824;background:#fdf9ef;font-size:14px;margin:4px 0}
+@media(max-width:900px){
+ .viet-account>div{position:fixed;top:72px;right:3vw;max-height:70dvh;overflow:auto}
+ .nav-tools:has(.viet-account){gap:1px}
+ .viet-chat,.viet-assistant{right:3vw;bottom:85px}
+ .viet-chat{height:min(580px,calc(100dvh - 165px))}
+}
+
+.inner-nav .site-wordmark:has(.header-logo){min-width:0;width:100%}
+.inner-nav .header-logo img{max-width:100%;height:auto}
+.viet-account summary{width:100%}
+.viet-account{min-width:34px}
+@media(max-width:600px){
+ .inner-nav:has(.viet-account){grid-template-columns:minmax(0,1fr) auto;gap:5px}
+ .inner-nav:has(.viet-account) .nav-tools>*{width:30px;min-width:0}
+ .inner-nav:has(.viet-account) .nav-actions{gap:4px}
+ .inner-nav:has(.viet-account) .nav-book .arrow{display:none}
+ .inner-nav .site-wordmark .header-logo img{width:100%;max-width:135px}
+}
+@media(max-width:350px){
+ .inner-nav:has(.viet-account) .nav-tools>*{width:27px}
+}
+.viet-demo-note{font-size:12px;line-height:1.65;color:#6e5750;padding:16px 0}
+
+/* Keep the floating assistant clear of the voucher action on narrow carts. */
+@media (max-width: 600px) {
+  body:has(.viet-assistant) form:has(> #cart-voucher) { margin-inline-end: 60px; }
+  body:has(.viet-assistant) #cart-voucher { min-width: 0; }
+}
+
+#booking-lookup[hidden], #booking-lookup button[hidden], [data-open-signup][hidden] { display:none !important; }
+#booking-lookup .button:nth-of-type(2) { grid-column:1 / -1; }
+#booking-lookup .button { min-height:44px; }
+#booking-lookup .reservation-field { min-width:0; }
+#booking-form [aria-invalid="true"], #checkout-form [aria-invalid="true"] { outline:2px solid #91283d; }
+#booking-form small[role=alert], #checkout-form small[role=alert] { color:#852036; }

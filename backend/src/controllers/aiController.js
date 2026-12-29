@@ -1,10 +1,11 @@
 const prisma = require('../db');
 const { GoogleGenerativeAI } = require("@google/generative-ai");
 const Joi = require('joi');
+const { serviceHours, branchIdSchema } = require('../utils/orderValidation');
 const { parseChatBooking, vietnamNow } = require('../utils/chatBooking');
 
 // Khởi tạo Gemini
-const apiKey = process.env.GEMINI_API_KEY?.trim();
+const apiKey = (process.env.GEMINI_CHAT_API_KEY ?? process.env.GEMINI_API_KEY)?.trim();
 const genAI = apiKey && !/^(zzz|your_gemini_key_here)$/i.test(apiKey) ? new GoogleGenerativeAI(apiKey) : null;
 const unavailableReply = {
     code: 'CHAT_UNAVAILABLE',
@@ -17,6 +18,7 @@ const chatSchema = Joi.object({
         'string.empty': 'Tin nhắn không được rỗng',
         'string.max': 'Tin nhắn quá dài'
     }),
+    branchId: branchIdSchema,
     sessionId: Joi.string().uuid().required()
 });
 
@@ -27,6 +29,14 @@ exports.chat = async (req, res) => {
             return res.status(400).json({ message: error.details[0].message });
         }
 
+        const { hours, hoursReply } = serviceHours(req.body.branchId);
+        const question = req.body.message.trim().normalize('NFC').toLowerCase();
+        if (/^(?:nhà hàng |quán )?(?:mở cửa mấy giờ|mấy giờ mở cửa|giờ (?:mở cửa|đóng cửa|hoạt động|phục vụ)|đóng cửa mấy giờ|mấy giờ đóng cửa)(?: của (?:quán|nhà hàng))?[?.! ]*$/.test(question)) {
+            return res.json({ reply: hoursReply });
+        }
+        if (/^(?:opening hours|what (?:are your hours|time do you (?:open|close)))[?.! ]*$/.test(question)) {
+            return res.json({ reply: 'Opening hours: ' + hours.replace(' và ', ' and ') + ' (Vietnam time).' });
+        }
         if (!genAI) {
             console.warn('Gemini chat unavailable: API key is missing or a placeholder.');
             return res.status(503).json(unavailableReply);
@@ -49,11 +59,12 @@ exports.chat = async (req, res) => {
         }
 
         // --- 2. LẤY KIẾN THỨC NỀN (Được phân loại rõ ràng hơn) ---
-        const allMenus = await prisma.menu.findMany({ where: { isAvailable: true } });
+        const unavailable = await require('../utils/inventory').soldOut(prisma);
+        const allMenus = await prisma.menu.findMany({ where: { isAvailable: true, id:{notIn:[...unavailable]} } });
 
         // Tách đồ ăn và đồ uống để AI dễ tư vấn upselling
-        const foods = allMenus.filter(m => m.category === 'DoAn').map(m => `- ${m.name} (${m.price.toLocaleString()}đ)`).join('\n');
-        const drinks = allMenus.filter(m => m.category === 'DoUong').map(m => `- ${m.name} (${m.price.toLocaleString()}đ)`).join('\n');
+        const foods = allMenus.filter(m => m.category === 'DoAn').map(m => `- ID ${m.id} ${m.name} (${m.price.toLocaleString()}đ)`).join('\n');
+        const drinks = allMenus.filter(m => m.category === 'DoUong').map(m => `- ID ${m.id} ${m.name} (${m.price.toLocaleString()}đ)`).join('\n');
 
         const systemInstruction = `
             BẠN LÀ: "Bếp Trưởng AI" của nhà hàng VIET RESTAURANT.
@@ -66,7 +77,7 @@ exports.chat = async (req, res) => {
 
             THÔNG TIN NHÀ HÀNG:
             - Địa chỉ: Hutech Khu Công Nghệ Cao, Quận 9, TP.HCM.
-            - Giờ mở cửa: 06:30 - 22:00.
+            - Giờ mở cửa: ${hours} (giờ Việt Nam). Không nhận đặt bàn trong giờ nghỉ giữa hai ca hoặc vào giờ đóng cửa.
 
             THỰC ĐƠN HÔM NAY:
             --- ĐỒ ĂN ---
@@ -76,8 +87,9 @@ exports.chat = async (req, res) => {
 
             QUY TẮC XỬ LÝ ĐƠN HÀNG (JSON):
             - Nếu khách thể hiện ý định muốn gọi món (ví dụ: "Cho tôi 1 phở", "Lấy 2 trà đá"), hãy trả lời bằng định dạng JSON thuần túy như sau:
-            {"action": "ADD_TO_CART", "items": [{"name": "Tên món chính xác trong menu", "quantity": Số lượng}]}
+            {"action": "ADD_TO_CART", "items": [{"id": 123, "quantity": 1}]}
             
+            Dùng ID số thực trong menu, tối đa 12 món khác nhau, mỗi món từ 1 đến 99 phần nguyên. Khách phải xác nhận trước khi thêm.
             QUY TẮC ĐẶT BÀN:
             - Giờ Việt Nam hiện tại là ${vietnamNow()} (UTC+07:00).
             - Chỉ đề xuất đặt bàn khi khách thể hiện ý định đặt và đã cung cấp tên, số điện thoại, số khách, ngày và giờ.
@@ -90,7 +102,7 @@ exports.chat = async (req, res) => {
 
         // --- 3. KHỞI TẠO GEMINI ---
         const model = genAI.getGenerativeModel({
-            model: "gemini-flash-latest",
+            model: "gemini-3.1-flash-lite",
             systemInstruction: {
                 role: "system",
                 parts: [{ text: systemInstruction }]
@@ -102,7 +114,7 @@ exports.chat = async (req, res) => {
         });
 
 
-        const chat = model.startChat({ history: history });
+        const chat = model.startChat({ history: history.slice(-10) });
 
         // --- 4. GỬI TIN NHẮN ---
         const result = await chat.sendMessage(message);
@@ -133,12 +145,13 @@ exports.chat = async (req, res) => {
             create: { id: sessionId, history: newHistory }
         });
 
-        res.json(parseChatBooking(replyText) ?? { reply: replyText });
+        res.json(parseChatBooking(replyText, req.body.branchId) ?? { reply: replyText });
 
     } catch (err) {
         const providerDetails = Array.isArray(err.errorDetails) ? err.errorDetails : [];
         const invalidKey = providerDetails.some(detail => detail?.reason === 'API_KEY_INVALID') ||
             /API key not valid/i.test(err.message ?? '');
+        if (err.status === 429) return res.status(429).json({ code: 'CHAT_LIMIT', reply: 'Trợ lý đã đạt giới hạn lượt hỏi. Bạn có thể thử lại sau hoặc dùng biểu mẫu đặt bàn.' });
         if (invalidKey || err.status === 401 || err.status === 403) {
             console.warn('Gemini chat unavailable: credential rejected, HTTP status', err.status);
             return res.status(503).json(unavailableReply);

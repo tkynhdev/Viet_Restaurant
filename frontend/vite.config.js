@@ -1,3 +1,5 @@
+import { culinaryPreview } from './culinary/plugin.js'
+import process from 'node:process'
 import { networkInterfaces } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, loadEnv } from 'vite'
@@ -12,8 +14,7 @@ function localNetworkHost() {
   return candidates.length === 1 ? candidates[0].address : ''
 }
 
-// https://vite.dev/config/
-export default defineConfig(({ mode, command }) => {
+export default defineConfig(({ mode, command, isPreview: isPreviewServer }) => {
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_')
   const apiTarget = env.VITE_API_PROXY_TARGET || 'http://localhost:5000'
   return {
@@ -29,8 +30,11 @@ export default defineConfig(({ mode, command }) => {
         },
       },
     },
-    plugins: [react()],
-    define: { __QR_LAN_HOST__: JSON.stringify(command === 'serve' && env.VITE_QR_AUTO_LAN !== 'false' ? localNetworkHost() : '') },
+    ...(process.env.DEMO_67==='1'?{ cacheDir:'node_modules/.vite-demo67' }:process.env.DEMO_66==='1'?{ cacheDir:'node_modules/.vite-demo66' }:{}),
+    plugins: [culinaryPreview(command === 'serve' ? '' : (env.VITE_API_URL || '')), react()],
+    define: {
+      ...(command === 'serve' && !isPreviewServer ? {'import.meta.env.VITE_API_URL': JSON.stringify('')} : {}),
+      __QR_LAN_HOST__: JSON.stringify(command === 'serve' && env.VITE_QR_AUTO_LAN !== 'false' ? localNetworkHost() : '') },
     server: {
       host: true,
       proxy: { '/api': apiTarget, '/uploads': apiTarget, '/socket.io': { target: apiTarget, ws: true } },

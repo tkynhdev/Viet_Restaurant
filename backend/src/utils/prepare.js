@@ -1,3 +1,4 @@
+const supply = require('./supply');
 const { Prisma } = require('@prisma/client');
 const { OrderError } = require('./orderValidation');
 
@@ -20,11 +21,15 @@ async function prepare(tx, data, actorId) {
     for (const {ingredientId,amount} of inputs) {
         const row = stock.get(ingredientId);
         if (row.stock<amount) throw new OrderError(409,'Không đủ tồn kho: '+row.name);
-        totalCost = totalCost.plus(row.unitCost.times(amount));
-        moves.push({ingredientId,delta:-amount,unitCost:row.unitCost,actorId,kind:'PREP',note});
+        const allocation=await supply.plan(tx,ingredientId,row,amount);
+        await supply.apply(tx,allocation.usage);
+        totalCost = totalCost.plus(allocation.cost);
+        moves.push({ingredientId,delta:-amount,unitCost:allocation.unitCost,lotUsage:{lines:allocation.usage},actorId,kind:'PREP',note});
     }
     const batchCost = totalCost.div(actual);
-    const average = output.unitCost.times(output.stock).plus(totalCost).div(output.stock+actual);
+    const tracked = await tx.supplyLot.aggregate({where:{ingredientId:outputId},_sum:{remaining:true}});
+    const legacy=output.stock-(tracked._sum.remaining||0);
+    const average = output.unitCost.times(legacy).plus(totalCost).div(legacy+actual);
     if (batchCost.gt(10000000)||average.gt(10000000)) throw new OrderError(400,'Giá vốn vượt giới hạn.');
     const batch = await tx.prepBatch.create({data:{id,actorId,outputId,actual,expected,totalCost,inputs}});
     for (const {ingredientId,amount} of inputs) {

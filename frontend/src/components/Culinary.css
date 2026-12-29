@@ -1,0 +1,45 @@
+@font-face{font-family:Culinary;src:url('/culinary/CormorantGaramond.ttf') format('truetype');font-display:swap}
+.culinary{--wine:#641b2a;--paper:#faf4e7;--plate:clamp(234px,22vw,335px);text-align:center;background:var(--paper);color:var(--wine);overflow:clip;padding-bottom:40px}
+.culinary-stage{position:relative;isolation:isolate;color:#fff8ea;padding:24px 0 calc(var(--plate)*.54);margin:0 -7%;border-radius:0 0 50% 50% / 0 0 46% 46%;overflow:hidden;background:#471724}
+.culinary-stage video,.culinary-stage::after{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.culinary-stage::after{content:'';z-index:-1;background:linear-gradient(#2c0a12ad,#430e1b99 62%,#370e17e0)}
+.culinary-sign,.culinary-tag,.culinary-links,.culinary-buy{display:flex;justify-content:center;align-items:center;gap:16px}
+.culinary-sign{color:#f1c88c}
+.culinary-sign::before,.culinary-sign::after{content:'';width:68px;height:1px;background:currentColor}
+#root .culinary h1,#root .culinary h2{font-family:Culinary,Georgia,serif;line-height:1.04;letter-spacing:-.035em;text-transform:none}
+#root .culinary h1{color:#fff9e9;font-weight:500;font-size:clamp(52px,8vw,126px);margin:0 0 10px}
+.culinary-tag,.culinary-selection small{font-size:12px;letter-spacing:.28em;text-transform:uppercase;font-weight:600}
+.culinary-links{margin:22px 0 0}
+.culinary-links button,.culinary-links a,.culinary-buy button{border-radius:28px;border:1px solid #ffefd1b0;background:var(--paper);color:var(--wine);min-height:46px;padding:0 22px;display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-size:15px;font-weight:600}
+.culinary-links a{background:#31081466;color:white}
+.culinary .film-toggle,.culinary-selection button{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:transparent;color:inherit;border:1px solid currentColor}
+.culinary .film-toggle{position:absolute;right:8%;top:20px;background:#34081655}
+.culinary-show{position:relative;margin-top:calc(var(--plate)*-.45)}
+.culinary-rack{height:var(--plate);position:relative}
+.culinary-plate{position:absolute;top:0;left:50%;width:var(--plate);aspect-ratio:1;padding:calc(var(--plate)*.043);border-radius:50%;border:1px solid #eee3ce;background:linear-gradient(145deg,#fff,#e1d7c4 55%,#fff);box-shadow:0 14px 24px #44210e36,inset 0 0 0 3px #fff9e8;transform:translateX(-50%);transition:transform .45s ease}
+.culinary-plate img{width:100%;height:100%;object-fit:cover;border-radius:50%;outline:1px solid #af8859;outline-offset:3px}
+.culinary-plate[data-slot="-1"]{transform:translate(-161%,-10%) scale(.78)}
+.culinary-plate[data-slot="1"]{transform:translate(61%,-10%) scale(.78)}
+.culinary-plate[data-slot="-2"]{transform:translate(-254%,-31%) scale(.61)}
+.culinary-plate[data-slot="2"]{transform:translate(154%,-31%) scale(.61)}
+.culinary-selection{display:grid;grid-template-columns:46px 1fr 46px;align-items:center;width:min(94%,680px);margin:20px auto 13px}
+.culinary-selection small{color:#835331;letter-spacing:.17em}
+#root .culinary h2{font-size:clamp(30px,3.2vw,52px);color:var(--wine);font-weight:600;margin:6px 0}
+.culinary-buy button,.culinary-selection button:hover{background:var(--wine);color:white}
+.culinary-buy button{justify-content:center;min-width:46px}
+.culinary-buy button:not(:only-child){padding:0}
+.culinary-links :is(button,a):hover,.culinary-buy button:hover{background:#f5d093;color:#461121}
+.culinary :focus-visible{outline:3px solid #c88832;outline-offset:4px}
+@media(max-width:700px){
+.culinary{--plate:clamp(185px,54vw,244px);padding-bottom:28px}
+.culinary-stage{padding-top:30px;border-radius:0 0 50% 50% / 0 0 25% 25%}
+#root .culinary h1{font-size:13vw;margin:9px 0 14px}
+.culinary-tag,.culinary-selection small{font-size:10px}
+.culinary-links{gap:8px}
+.culinary-links button,.culinary-links a{font-size:13px;padding:0 12px;gap:5px}
+.culinary .film-toggle{top:8px;right:9%}
+.culinary-plate[data-slot="-1"]{transform:translate(-147%,-3%) scale(.64)}
+.culinary-plate[data-slot="1"]{transform:translate(47%,-3%) scale(.64)}
+.culinary-plate[data-slot="-2"],.culinary-plate[data-slot="2"]{display:none}
+}
+@media(prefers-reduced-motion:reduce){.culinary-plate{transition:none}}

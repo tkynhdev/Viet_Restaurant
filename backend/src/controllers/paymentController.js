@@ -108,6 +108,7 @@ exports.vnpayReturn = async (req, res) => {
         const matching = successful(params) && params.vnp_TransactionNo
             ? await prisma.payment.findUnique({ where: { vnpayReference: reference(params) } })
             : null;
+        if (matching?.orderId === id && matching.status === 'REFUNDED') return res.json({status:'refunded'});
         if (matching?.orderId === id && matching.status === 'REFUND_REQUIRED') {
             return res.json({ status: 'refund_required' });
         }

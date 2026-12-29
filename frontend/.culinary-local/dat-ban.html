@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Đặt bàn · Culinary Delights</title>
+  <link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css?v=8">
+  <script>
+    const destination = new URL('index.html', location.href);
+    destination.search = location.search;
+    destination.searchParams.set('booking', location.hash === '#tra-cuu' ? 'lookup' : '1');
+    location.replace(destination.href);
+  </script>
+</head>
+<body>
+  <main class="wrap section-space">
+    <h1>Đặt bàn</h1>
+    <p class="notice">Bật JavaScript để mở biểu mẫu đặt bàn.</p>
+    <a class="text-link" href="index.html?booking=1">Mở biểu mẫu đặt bàn ↗</a>
+  </main>
+</body>
+</html>

@@ -64,3 +64,9 @@
     border-bottom-left-radius: 12px;
     border-bottom-right-radius: 12px;
 }
+.tour-page { max-width:1200px; margin:auto; padding:clamp(12px,3vw,40px); }
+.tour-page h1 { font:600 clamp(32px,5vw,56px) CulinarySerif,serif; color:#481824; }
+.tour-scenes {display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.tour-scenes button {flex:1;min-height:44px;padding:8px;border-radius:16px;border:1px solid #d8c5a8;background:#fdf9ef;color:#481824;font-size:14px}
+.tour-scenes button[aria-pressed=true] {background:#481824;color:#fff}
+.tour-page .vr-container-wrapper {height:clamp(310px,62svh,740px);border:1px solid #d8c5a8;box-shadow:none}

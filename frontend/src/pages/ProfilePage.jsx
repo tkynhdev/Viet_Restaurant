@@ -1,3 +1,4 @@
+import { getCurrentUser } from '../utils/savedState';
 import { dishName } from '../dishes';
 import { MemberCard } from './MembersPage';
 import { t, useLocale } from '../locale';
@@ -33,7 +34,7 @@ const ProfilePage = () => {
     const [historyReady, setHistoryReady] = useState(false);
     const [historyError, setHistoryError] = useState('');
     const navigate = useNavigate();
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const user = (getCurrentUser() ?? {});
     const userId = user?.id;
 
     const [review, setReview] = useState(null);
@@ -200,7 +201,7 @@ const ProfilePage = () => {
             {/* Header */}
             <div className="profile-header">
                 <Container className="d-flex justify-content-between align-items-center">
-                    <LanguageSwitch /><div><small>VIET RESTAURANT</small><h1 className="profile-title">{t("Hồ sơ của tôi")}</h1></div>
+                    <LanguageSwitch /><div><small>{import.meta.env.CULINARY_LOCAL ? 'Culinary Delights' : 'VIET RESTAURANT'}</small><h1 className="profile-title">{t("Hồ sơ của tôi")}</h1></div>
                     <button className="btn-back-home" onClick={() => navigate('/')}>
                         <ArrowLeft size={16} aria-hidden="true" /><span>{t("Về trang chủ")}</span>
                     </button>
@@ -211,7 +212,7 @@ const ProfilePage = () => {
                 <Row className="g-4">
                     {/* Cột trái: Thông tin user & Nút Đổi mật khẩu */}
                     <Col lg={3}>
-                        <Card className="user-info-card">
+                        <Card id="membership" className="user-info-card">
                             <Card.Body className="text-center">
                                 <div className="user-avatar">
                                     <span>{user.username ? user.username.charAt(0).toUpperCase() : 'U'}</span>
@@ -224,6 +225,11 @@ const ProfilePage = () => {
 
                                 {user.role==='CUSTOMER'&&<MemberCard/>}
                                 <div className="user-actions">
+                                    {import.meta.env.CULINARY_LOCAL && <Button variant="outline-secondary" onClick={()=>{
+                                        localStorage.removeItem('token');
+                                        localStorage.removeItem('user');
+                                        window.location.replace('/');
+                                    }}>{t('Đăng xuất')}</Button>}
                                     <Button className="btn-change-pass" onClick={() => setShowChangePasswordModal(true)}>
                                         <KeyRound size={16} aria-hidden="true" /><span>{t("Đổi mật khẩu")}</span>
                                     </Button>
@@ -235,22 +241,22 @@ const ProfilePage = () => {
                     {/* Cột phải: Lịch sử */}
                     <Col lg={9}>
                         <div className="profile-shortcuts">
-                            <a href="/#menu">{t("Xem thực đơn")} <span aria-hidden="true">→</span></a>
-                            <a href="/#booking">{t("Đặt bàn")} <span aria-hidden="true">→</span></a>
+                            <a href={import.meta.env.CULINARY_LOCAL ? "/thuc-don.html" : "/#menu"}>{t("Xem thực đơn")} <span aria-hidden="true">→</span></a>
+                            <a href={import.meta.env.CULINARY_LOCAL ? "/dat-ban.html" : "/#booking"}>{t("Đặt bàn")} <span aria-hidden="true">→</span></a>
                             <a href="/cart">{t("Giỏ hàng")} <span aria-hidden="true">→</span></a>
                         </div>
-                        <Card className="history-card">
+                        <Card id="history" className="history-card">
                             <Card.Body>
                                 {historyError && <p role="alert" className="alert alert-danger">{historyError}
                                     <Button variant="link" onClick={fetchData}>{t("Thử lại")}</Button></p>}
                                 {!historyReady && !historyError && <p role="status">{t("Đang tải đơn hàng và lịch đặt bàn…")}</p>}
-                                {historyReady && <Tabs defaultActiveKey="orders" className="custom-tabs mb-4">
+                                {historyReady && <Tabs defaultActiveKey={new URLSearchParams(window.location.search).get('tab')==='bookings'?'bookings':'orders'} className="custom-tabs mb-4">
                                     {/* TAB ĐƠN HÀNG */}
                                     <Tab eventKey="orders" title={<>{t("Đơn hàng")} <Badge bg="secondary" pill>{myOrders.length}</Badge></>}>
                                         {myOrders.length === 0 ? (
                                             <div className="empty-state">
                                                 <img alt="" src={(import.meta.env.VITE_API_URL || '') + '/uploads/seed/pho-bo.jpg'} />
-                                                <p>{t("Bạn chưa có đơn hàng nào.")}</p><a href="/#menu">{t("Chọn món đầu tiên →")}</a>
+                                                <p>{t("Bạn chưa có đơn hàng nào.")}</p><a href={import.meta.env.CULINARY_LOCAL ? "/thuc-don.html" : "/#menu"}>{t("Chọn món đầu tiên →")}</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">
@@ -323,7 +329,7 @@ const ProfilePage = () => {
                                         {myBookings.length === 0 ? (
                                             <div className="empty-state">
                                                 <CalendarX size={44} className="mb-2 text-secondary" aria-hidden="true" />
-                                                <p>{t("Bạn chưa đặt bàn lần nào.")}</p><a href="/#booking">{t("Đặt bàn ngay →")}</a>
+                                                <p>{t("Bạn chưa đặt bàn lần nào.")}</p><a href={import.meta.env.CULINARY_LOCAL ? "/dat-ban.html" : "/#booking"}>{t("Đặt bàn ngay →")}</a>
                                             </div>
                                         ) : (
                                             <div className="table-responsive">

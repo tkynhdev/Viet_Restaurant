@@ -1,3 +1,5 @@
+import { getCurrentUser } from '../utils/savedState';
+import Culinary from '../components/Culinary';
 import { dishName, dishFilter } from '../dishes';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
@@ -50,7 +52,7 @@ const HomePage = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [filterCategory, setFilterCategory] = useState('ALL');
 
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    const user = getCurrentUser();
 
     // State cho Modal AR (Món ăn 3D)
     const [showARModal, setShowARModal] = useState(false);
@@ -198,38 +200,10 @@ const HomePage = () => {
                 </Container>
             </Navbar>
 
-            {/* 2. HERO BANNER */}
-            <section className="hero-banner editorial-hero" aria-labelledby="hero-heading">
-                <Container className="editorial-hero-grid">
-                    <div className="hero-overlay">
-                        <span className="editorial-kicker">{t("Hương vị Việt")}</span>
-                        <h1 className="hero-title" id="hero-heading">{t("Bữa ngon,")}<br /><em>{t("đậm vị Việt.")}</em></h1>
-                        <p className="hero-desc">{t("Chọn món Việt yêu thích, hẹn một bữa ngon cùng gia đình và bạn bè.")}</p>
-                        <div className="hero-actions">
-                            <Button type="button" onClick={() => setBookingOpen(true)} variant="hero-primary">{t("Đặt bàn ngay")} <span aria-hidden="true">↗</span></Button>
-                            <Button href="#menu" variant="hero-secondary">{t("Xem thực đơn")} <span aria-hidden="true">↓</span></Button>
-                        </div>
-                        <div className="editorial-hero-meta"><span>{t("Dùng bữa tại nhà hàng")}</span><span className="editorial-meta-dot" aria-hidden="true" /><span>{t("Đặt món mang về")}</span></div>
-                    </div>
-                    <figure className="editorial-hero-figure">
-                        <div className="editorial-hero-image">
-                            <img className="hero-photo" alt={dishName('Bò Lúc Lắc Khoai Tây', locale)} fetchPriority="high"
-                                width={960} height={720} src={`${import.meta.env.VITE_API_URL || ''}/uploads/menu-demo/bo-luc-lac-khoai-tay.jpg`} onError={handleImageError} />
-                        </div>
-                        <figcaption><span>{dishName('Bò Lúc Lắc Khoai Tây', locale)}</span></figcaption>
-                    </figure>
-                </Container>
-            </section>
-
-            <HomeHighlights
-                menus={menus}
-                offers={offers}
-                loading={loading}
-                cartQuantities={cartQuantities}
-                onAdd={addDish}
-                onIncrement={addToCart}
-                onDecrease={decreaseQuantity}
-            />
+            <Culinary menus={menus} loading={loading} cartQuantities={cartQuantities}
+                onAdd={addDish} onIncrement={addToCart} onDecrease={decreaseQuantity}
+                onBook={()=>setBookingOpen(true)} />
+            <HomeHighlights offers={offers} />
 
             {/* 3. MENU SECTION */}
             <section className="menu-section" id="menu">

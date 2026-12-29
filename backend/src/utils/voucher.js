@@ -11,19 +11,19 @@ function voucherCode(input) {
     return value;
 }
 
-async function quoteVoucher(db, code, subtotal, consume = false) {
-    const voucher = await db.voucher.findUnique({ where: { code } });
+async function quoteVoucher(db, code, subtotal, consume = false, lines = [], weights) {
+    // Lock the current rule before pricing, including any edits since the cart preview.
+    let voucher;
+    if(consume){
+        [voucher]=await db.$queryRaw`SELECT * FROM Voucher WHERE code=${code} FOR UPDATE`;
+        if(typeof voucher?.deal==='string')voucher.deal=JSON.parse(voucher.deal);
+    }else voucher=await db.voucher.findUnique({where:{code}});
     const now = new Date();
     if (!voucher?.isActive || voucher.expiryDate <= now ||
         (voucher.usageLimit !== null && voucher.usedCount >= voucher.usageLimit)) {
         throw new OrderError(409, 'Mã đã hết hạn, hết lượt hoặc đang tắt.');
     }
-    if (subtotal < voucher.minOrderValue) throw new OrderError(409, 'Đơn chưa đạt giá trị tối thiểu của mã.');
-    const amount = voucher.discountType === 'PERCENT'
-        ? Math.floor(subtotal * voucher.discountValue / 100)
-        : voucher.discountValue;
-    const discount = Math.min(subtotal, amount);
-    if (discount <= 0) throw new OrderError(409, 'Mã không tạo ra khoản giảm cho đơn này.');
+    const price=require('./deals').priceFor(voucher,subtotal,lines,now,weights);
     if (consume) {
         const updated = await db.voucher.updateMany({
             where: {
@@ -37,11 +37,11 @@ async function quoteVoucher(db, code, subtotal, consume = false) {
         });
         if (!updated.count) throw new OrderError(409, 'Mã vừa thay đổi hoặc đã hết lượt. Vui lòng kiểm tra lại.');
     }
-    return { subtotal, discount, totalPrice: subtotal - discount, voucherCode: code };
+    return price;
 }
 
 async function releaseVoucher(tx, order) {
-    if (!order.voucherCode || order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') return;
+    if (!order.voucherCode || order.orderStatus === 'FAILED' || (order.paymentStatus === 'PAID' && order.totalPrice !== 0)) return;
     await tx.voucher.updateMany({
         where: { code: order.voucherCode, usedCount: { gt: 0 } },
         data: { usedCount: { decrement: 1 } }

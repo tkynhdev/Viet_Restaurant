@@ -29,3 +29,14 @@ test('overdue orders remain in the kitchen until staff mark them ready', () => {
     assert.equal(wait.remaining.get(1),0);
     assert.ok(wait.next>12);
 });
+
+test('early seating resets the queue clock, never before the order itself',()=>{
+    const {sortQueue}=require('../src/utils/kitchenWait');
+    const reservation={date:new Date(now+20*minute)};
+    const tableVisit={openedAt:new Date(now-5*minute)};
+    const queue=sortQueue([{id:1,reservation,tableVisit,createdAt:new Date(now-86400000)},
+        {id:2,reservation,tableVisit,createdAt:new Date(now-minute)},
+        {id:3,createdAt:new Date(now-6*minute)}]);
+    assert.deepEqual(queue.map(o=>o.id),[3,1,2]);
+    assert.deepEqual(queue.map(o=>(now-o.queuedAt)/minute),[6,5,1]);
+});

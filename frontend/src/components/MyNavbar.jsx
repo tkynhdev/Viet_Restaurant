@@ -1,4 +1,6 @@
+import { getCurrentUser } from '../utils/savedState';
 import { showReady } from '../utils/ready';
+import AdminNotifications from './AdminNotifications';
 import LanguageSwitch from '../components/LanguageSwitch';
 import { t, useLocale } from '../locale';
 import { Offcanvas, Dropdown } from 'react-bootstrap';
@@ -8,6 +10,8 @@ import './MyNavbar.css';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
 import {
+    HeartPulse,
+    DatabaseBackup,
     Wallet,
     ChartColumn,
     Award,
@@ -71,10 +75,14 @@ const groups = [
         ['/admin/dish-report', 'Hiệu quả món ăn', <ChartColumn key="dishReport" size={18} />, ['ADMIN']],
         ['/admin/inventory', 'Kho nguyên liệu', <Boxes key="stock" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/menu', 'Thực đơn', <UtensilsCrossed key="menu" size={18} strokeWidth={2} />, ['ADMIN']],
+        ...(['localhost','127.0.0.1','[::1]'].includes(location.hostname) ? [
+            ['/admin/backups', 'Sao lưu & phục hồi', <DatabaseBackup key="backups" size={18} />, ['ADMIN']]
+        ] : []),
+        ['/admin/health', 'Sức khỏe hệ thống', <HeartPulse key="health" size={18} />, ['ADMIN']],
         ['/admin/vouchers', 'Ưu đãi', <TicketPercent key="vouchers" size={18} strokeWidth={2} />, ['ADMIN']]
     ] },
     { title: 'Nhân sự', items: [
-        ['/admin/activity', 'Nhật ký nhân viên', <History key="activity" size={18} />, ['ADMIN']],
+        ['/admin/activity',  'Nhật ký nhân viên', <History key="activity" size={18} />, ['ADMIN']],
         ['/admin/staff', 'Tài khoản nhân viên', <Users key="staff" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/admin/timekeeping', 'Bảng chấm công', <Clock key="time" size={18} strokeWidth={2} />, ['ADMIN']],
         ['/checkin', 'Chấm công', <ScanFace key="checkin" size={18} strokeWidth={2} />, ['ADMIN', 'CASHIER', 'STAFF']]
@@ -101,7 +109,7 @@ export default function MyNavbar({ pendingCount }) {
     const { pathname, search } = useLocation();
     const [compact, setCompact] = useState(() => localStorage.getItem('restaurant-admin-sidebar') === 'compact');
     const [drawer, setDrawer] = useState(false);
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const user = (getCurrentUser() ?? {});
     if (!roles[user.role]) return null;
 
     const current = pathname === '/admin/orders' && new URLSearchParams(search).get('tab') === 'reservations'
@@ -142,6 +150,7 @@ export default function MyNavbar({ pendingCount }) {
             {['ADMIN', 'CASHIER'].includes(user.role) && <Link className="admin-requests15" to="/tables" aria-label={t("Yêu cầu phục vụ tại bàn")}>
                 <span aria-hidden="true">{t("Yêu cầu tại bàn")}</span><ServiceBadge pendingCount={pendingCount} />
             </Link>}
+            {user.role==='ADMIN' && <AdminNotifications key={user.id} userId={user.id??user.username} />}
             <LanguageSwitch />
                 <Dropdown align="end">
                 <Dropdown.Toggle variant="light" className="admin-account15" aria-label={t("Tài khoản")}>

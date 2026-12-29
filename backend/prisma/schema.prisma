@@ -9,6 +9,8 @@ datasource db {
 
 // 1. User
 model User {
+  qrApprovals TableGuestApproval[]
+  workShifts WorkShift[]
   shifts CashShift[]
   id           Int           @id @default(autoincrement())
   username     String        @unique
@@ -144,6 +146,8 @@ model OrderItem {
 
 // 7. Payment
 model Payment {
+  cashierId Int?
+  @@index([shiftId,status,cashierId])
   shiftId Int?
   shift CashShift? @relation(fields:[shiftId],references:[id],onDelete:Restrict)
   @@index([shiftId])
@@ -182,7 +186,15 @@ model Timekeeping {
   
   user      User     @relation(fields: [userId], references: [id])
 }
+model NotificationRead {
+  userId Int
+  alertKey String @db.VarChar(191)
+  readAt DateTime @default(now())
+  @@id([userId,alertKey])
+}
+
 model TableVisit {
+  guestCount Int @default(1)
   booking Reservation?
   id String @id @default(uuid())
   tableId Int
@@ -198,6 +210,8 @@ model TableVisit {
 }
 
 model TableGuestApproval {
+  customerId Int?
+  customer User? @relation(fields:[customerId],references:[id],onDelete:SetNull)
   id             Int        @id @default(autoincrement())
   visitId        String
   visit          TableVisit @relation(fields: [visitId], references: [id], onDelete: Restrict)
@@ -228,6 +242,7 @@ model TableServiceRequest {
 }
 
 model Voucher {
+  deal Json?
   id            Int      @id @default(autoincrement())
   code          String   @unique @db.VarChar(40)
   discountType  String
@@ -263,6 +278,7 @@ model Ingredient {
   minimum Int
   unitCost Decimal @db.Decimal(14, 4)
   recipe RecipeLine[]
+  lots SupplyLot[]
   moves StockMove[]
 }
 
@@ -277,6 +293,7 @@ model RecipeLine {
 }
 
 model StockMove {
+  lotUsage Json?
   id Int @id @default(autoincrement())
   requestId String? @unique @db.VarChar(36)
   ingredientId Int
@@ -340,4 +357,46 @@ model StaffActivity {
   @@index([createdAt,id])
   @@index([action,entityId,id])
   @@index([actorId,id])
+}
+
+model Supplier {
+  id Int @id @default(autoincrement())
+  name String @unique @db.VarChar(100)
+  phone String @db.VarChar(24)
+  active Boolean @default(true)
+  lots SupplyLot[]
+}
+
+model SupplyLot {
+  id Int @id @default(autoincrement())
+  requestId String @unique @db.VarChar(36)
+  supplierId Int
+  supplier Supplier @relation(fields:[supplierId],references:[id])
+  ingredientId Int
+  ingredient Ingredient @relation(fields:[ingredientId],references:[id])
+  code String @db.VarChar(48)
+  manufactured String @db.Char(10)
+  expires String @db.Char(10)
+  quantity Int
+  remaining Int
+  unitCost Decimal @db.Decimal(14,4)
+  actorId Int
+  createdAt DateTime @default(now())
+  @@unique([ingredientId,supplierId,code])
+  @@index([ingredientId,expires])
+}
+
+model WorkShift {
+  id Int @id @default(autoincrement())
+  userId Int
+  user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+  workDate String @db.Char(10)
+  start String @db.Char(5)
+  end String @db.Char(5)
+  hourly Int
+  overtimeRate Int
+  approved Int @default(0)
+  version Int @default(1)
+  @@unique([userId,workDate])
+  @@index([workDate])
 }

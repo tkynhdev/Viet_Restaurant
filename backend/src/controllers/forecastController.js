@@ -3,10 +3,21 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { receiptEvents } = require('../utils/receipts');
 const businessDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
-// Khởi tạo Gemini (Giống hệt aiController của bạn)
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+const Joi = require('joi');
+const apiKey = process.env.GEMINI_FORECAST_API_KEY?.trim() ||
+    process.env.GEMINI_CHAT_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim();
+const genAI = apiKey && apiKey !== 'zzz' ? new GoogleGenerativeAI(apiKey) : null;
+const amount = Joi.number().integer().min(0).required();
+const text = Joi.string().trim().max(1500).required();
+const forecastSchema = Joi.object({
+    trend_analysis: text,
+    forecast: Joi.object({ revenue_tomorrow: amount, order_count_tomorrow: amount, reasoning: text }).required(),
+    inventory_advice: Joi.object({ action: text, details: text }).required(),
+    alert: Joi.string().allow(null, '').max(1500)
+}).required();
 
 exports.getForecast = async (req, res) => {
+    if (!genAI) return res.json({ message: 'Chưa cấu hình Gemini cho dự báo.' });
     // 1. CHUẨN BỊ DỮ LIỆU TỪ DB (30 ngày qua)
     const midnight = new Date(businessDate.format(new Date()) + 'T00:00:00+07:00');
     const day = 86400000;
@@ -59,14 +70,14 @@ exports.getForecast = async (req, res) => {
             }
         `;
 
-        // Khởi tạo Model (Dùng gemini-flash-latest như bạn yêu cầu)
         const model = genAI.getGenerativeModel({
-            model: "gemini-flash-latest",
+            model: "gemini-3.1-flash-lite",
             systemInstruction: {
                 role: "system",
                 parts: [{ text: systemInstruction }]
             },
             generationConfig: {
+                responseMimeType: "application/json",
                 temperature: 0.2, // Thấp để phân tích số liệu chính xác
             }
         });
@@ -74,24 +85,13 @@ exports.getForecast = async (req, res) => {
         // 3. GỌI GEMINI
         const prompt = `Dữ liệu 30 ngày qua:\n${dataString}\n\nHãy phân tích và trả về JSON.`;
 
-        const result = await model.generateContent(prompt);
-        const response = await result.response;
-        let replyText = response.text();
-
-        // 4. XỬ LÝ LỖI JSON MARKDOWN (Giống aiController)
-        if (replyText.includes('```json')) {
-            replyText = replyText.replace(/```json/g, '').replace(/```/g, '').trim();
-        } else if (replyText.includes('```')) {
-            replyText = replyText.replace(/```/g, '').trim();
-        }
-
-        const jsonResult = JSON.parse(replyText);
-
-        // Trả về kết quả AI
-        return res.json(jsonResult);
-
+        const result = await model.generateContent(prompt, { timeout: 25000 });
+        const { value, error } = forecastSchema.validate(JSON.parse(result.response.text()), { convert: false });
+        if (error) return res.json({ message: 'Dữ liệu dự báo chưa hợp lệ. Vui lòng thử lại sau.' });
+        return res.json(value);
     } catch (err) {
-        console.error('Forecast:', err.message);
+        console.warn('Forecast unavailable:', err.name, err.status ?? '');
+        if (err.status === 429) return res.json({ message: 'Đã đạt giới hạn Gemini. Vui lòng thử lại sau.' });
         res.json({ message: 'Tạm thời chưa lấy được dự báo. Vui lòng thử lại sau.' });
     }
 };

@@ -421,3 +421,26 @@ body.modal-open .chat-widget-wrapper { display: none; }
 .chat-window .chat-footer .btn-send-chat { padding:6px!important; }
 
 .chat-window .header-text span { display:block; margin-top:4px; }
+
+.culinary-chat.chat-widget-wrapper,.culinary-chat .chat-window.open{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;max-height:none!important;max-width:none!important;border:0;border-radius:0;transform:none!important}
+.culinary-chat .contact-stack,.culinary-chat .chat-toggle-btn{display:none!important}
+.culinary-chat .chat-window .chat-header,.culinary-chat .chat-footer .btn-send-chat,.culinary-chat .msg-bubble.user{background:#481824!important;color:#f8f3e8}
+.culinary-chat .chat-body{background:#f8f3e8!important}
+
+.chat-window .dish-back {
+    text-align:left; border:0; background:transparent; font-weight:600;
+    color:#481824; padding: 4px 0 10px; font-size:.92rem;
+}
+.chat-window .dish-back:hover { text-decoration:underline; }
+.chat-window .dish-suggestions { display:block; color:#481824; overflow-wrap:anywhere; }
+.dish-suggestions h3 { font-size:1.35rem; color:inherit; margin-bottom:1rem; }
+.dish-suggestions label { font-weight:500; font-size:.9rem; min-width:0; }
+.dish-suggestions .form-control,.dish-suggestions .form-select { margin-top:4px; font-size:1rem; }
+.dish-suggestions article { padding:14px; margin:10px 0; border-radius:14px; background:white; }
+.dish-suggestions article small { display:block; color:#70534a; margin:3px 0; }
+.dish-suggestions .dish-submit,.dish-suggestions article button {
+    border:1px solid #481824; border-radius:22px; min-height:44px; font-weight:600;
+    padding:8px 14px; margin-top:8px; background:#481824; color:#f8f3e8;
+}
+.dish-suggestions article button { background:white; color:#481824; }
+.dish-suggestions button:disabled { opacity:.65; }

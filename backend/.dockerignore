@@ -14,3 +14,5 @@ uploads/*
 .prisma
 .env.*
 !uploads/menu-demo/
+
+!uploads/culinary-*.webp

@@ -1,3 +1,4 @@
+import { restoreTableCart } from '../utils/savedState';
 import { dishName, dishFilter } from '../dishes';
 import { t, useLocale } from '../locale';
 import LanguageSwitch from '../components/LanguageSwitch';
@@ -95,9 +96,8 @@ export default function TableOrderPage() {
                 waiting = !data.visitId;
                 if (waiting) retry = setTimeout(resume, 5000);
                 const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
-                const previous = draft ? JSON.parse(draft) : null;
                 const saved = data.visitId && sessionStorage.getItem('qr-cart:' + id + ':' + data.visitId);
-                const items = previous?.cartItems ?? (saved ? JSON.parse(saved) : []);
+                const {items,previous,uncertain}=restoreTableCart(draft,saved,data.visitId);
                 const key = 'table-device:' + endpoint + ':' + data.visitId;
                 const savedToken = data.visitId && localStorage.getItem(key);
                 setGuestSession(savedToken ? { key, token: savedToken } : null);
@@ -112,7 +112,7 @@ export default function TableOrderPage() {
                 setNotes(Object.fromEntries(items.map(item => [item.id, item.note || ''])));
                 setPending(previous);
                 setQuantities(Object.fromEntries(items.map(item => [item.id, item.quantity])));
-                setMessage('');
+                setMessage(uncertain?t('Không đọc được đơn đã gửi. Hãy kiểm tra với nhân viên trước khi gọi lại.'):'');
             }).catch(error => {
                 if (controller.signal.aborted || axios.isCancel(error)) return;
                 setMessage(t(error.response?.data?.message) || t('Không thể tải thực đơn.'));
@@ -244,8 +244,12 @@ export default function TableOrderPage() {
             }
             sessionStorage.setItem(storageKey, JSON.stringify(body));
             setPending(body);
+            const accountToken = localStorage.getItem('token');
             const { data } = await axios.post(endpoint, body, {
-                timeout: 12000, headers: { 'X-Table-Visit-Token': deviceToken }
+                timeout: 12000, headers: {
+                    'X-Table-Visit-Token': deviceToken,
+                    ...(accountToken && { Authorization: 'Bearer ' + accountToken })
+                }
             });
             sessionStorage.removeItem(storageKey);
             setPending(null);
@@ -264,7 +268,7 @@ export default function TableOrderPage() {
             }
             void refreshSnapshot.current?.();
         } catch (error) {
-            if ([400, 403, 409].includes(error.response?.status)) {
+            if ([400, 401, 403, 409].includes(error.response?.status)) {
                 sessionStorage.removeItem(storageKey);
                 setPending(null);
             }

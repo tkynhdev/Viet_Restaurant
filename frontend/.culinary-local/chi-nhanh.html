@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#351019">
+  <meta name="description" content="Xem giờ phục vụ, khu vực, chỉ đường và bản đồ cho từng chi nhánh Culinary Delights.">
+  <title>Chi nhánh & bản đồ · Culinary Delights</title>
+  <link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+  <script src="config/settings.js?v=3"></script>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css?v=8">
+  <link rel="stylesheet" href="css/pages.css?v=43">
+  <link rel="stylesheet" href="css/pro.css?v=10">
+  <link rel="stylesheet" href="css/interior.css?v=8">
+  <script src="config/menu.js?v=3" defer></script>
+  <script src="config/i18n.js?v=4" defer></script>
+  <script src="config/pro.js" defer></script>
+  <script src="js/language.js?v=2" defer></script>
+  <script src="js/cart-model.js" defer></script>
+  <script src="js/site.js?v=19" defer></script>
+  <script src="js/booking-select.js?v=5" defer></script>
+  <script src="js/reservation.js?v=3" defer></script>
+  <script src="js/hospitality.js?v=4" defer></script>
+</head>
+<body data-page="chi-nhanh" id="trang-dau">
+  <a class="skip-link" href="#noi-dung">Đến nội dung</a>
+  <header class="inner-header" data-site-header><div class="wrap basic-header"><a class="site-wordmark" href="index.html">Culinary Delights</a><a href="thuc-don.html">Thực đơn</a><a href="dat-ban.html">Đặt bàn</a></div></header>
+  <main id="noi-dung">
+    <section class="page-intro service-intro">
+      <div class="wrap"><h1>Chi nhánh &amp; bản đồ</h1><p class="intro-copy">Chọn Thảo Điền hoặc Trung tâm để xem giờ phục vụ và đường đi.</p></div>
+    </section>
+    <div class="wrap section-space location-layout">
+      <nav class="location-overview" id="location-overview" aria-label="Chọn chi nhánh"></nav>
+      <section class="branch-panel" id="thong-tin-chi-nhanh" aria-labelledby="location-name" data-location-map tabindex="-1">
+        <div class="branch-details">
+          <div class="location-choice"><label for="location-branch">Chi nhánh</label><span class="quick-control"><select id="location-branch" data-branch-select></select></span></div>
+          <h2 id="location-name" data-active-branch></h2>
+          <dl class="info-list">
+            <div><dt>Vị trí</dt><dd data-branch-address></dd></div>
+            <div><dt>Giờ mở cửa</dt><dd><span class="open-badge" data-open-badge></span> <span data-branch-hours></span></dd></div>
+            <div><dt>Số gọi mẫu</dt><dd><a class="location-phone" data-call-link data-branch-phone></a></dd></div>
+          </dl>
+          <div class="inline-actions">
+            <a class="button button-wine" href="dat-ban.html"><span>Đặt bàn</span> <span aria-hidden="true">↗</span></a>
+            <a class="text-link" data-directions target="_blank" rel="noopener noreferrer">Xem chỉ đường ↗</a>
+          </div>
+        </div>
+        <div class="map-host">
+          <img data-map-photo alt="" loading="lazy">
+          <div class="map-prompt"><button class="button button-gold" type="button" data-load-map>Hiện bản đồ</button><p role="status" data-map-status></p></div>
+        </div>
+      </section>
+      <p class="map-attribution">Nguồn bản đồ · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a></p>
+    </div>
+  </main>
+  <footer class="site-footer" data-site-footer><div class="wrap"><a href="index.html">Culinary Delights</a></div></footer>
+  <p class="toast" id="site-toast" role="status"></p>
+</body>
+</html>

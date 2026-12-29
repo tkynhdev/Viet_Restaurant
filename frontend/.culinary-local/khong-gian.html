@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#351019">
+  <meta name="description" content="Xem sảnh chính, phòng tiệc riêng, sân vườn và thư viện ảnh.">
+  <title>Không gian · Culinary Delights</title>
+  <link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+  <script src="config/settings.js?v=3"></script>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css?v=8">
+  <link rel="stylesheet" href="css/pages.css?v=43">
+  <link rel="stylesheet" href="css/pro.css?v=10">
+  <link rel="stylesheet" href="css/interior.css?v=8">
+  <script src="config/menu.js?v=3" defer></script>
+  <script src="config/content.js" defer></script>
+  <script src="config/i18n.js?v=4" defer></script>
+  <script src="config/pro.js" defer></script>
+  <script src="js/language.js?v=2" defer></script>
+  <script src="js/cart-model.js" defer></script>
+  <script src="js/site.js?v=19" defer></script>
+  <script src="js/booking-select.js?v=5" defer></script>
+  <script src="js/reservation.js?v=3" defer></script>
+  <script src="js/content.js?v=4" defer></script>
+  <script src="js/hospitality.js?v=4" defer></script>
+</head>
+<body data-page="khong-gian" id="trang-dau">
+  <a class="skip-link" href="#noi-dung">Đến nội dung</a>
+  <header class="inner-header" data-site-header>
+    <div class="wrap basic-header"><a class="site-wordmark" href="index.html">Culinary Delights</a><a href="thuc-don.html">Thực đơn</a><a href="dat-ban.html">Đặt bàn</a></div>
+  </header>
+  <main id="noi-dung">
+    <section class="photo-intro interior-photo-intro"><img src="images/restaurant/dining-room.webp" alt="Sảnh chính của nhà hàng" fetchpriority="high"><div class="wrap photo-content"><h1>Không gian</h1><p class="intro-copy">Từ bàn đôi bên cửa sổ đến phòng tiệc riêng và hiên vườn.</p><a class="button button-gold" href="#rooms-grid">Chọn chỗ ngồi <span aria-hidden="true">↓</span></a></div></section>
+<section class="wrap section-space"><h2 class="section-title">Chọn chỗ ngồi</h2><div class="editorial-grid" id="rooms-grid"></div></section>
+<section class="gallery-section interior-gallery"><div class="wrap"><div class="subheading"><h2>Thư viện ảnh</h2><div class="filter-row" id="gallery-filters" role="group" aria-label="Lọc ảnh"><button type="button" aria-pressed="true" data-gallery-filter="all">Tất cả</button><button type="button" aria-pressed="false" data-gallery-filter="rooms">Không gian</button><button type="button" aria-pressed="false" data-gallery-filter="kitchen">Từ nhà bếp</button></div></div><div class="gallery-grid" id="gallery-grid"></div><noscript><p class="wrap notice">Bật JavaScript để dùng bộ lọc, biểu mẫu và các tính năng demo.</p></noscript></div></section>
+<dialog class="dialog-surface panel gallery-panel" id="gallery-dialog" aria-labelledby="gallery-heading">
+  <div class="panel-inner">
+    <header class="dialog-header">
+      <div><h2 class="dialog-title" id="gallery-heading" tabindex="-1" autofocus>Thư viện ảnh</h2></div>
+      <form class="dialog-close-form" method="dialog">
+        <button class="dialog-close" type="submit" aria-label="Đóng ảnh"><span aria-hidden="true">×</span></button>
+      </form>
+    </header>
+    <div class="dialog-body gallery-view">
+      <img id="gallery-image" alt="">
+      <div class="gallery-controls">
+        <button class="circle-button" id="gallery-prev" type="button" aria-label="Ảnh trước">←</button>
+        <p id="gallery-caption" role="status"></p>
+        <button class="circle-button" id="gallery-next" type="button" aria-label="Ảnh tiếp theo">→</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+<section class="page-cta"><div class="wrap"><div><h2>Giữ chỗ cho buổi tối</h2><p>Bạn có thể chọn sảnh chính hoặc sân vườn khi đặt bàn.</p></div><a class="button button-gold" href="dat-ban.html">Đặt bàn <span class="arrow" aria-hidden="true">↗</span></a></div></section>
+  <section class="wrap section-space instagram-section" id="instagram"><div class="subheading"><h2>Khoảnh khắc tại nhà hàng</h2><a class="text-link" href="#gallery-grid">Xem thư viện ảnh ↗</a></div><div class="gallery-grid" data-instagram></div></section></main>
+  <footer class="site-footer" data-site-footer><div class="wrap"><a href="index.html">Culinary Delights</a></div></footer>
+  <p class="toast" id="site-toast" role="status"></p>
+</body>
+</html>

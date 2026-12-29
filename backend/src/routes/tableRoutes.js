@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const tableController = require('../controllers/tableController');
-const { verifyAdmin, verifyOperations } = require('../middleware/authMiddleware');
+const { verifyAdmin, verifyOperations, optionalVerifyToken } = require('../middleware/authMiddleware');
 
 const visits = require('../controllers/tableVisitController');
 const rateLimit = require('express-rate-limit');
@@ -31,6 +31,7 @@ function cashierOnly(req, res, next) {
     if (!['ADMIN', 'CASHIER'].includes(req.user.role)) return res.status(403).json({ message: 'Cần quyền thu ngân.' });
     next();
 }
+router.patch('/:id/visit/guests',verifyOperations,visits.changeGuests);
 router.post('/:id/visit/transfer', verifyOperations, cashierOnly, visits.transfer);
 router.post('/:id/visit/checkout', verifyOperations, cashierOnly, visits.checkout);
 router.get('/qr-approvals', verifyOperations, cashierOnly, queueLimit, visits.pendingApprovals);
@@ -39,7 +40,7 @@ router.post('/:id/qr/:code/join', guestLimit(20), visits.join);
 router.post('/:id/qr/:code/visits/:visitId/requests', guestLimit(12), visits.requestService);
 router.get('/:id/qr/:code/visits/:visitId/orders', guestLimit(240), visits.guestOrders);
 router.get('/:id/qr/:code', guestLimit(240), visits.menu);
-router.post('/:id/qr/:code', guestLimit(30), visits.send);
+router.post('/:id/qr/:code', guestLimit(30), optionalVerifyToken, visits.send);
 
 router.get('/floor', verifyOperations, cashierOnly, tableController.floor);
 router.get('/', tableController.getTables); // Ai cũng xem được để chọn bàn

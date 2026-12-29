@@ -1,0 +1,46 @@
+@font-face{font-family:CulinarySerif;src:url('/fonts/CormorantGaramond.ttf');font-weight:300 700;font-display:swap}
+@font-face{font-family:CulinarySans;src:url('/fonts/PlusJakartaSans.ttf');font-weight:200 800;font-display:swap}
+body:has(.culinary-account){
+  --wine:#481824;--ivory:#fdf9ef;--line:#d8c5a8;--paper:#f8f3e8;
+  --color-primary:var(--wine);--color-primary-hover:#35131d;--color-secondary:#805633;
+  --color-bg:var(--paper);--color-surface:var(--ivory);--color-border:var(--line);
+  --color-ink:#31191b;--bs-body-font-family:CulinarySans,sans-serif;
+  background:var(--paper)!important;color:#31191b;font-family:CulinarySans,sans-serif!important;
+  & .culinary-account{display:flex;justify-content:space-between;align-items:center;gap:18px;background:#35131d;padding:20px 5vw}
+  & .culinary-account img{width:clamp(190px,17vw,248px)}
+  & .culinary-account nav{display:flex;gap:clamp(16px,2.2vw,32px)}
+  & .culinary-account a{display:inline-flex;gap:7px;align-items:center;text-decoration:none;color:#f8f3e8;font:600 12px CulinarySans,sans-serif;letter-spacing:.05em;text-transform:uppercase}
+  & .culinary-account a:hover{color:#d7b681}
+  & :is(.login-wrapper,.profile-page-wrapper,.payment-result-wrapper,.empty-cart-container){background:var(--paper)!important;min-height:calc(100dvh - 74px)}
+  & .login-wrapper{padding:clamp(16px,4vw,56px)}
+  & .login-container{border:1px solid var(--line);border-radius:0!important;box-shadow:none!important;overflow:hidden}
+  & .login-visual-side{background:linear-gradient(0deg,#35131de6,transparent 85%),url('/images/restaurant/dining-room.webp') center/cover!important}
+  & :is(.login-form-side,.card,.basket-list,.modal-content,.receipt14,.empty-cart-content,.checkout-total-bar){background:var(--ivory)!important;border-color:var(--line)!important;box-shadow:none!important;border-radius:4px!important}
+  & :is(.form-title,.profile-title,.basket-intro h1,.login-visual-side h1,.status-title,.receipt14 h2,.empty-cart-content h2){font:600 clamp(38px,4vw,60px)/1.05 CulinarySerif,serif!important;letter-spacing:-.035em!important}
+  & :is(.user-name,.modal-title,.checkout-header,.section-label,.receipt14 h3){font:600 26px/1.15 CulinarySerif,serif!important}
+  & :is(.auth-link,.auth-home,.form-title,.nav-tabs .nav-link,.user-name,.section-label){color:var(--wine)!important}
+  & :is(.custom-label,.basket-intro small,.profile-header small,.payment-brand){letter-spacing:.14em;font-size:11px;text-transform:uppercase;font-weight:700}
+  & :is(.profile-header,.basket-intro,.basket-bill,.checkout-header,.user-avatar){background:var(--wine)!important;color:var(--ivory)!important;border-radius:0!important}
+  & :is(.profile-title,.basket-intro h1,.basket-intro a,.profile-header button,.profile-header small,.basket-intro small,.checkout-header h3){color:var(--ivory)!important}
+  & :is(.btn-auth-submit,.btn-checkout,.btn-primary-action,.btn-save-pass,.receipt14 .btn-primary,.btn-change-pass){background:var(--wine)!important;color:var(--ivory)!important;border:1px solid var(--wine)!important;border-radius:30px!important;min-height:46px;box-shadow:none!important}
+  & :is(.form-control,.form-select,.payment-option,.login-wrapper .custom-input){background:var(--ivory)!important;border:1px solid var(--line)!important;color:#31191b!important;border-radius:4px!important}
+  & :is(.payment-option.selected,.custom-tabs .nav-link.active){background:#f1e5d0!important;border-color:var(--wine)!important}
+  & :is(input,button,a,select):focus-visible{outline:3px solid #b78c52!important;outline-offset:3px}
+  & .receipt14{max-width:740px;margin:5vh auto;padding:clamp(20px,4vw,48px)!important;border:1px solid var(--line)}
+  @media(max-width:780px){
+    & .culinary-account{flex-wrap:wrap;gap:14px;padding:16px 4vw}
+    & .culinary-account img{width:min(48vw,190px)}
+    & .culinary-account nav{order:3;justify-content:space-between;width:100%}
+    & .culinary-account a{font-size:11px}
+    & .profile-header .container,& .basket-intro{flex-wrap:wrap;gap:12px}
+    & .profile-title,& .basket-intro h1{font-size:34px!important}
+  }
+}
+
+@media(max-width:480px){
+  body:has(.culinary-account) .login-wrapper .login-visual-side{min-height:0!important;height:auto!important;padding:18px!important}
+  body:has(.culinary-account) .login-wrapper .login-visual-side h1{font-size:27px!important;margin:0}
+  body:has(.culinary-account) .login-wrapper .login-visual-side p{display:none}
+  body:has(.culinary-account) .login-wrapper .login-form-side{padding:12px!important}
+  body:has(.culinary-account) .login-wrapper .login-form-side .form-content{padding:8px!important}
+}

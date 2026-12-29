@@ -55,3 +55,4 @@ backend/.env
 .env
 backend/.env
 **/.env
+# Culinary template is source; include it in the shared build.

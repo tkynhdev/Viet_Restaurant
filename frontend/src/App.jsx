@@ -1,4 +1,5 @@
-import { lazy, Suspense } from 'react';
+import CulinaryHeader from './components/CulinaryHeader'
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
@@ -8,13 +9,22 @@ import './EditorialTheme.css';
 
 import { CartProvider } from './context/CartContext';
 
+const VirtualTour = lazy(() => import('./components/VirtualTour'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const CashShiftPage = lazy(() => import('./pages/CashShiftPage'));
 const DishReport = lazy(() => import('./pages/DishReport'));
 const MembersPage = lazy(() => import('./pages/MembersPage'));
+const HealthPage = lazy(() => import('./pages/HealthPage'));
+const BackupPage = lazy(() => import('./pages/BackupPage'));
 const ActivityPage = lazy(() => import('./pages/ActivityPage'));
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const MenuPage = lazy(() => import('./pages/MenuPage'));
+const culinaryLocal = import.meta.env.CULINARY_LOCAL
+function CulinaryHome() {
+  useEffect(() => { window.location.replace('/index.html' + location.search + location.hash) }, [])
+  return null
+}
+
 const HomePage = lazy(() => import('./pages/HomePage'));
 const AdminVoucherPage = lazy(() => import('./pages/AdminVoucherPage'));
 const TableOrderPage = lazy(() => import('./pages/TableOrderPage'));
@@ -33,13 +43,7 @@ const AdminTimekeepingPage = lazy(() => import('./pages/AdminTimekeepingPage'));
 import ProtectedRoute from './components/ProtectedRoute';
 import ChatWidget from './components/ChatWidget';
 
-const getCurrentUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem('user') || 'null');
-  } catch {
-    return null;
-  }
-};
+import { getCurrentUser } from './utils/savedState';
 
 // Component bảo vệ riêng cho Bếp
 const ChefGuard = ({ children }) => {
@@ -75,16 +79,23 @@ const AppContent = () => {
 
   return (
     <>
-      {pathname === '/' && role !== 'CHEF' && <ChatWidget />}
+      {culinaryLocal && ['/login','/profile','/cart','/payment-result','/tour-360'].includes(pathname) &&
+        <CulinaryHeader signedIn={Boolean(user)} />}
+      {pathname === (culinaryLocal ? '/experience' : '/') && role !== 'CHEF' && <ChatWidget />}
 
       <ChefGuard>
         <Suspense fallback={<p role="status" className="p-4">Đang tải…</p>}>
         <Routes>
+          {culinaryLocal && <Route path="/culinary-chat" element={<ChatWidget embedded />} />}
+          {culinaryLocal && <Route path="/tour-360" element={<main className="tour-page"><h1>Culinary Delights · 360°</h1><VirtualTour /></main>} />}
           {/* --- KHU VỰC CÔNG KHAI --- */}
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={culinaryLocal ? <CulinaryHome /> : <HomePage />} />
+          {culinaryLocal && <Route path="/experience" element={<HomePage />} />}
           <Route path="/shifts" element={<ProtectedRoute allowedRoles={['ADMIN','CASHIER']}><CashShiftPage /></ProtectedRoute>} />
           <Route path="/admin/dish-report" element={<ProtectedRoute allowedRoles={['ADMIN']}><DishReport /></ProtectedRoute>} />
           <Route path="/admin/members" element={<ProtectedRoute allowedRoles={['ADMIN']}><MembersPage /></ProtectedRoute>} />
+          <Route path="/admin/health" element={<ProtectedRoute allowedRoles={['ADMIN']}><HealthPage /></ProtectedRoute>} />
+          <Route path="/admin/backups" element={<ProtectedRoute allowedRoles={['ADMIN']}><BackupPage /></ProtectedRoute>} />
           <Route path="/admin/activity" element={<ProtectedRoute allowedRoles={['ADMIN']}><ActivityPage /></ProtectedRoute>} />
           <Route path="/admin/inventory" element={<ProtectedRoute allowedRoles={['ADMIN']}><InventoryPage /></ProtectedRoute>} />
           <Route path="/admin/vouchers" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminVoucherPage /></ProtectedRoute>} />

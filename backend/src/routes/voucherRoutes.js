@@ -3,6 +3,7 @@ const { verifyAdmin } = require('../middleware/authMiddleware');
 const vouchers = require('../controllers/voucherController');
 
 router.get('/public', vouchers.listPublic);
+router.post('/best', vouchers.best);
 router.post('/apply', vouchers.preview);
 router.use(verifyAdmin);
 router.get('/', vouchers.list);

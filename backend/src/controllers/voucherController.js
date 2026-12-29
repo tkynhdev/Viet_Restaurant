@@ -1,3 +1,5 @@
+const {Prisma}=require('@prisma/client');
+const {schema:dealSchema,inWindow,priceFor}=require('../utils/deals');
 const recordActivity = require('../utils/recordActivity');
 const Joi = require('joi');
 const { money, codeSchema, voucherCode, quoteVoucher } = require('../utils/voucher');
@@ -6,6 +8,7 @@ const prisma = require('../db');
 
 const schema = Joi.object({
     code: codeSchema,
+    deal:dealSchema,
     discountType: Joi.string().valid('FIXED', 'PERCENT').required(),
     discountValue: Joi.when('discountType', { is: 'PERCENT', then: Joi.number().integer().min(1).max(100), otherwise: money.min(1) }).required(),
     minOrderValue: money.required(),
@@ -26,9 +29,15 @@ function handle(fn) {
     };
 }
 
-function validate(req) {
-    const { value, error } = schema.validate(req.body);
+async function validate(req) {
+    const { value, error } = schema.required().validate(req.body);
     if (error) throw new OrderError(400, 'Kiểm tra mã, mức giảm, hạn dùng và giới hạn lượt.');
+    if(value.deal?.items){
+        const ids=value.deal.items.map(i=>i.id);
+        const count=await prisma.menu.count({where:{id:{in:ids},recipe:{some:{variant:'base'}}}});
+        if(count!==ids.length)throw new OrderError(400,'Chọn món có công thức nguyên liệu.');
+    }
+    if(value.deal===null)value.deal=Prisma.DbNull;
     return value;
 }
 
@@ -40,8 +49,26 @@ function idFrom(req) {
 
 exports.preview = handle(async (req, res) => {
     const code = voucherCode(req.body.code);
-    const { totalPrice } = await quoteCart(prisma, req.body.cartItems);
-    res.json(await quoteVoucher(prisma, code, totalPrice));
+    const { totalPrice,orderItems } = await quoteCart(prisma, req.body.cartItems);
+    res.json(await quoteVoucher(prisma, code, totalPrice,false,orderItems));
+});
+
+exports.best=handle(async(req,res)=>{
+    const {totalPrice,orderItems}=await quoteCart(prisma,req.body.cartItems);
+    const now=new Date();
+    const offers=await prisma.voucher.findMany({
+        where:{isActive:true,isPublic:true,expiryDate:{gt:now},deal:{not:Prisma.DbNull}},
+        orderBy:[{expiryDate:'asc'},{id:'asc'}]
+    });
+    let best=null;
+    for(const offer of offers){
+        if(!offer.deal||(offer.usageLimit!==null&&offer.usedCount>=offer.usageLimit))continue;
+        try{
+            const price=priceFor(offer,totalPrice,orderItems,now);
+            if(!best||price.discount>best.discount)best=price;
+        }catch(e){if(!(e instanceof OrderError))throw e;}
+    }
+    res.set('Cache-Control','no-store').json({best});
 });
 
 exports.listPublic = handle(async (_req, res) => {
@@ -53,11 +80,14 @@ exports.listPublic = handle(async (_req, res) => {
             expiryDate: { gt: new Date() },
             OR: [{ usageLimit: null }, { usedCount: { lt: prisma.voucher.fields.usageLimit } }]
         },
-        select: { code: true, discountType: true, discountValue: true, minOrderValue: true, expiryDate: true },
-        orderBy: [{ expiryDate: 'asc' }, { id: 'desc' }],
-        take: 12
+        select: { deal:true, code: true, discountType: true, discountValue: true, minOrderValue: true, expiryDate: true },
+        orderBy: [{ expiryDate: 'asc' }, { id: 'desc' }]
     });
-    res.json(offers);
+    const now=new Date();
+    const ids=offers.flatMap(o=>o.deal?.items?.map(i=>i.id)||[]);
+    const names=new Map((await prisma.menu.findMany({where:{id:{in:ids}},select:{id:true,name:true}})).map(i=>[i.id,i.name]));
+    res.json(offers.map(o=>({...o,availableNow:inWindow(o.deal?.hours,now),
+        combo:o.deal?.items?.map(i=>({...i,name:names.get(i.id)||'#'+i.id}))})));
 });
 
 exports.list = handle(async (req, res) => {
@@ -65,7 +95,7 @@ exports.list = handle(async (req, res) => {
 });
 
 exports.create = handle(async (req, res) => {
-    const data=validate(req);
+    const data=await validate(req);
     const created=await prisma.$transaction(async tx=>{
         const row=await tx.voucher.create({data});
         await recordActivity(tx,req.user,'VOUCHER_CREATE',row.id,{code:row.code,type:row.discountType,value:row.discountValue});
@@ -75,10 +105,11 @@ exports.create = handle(async (req, res) => {
 });
 
 exports.update = handle(async (req, res) => {
-    const data = validate(req);
+    const data = await validate(req);
     const id = idFrom(req);
     const updated=await prisma.$transaction(async tx=>{
-        const [old]=await tx.$queryRaw`SELECT discountType,discountValue FROM Voucher WHERE id=${id} FOR UPDATE`;
+        const [old]=await tx.$queryRaw`SELECT code,usedCount,discountType,discountValue FROM Voucher WHERE id=${id} FOR UPDATE`;
+        if (old?.usedCount > 0 && old.code !== data.code) throw new OrderError(409, 'Không thể đổi mã voucher đang có lượt sử dụng.');
         const result = await tx.voucher.updateMany({
             where: { id, ...(data.usageLimit !== null && { usedCount: { lte: data.usageLimit } }) },
             data

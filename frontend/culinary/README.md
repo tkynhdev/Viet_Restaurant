@@ -1,0 +1,9 @@
+# Culinary storefront + React operations
+
+- The supplied storefront in `frontend/.culinary-local/` is versioned source. Keep this directory along with `frontend/culinary/` when committing or building.
+- `npm run dev` serves the adapted storefront and the existing React routes. The adapter fetches live menu and public vouchers through the Vite API proxy.
+- `VITE_API_URL=https://<API-origin> npm run build` (set the environment variable in your shell) builds both experiences. `dist/index.html` is the storefront; `dist/app.html` is the React SPA entry. `nginx.conf` routes extensionless React paths to the SPA. The built storefront reads the configured public API from the browser. It does not need a frontend Node server.
+- The two customer carts use one canonical storage key; per-dish line parts preserve quantity and distinct notes. Both interfaces respect selection. Unavailable items remain visible and unselected in the React cart; the Culinary cart links to review them. Backend validates final prices, quantities, stock and request IDs.
+- The static location/room, contact details and gift-card previews are illustrative; one restaurant backend handles orders and reservations. Allergy and nutrition claims are not verified by backend data. Confirm dietary requirements with staff.
+- The hero video is opt-in for lower mobile data use. The original video and typeface are retained. No schema migration or live data seed is required by this UI fix; the storefront displays available dishes from the configured database. Any new cloud recipe/menu data must be added separately and safely, never reset the live database.
+- Run `npm test`, `npm run lint`, `npm run build`. Backend integration tests require a disposable TEST_DATABASE_URL as documented in their test harness. The added cart tests cover distinct notes, selected items, unavailable dishes, quantities and the HTTP-safe UUID.

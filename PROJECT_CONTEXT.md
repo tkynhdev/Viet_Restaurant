@@ -1,12 +1,13 @@
 # Viet Restaurant — tài liệu bàn giao
 
-Cập nhật 16/12/2026 · Bản local trên nhánh `dev` · [README](README.md) · [Docker](README.docker.md)
+Cập nhật 28/12/2026 · Local trên nhánh `design/editorial-viet-20261227` · [README](README.md) · [Docker](README.docker.md)
 
 ## Trạng thái hiện tại
 
-- Làm việc trên `dev`. Các đợt nâng cấp QR, vận hành và giao diện đang ở máy local. Chờ chủ dự án kiểm thử và duyệt trước khi push. Không push vào `main`.
-- Tạm hoãn triển khai. Tên miền dự kiến giữ là `dthynh.shop`. Cấu hình online cũ dùng Vercel, Render và Aiven. Lần kiểm tra trước ghi nhận 404 khi mở đường dẫn trực tiếp và 500 ở API. Cần kiểm tra lại bản triển khai và log trước khi kết luận nguyên nhân. Quyền GitHub đã được xác nhận, quyền quản lý các dịch vụ còn chờ xác minh.
-- Ưu tiên tiếp theo là thử QR trên điện thoại, kiểm tra VNPAY Sandbox và thống nhất chữ tiếng Việt. Xem [các mục còn mở](#con-mo).
+- Giữ giao diện Culinary. Chưa push các thay đổi local, chưa triển khai bản này lên Northflank. Không push hoặc merge vào main. Chờ chủ dự án duyệt trước khi cập nhật cloud. Giữ nguyên dthynh.shop.
+- **Bắt đầu buổi tiếp theo với [46A và 46B](#con-mo)**. Chủ dự án phụ trách tài khoản Sandbox và xác nhận thông tin nhận tiền. Không chuyển tiền thật trong kiểm thử tự động.
+- [Trang chủ](http://localhost:5173/) · [Dashboard](http://localhost:5173/dashboard) · [Tour 360°](http://localhost:5173/tour-360) · [Chấm công](http://localhost:5173/checkin) · [API món](http://localhost:5000/api/menu).
+- Người dùng đã xác nhận luồng QR local hoạt động. Cần thử riêng bản Culinary trên 4G sau khi triển khai. Các ghi chú Vercel, Render và Aiven bên dưới là lịch sử. Dùng bảng việc còn mở dưới đây khi trạng thái cũ khác với lần kiểm tra mới.
 
 ## Kiến trúc và nơi sửa
 
@@ -98,7 +99,22 @@ Với database cũ chưa có lịch sử migration, sao lưu và đối chiếu 
 <a id="con-mo"></a>
 ## Các mục còn mở
 
-Xem bảng tổng hợp cuối Đợt 35 và kịch bản chi tiết ở Đợt 8. Mỗi báo cáo tiến độ cần kèm bảng việc còn mở. Khi sang đợt mới, chuyển tiếp các mục chưa xác nhận và giữ số đợt gốc.
+| Đợt | Việc tiếp theo | Điều kiện hoàn tất |
+| --- | --- | --- |
+| **46A** | VNPAY Sandbox — mã 71, chờ duyệt merchant | Merchant được duyệt, thanh toán thử thành công, hủy và gửi lại thông báo đều cho trạng thái đúng. |
+| **46B** | MoMo cá nhân và VietQR — đã kiểm thử local, chờ xác minh tài khoản nhận | Đối chiếu người nhận, số tiền, mã đơn và cách xác nhận thủ công. Không tự coi quét mã là đã thanh toán. |
+| 47 | Kiểm tra thiết bị thật | Thử kéo, chụm phóng to, chuyển cảnh và xoay màn hình tour trên điện thoại. Thử camera/GPS, quyền bị từ chối và in hóa đơn trên thiết bị thật. |
+| 49 | Tối ưu thêm nếu cần | TensorFlow 531,50 kB sau minify, 130,24 kB gzip. Đo lần mở chấm công trên điện thoại cấu hình thấp trước khi cân nhắc thay thư viện. Cảnh báo 500 kB không chặn build. |
+| 50 | Northflank, chờ duyệt | Đổi khóa Gemini từng chia sẻ, cập nhật bí mật ngoài Git, sao lưu DB demo, kiểm tra migration, triển khai đúng nhánh được duyệt. Kiểm tra QR bằng 4G, bếp, thu ngân và tour. Không seed đè dữ liệu. |
+| 51 | Báo cáo và bảo vệ | Chụp lại các màn hình thay đổi, bổ sung bằng chứng kiểm thử và giới hạn thực tế vào báo cáo, cập nhật kịch bản demo. |
+
+### Checklist thanh toán buổi tiếp theo
+
+1. **46A** — Kiểm tra trạng thái phê duyệt VNPAY Sandbox. Lần trước cổng báo “Website này chưa được phê duyệt”. Đối chiếu `VNP_TMN_CODE`, `VNP_HASH_SECRET`, `VNP_URL`, `VNP_RETURN_URL` trong `backend/.env`. Không ghi giá trị bí mật vào tài liệu, log hay Git. Khởi động lại backend sau khi đổi.
+2. Phân biệt trang trả về trình duyệt và IPN máy chủ `/api/payment/vnpay_ipn`. Cổng ngoài không gọi được localhost. Khi chưa có URL công khai được duyệt, ghi riêng kết quả mô phỏng và phần IPN chưa xác nhận. Thử đúng tiền, sai tiền, hủy, tải lại và thông báo lặp. Đối chiếu Order, Payment, hóa đơn và doanh thu để tránh ghi hai lần.
+3. **46B** — Dùng đơn demo riêng cho từng phương thức. Kiểm tra QR/nội dung chuyển khoản, trạng thái chờ, xác nhận của thu ngân và báo cáo ca. Thử sai mã, thiếu tiền và xác nhận lặp. Ghi rõ phần đối soát thủ công và phần chưa kiểm tra với ngân hàng thực.
+
+Mỗi báo cáo tiến độ giữ số đợt gốc của việc chưa xong. Các checklist từ đợt 8 và 35 là lịch sử.
 
 ## Đợt 7 · Chuẩn hóa local
 
@@ -399,3 +415,169 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Đợt 43 chạy 29 test backend trên DB tạm và 14 test frontend. Đo 7 trang ở 360 px. Không phát sinh đơn cloud.
 - Đợt 44 ẩn thống kê kho khi chưa có kết quả, hiển thị trạng thái tải, thêm nhãn phân trang kho. Nút nhỏ của kho và báo cáo món có vùng chạm tối thiểu 44 × 44 px dưới 768 px. Test frontend, lint, build đạt. Đo CSS mẫu ở 360, 767, 768 và 1280 px. Chưa xác nhận trên thiết bị thật.
 - Xem KICH_BAN_BAO_VE_44.md. Còn kiểm tra tự động triển khai, thiết bị thật, thanh toán và dịch vụ bên ngoài. TensorFlow vẫn có cảnh báo kích thước.
+
+## Bàn giao local đợt 45–49 · 28/12/2026
+
+- **45 và Culinary** — Giao diện khách hàng, đăng nhập, hồ sơ, giỏ hàng, đặt bàn, trợ lý và tour được tích hợp trên local. Chưa xác nhận toàn bộ luồng trên bản cloud. Không thay đổi Billing để thử Gemini.
+- **46C** — Chat và dự báo dùng Gemini 3.1 Flash-Lite. Dự báo ưu tiên `GEMINI_FORECAST_API_KEY`, sau đó dùng khóa chat rồi khóa chung. Khóa đặt ở backend. Dashboard đã nhận HTTP 200 và hiển thị dự báo thật từ dữ liệu tổng hợp. Có kiểm tra JSON và xử lý thiếu dữ liệu, lỗi hạn mức. Không coi dự báo là doanh thu thực thu.
+- **47** — Kiểm tra Chrome ở 360/390 và 1366 px. Đã sửa bố cục tên, email, thẻ thành viên, nút ngôn ngữ và khoảng trống giữa nút chat với nút áp mã. Kiểm tra bổ sung tour Pannellum tại 1366 × 820 và 390 × 820 giả lập. Cả hai tải đủ `cong_vao.jpg`, `ban_tiec.jpg`, `phong_vip.jpg` từ `frontend/public/images360`, chuyển Sảnh → Bàn tiệc → VIP → Sảnh bằng nút chọn cảnh. Chưa thử cử chỉ trên máy thật.
+- **48** — MySQL tạm riêng đã dọn sau kiểm thử. 12 bàn, 24 phiên khách, gửi lại yêu cầu, duyệt đồng thời, bếp chế biến, hai thu ngân cùng chốt. Mỗi bàn chỉ một lần chốt thành công, lần còn lại HTTP 409. Số khoản thu và doanh thu khớp.
+- **49** — API lịch sử đơn giới hạn ADMIN, CASHIER và STAFF. CHEF dùng API bếp. Kiểm tra Bearer và hạn JWT, tránh lưu cache API, ẩn query và mã bàn trong log truy cập, giới hạn dự báo 5 lần/phút/tài khoản admin. Đây là kiểm thử chức năng và phân quyền, chưa phải kiểm toán bảo mật toàn diện.
+- **49, chatbot** — Giờ Việt Nam 11:30–14:00 và 17:00–22:30. Câu hỏi giờ phổ biến bằng tiếng Việt/Anh trả lời tại backend. Bản nháp đặt bàn qua chat loại giờ nghỉ và đúng mốc đóng cửa. Đã thử 8 mốc thời gian và hỏi Gemini lúc 15 giờ. Quy tắc này chỉ được xác nhận cho chatbot.
+- **49, chấm công** — Xác nhận phiên trước khi nạp thư viện và mô hình. Không tải tệp mô hình tại Dashboard. Chrome camera giả lập ghi nhận 9 yêu cầu tệp lần đầu và không thêm yêu cầu khi vào lại trong cùng phiên SPA. Kích thước TensorFlow vẫn còn cảnh báo, không tăng ngưỡng để che cảnh báo.
+- **Kết quả gần nhất** — Backend 32/32, frontend 19/19, lint và build đạt. Backend dùng DB kiểm thử tạm và Gemini giả lập cho kiểm thử tự động. Kiểm tra Gemini thật riêng trên local. Không dùng DB nhà hàng để chạy bộ test tích hợp.
+
+## Đợt 49A–49E · 28/12/2026 · Kiểm thử lại trên local
+
+- 49A–B. Chatbot, POST /api/reservations và POST /api/orders có bookingInfo cùng kiểm tra giờ Việt Nam. Khớp lịch Culinary Thảo Điền 11:30–14:00 và 17:00–22:30, Trung tâm 17:00–22:00. Mốc đóng không nhận khách. Mặc định Thảo Điền nếu không gửi branchId. Nhánh được ghi trong ghi chú khi gửi branchId, chưa tách riêng kho hoặc bàn theo chi nhánh. Chấp nhận định dạng số Việt Nam 0 và +84, lưu dạng 0. Không kiểm tra thuê bao thật. Đơn mang về không bắt buộc đặt bàn.
+- 49C. Chỉ tải voucher công khai khi cần hiển thị ưu đãi. Chrome local 360 px, giả lập voucher chậm 3 giây, món đầu tiên xuất hiện trong DOM sau 200–206 ms so với 3168–3171 ms trước sửa. Không suy rộng sang tốc độ 4G.
+- 49D–E. 36/36 backend và 21/21 frontend, lint và build đạt. 6/6 ca đặt bàn ban đầu đã đạt khi thử lại. Tám yêu cầu đặt bàn cùng mã nhận một lần 201, bảy lần 200, DB tạm chỉ có một bản ghi. Tách máy chủ test để tránh cộng dồn giới hạn IP với bài ca đông. Không thay giới hạn thực tế 600 yêu cầu/15 phút, cần theo dõi HTTP 429 nếu nhiều thiết bị dùng chung IP.
+- Trên Chrome, thử giỏ hai tab, API thực đơn lỗi 503 và phục hồi đủ 43 món, đổi chi nhánh cho chat, voucher và mất phản hồi lúc gửi đơn/đặt bàn. Các thao tác gửi lại trên trình duyệt dùng phản hồi giả lập, xác nhận giữ nguyên mã và nội dung. Kiểm tra chống tạo trùng riêng trên MySQL tạm, đã dọn. Không giao dịch thật.
+- Giữ nguyên giao diện Culinary. Chưa push, chưa deploy. Tiếp tục 46A và 46B theo bảng còn mở. Cảnh báo TensorFlow và các mục thiết bị thật giữ nguyên.
+
+## Đợt 49F–49J · 28/12/2026 · Frontend Culinary local
+
+- 49F. Hộp đặt bàn hướng dẫn khách liên hệ nhân viên để vào danh sách chờ. Đã bỏ nút mở biểu mẫu thử. Không mở API chờ nội bộ cho khách.
+- 49G. Lưu mã đặt bàn gần nhất theo tài khoản hoặc khách vãng lai, đọc lại đến 24 giờ sau giờ hẹn. Chỉ lưu ID và hạn dùng cho tính năng này. Có nút sao chép và phương án chọn mã thủ công khi không có quyền clipboard. Tra cứu trực tuyến chỉ dùng lịch của tài khoản đã đăng nhập.
+- 49H. Kiểm tra số 0 và +84 trước khi gửi đặt bàn và đơn kèm bàn. Giữ nguyên luồng mang về.
+- 49I. Lọc yêu cầu chờ duyệt quá giờ, hiển thị nhắc liên hệ khách, chặn duyệt trên giao diện và tại API trong transaction. Không tự hủy đơn.
+- 49J. Bộ lọc mobile đủ chiều rộng, nhãn thẻ đơn/lịch/hồ sơ và gợi ý đặt bàn có bản tiếng Anh. Kho và ca thu ngân có gợi ý cuộn khi bảng rộng hơn vùng chứa.
+- Kiểm thử đạt 37/37 backend (DB tạm), 23/23 frontend, ESLint, build. Chrome 360 và 1366 px kiểm tra lại bộ lọc, bảng và ngôn ngữ. Đặt bàn, đơn và clipboard dùng mô phỏng trong bài test trình duyệt. Mã 67421 giữ sau tải lại, số abc gửi 0 yêu cầu. Chưa push, vẫn còn cảnh báo TensorFlow. Tiếp tục 46A–46B theo bảng việc còn mở.
+
+## 46A–46B — kết quả local, chưa push
+
+- VNPAY Sandbox trả Error 71 (The terminal (website) not approved) khi mở trang thanh toán đơn giả 50.000 ₫. Không nhập thẻ. Chủ dự án kiểm tra thư duyệt, liên hệ VNPAY hoặc đăng ký lại tại https://sandbox.vnpayment.vn/devreg. Cập nhật cặp mã và khóa đúng merchant trong backend/.env, khởi động lại backend. Return URL local chỉ phục vụ trình duyệt. VNPAY cần truy cập được IPN /api/payment/vnpay_ipn qua HTTPS để đối soát thực tế. Chưa mở tunnel hay deploy.
+- IPN giả lập có ký trong bộ test đã kiểm tra sai số tiền, hủy, gửi lại, thành công sau thất bại và hủy muộn. Không coi redirect là chứng từ thanh toán.
+- Đơn trực tuyến MoMo/VietQR chưa thanh toán ngoài lượt bàn cần ADMIN hoặc CASHIER kiểm tra tài khoản nhận và nhập số tiền cùng ORDER <id>. Server kiểm tra trong transaction. Không tự xác minh với ngân hàng. POS và thu tại bàn giữ luồng riêng. Kiểm tra người nhận tại frontend/src/utils/checkoutPayment.js và bankTransfer.js trước khi dùng thật.
+- 37/37 backend trên MySQL tạm (gồm xác nhận đồng thời, sai mã/số tiền, phân quyền và tổng ca), 23/23 frontend, lint và build đạt. Chrome API giả lập VietQR 360 px, MoMo 1366 px chặn nhập sai và gửi đúng một yêu cầu khi khớp. Còn cảnh báo face-tensor 531,50 kB. Chưa thử giao dịch thật.
+
+## Đợt 50 — Nhà cung cấp và lô nhập (local, chưa push)
+- Admin → Kho nguyên liệu → Lô & nhà cung cấp. Tạo/sửa/ngưng nhà cung cấp, nhập theo lô với NSX, HSD và đơn giá, xem chi phí theo nhà cung cấp, ghi hủy theo lô, tổng giá trị hao hụt toàn kho. Cảnh báo còn tối đa 7 ngày, dùng đến hết ngày HSD theo giờ Việt Nam.
+- Migration 20261229090000_supply_lots đã áp dụng vào restaurant_db local. Xuất FEFO cho bán, sơ chế và xuất khác, loại lô hết hạn khỏi khả dụng. Hoàn đúng lô khi hủy đơn. Tồn cũ, nhập nhanh và đầu ra sơ chế là tồn ngoài lô, không có HSD, dùng sau lô hợp lệ. Chọn Nhập theo lô để theo dõi hạn.
+- Backend 38/38 trên MySQL tạm, frontend 23/23, lint và build đạt. Chrome 360/1366 px với API mô phỏng cho thêm nhà cung cấp, nhập và ghi hủy. Không nạp dữ liệu thử vào DB chính. Tạm hoãn 46A/B, 47, cảnh báo TensorFlow 49 và deploy Culinary.
+
+## Đợt 51 — Phân ca và bảng lương tạm tính (local, chưa push)
+- Admin → Chấm công nhân viên → Phân ca & bảng lương (/admin/timekeeping). Chọn tháng, xếp/sửa một ca mỗi nhân viên mỗi ngày, nhập 2 đơn giá VND/giờ, duyệt số phút sau ca, lọc nhân viên, xuất Excel toàn tháng gồm tổng hợp và chi tiết. Không xóa ca đã có lượt chấm. Đưa phút duyệt về 0 trước khi sửa ca. Nhật ký SHIFT_PLAN, SHIFT_REMOVE, SHIFT_OT.
+- Chấm công hiển thị giờ ca hôm nay, xác định trễ theo giờ bắt đầu hoặc 08:30 khi chưa có ca. Ngày Việt Nam, không qua đêm. Tính theo phút trọn trong ca, cộng số phút làm sau ca đã duyệt. Làm tròn từng phần mỗi ngày đến VND. Chưa xếp ca, thiếu giờ hoặc giờ không hợp lệ thì không cộng. Bảng lương tạm tính, chưa có khấu trừ, nghỉ giữa ca, khóa kỳ hoặc chi trả.
+- Migration 20261229110000_work_shifts đã áp dụng restaurant_db local. Kiểm thử 39/39 backend, 23/23 frontend, lint, build, kiểm tra giá trị Excel. Chrome 360/1366 px chạy API local trên MySQL tạm với dữ liệu công giả lập, đã dọn DB tạm. Không seed vào DB chính. Giữ Culinary, chưa deploy. Tạm hoãn 46A/B, 47, cảnh báo TensorFlow 49 và cloud. Tiếp theo dự kiến 52 gợi ý món, 53 RFM, 54 combo.
+
+## Đợt 52 — Gợi ý món trong trợ lý Culinary (local, chưa push)
+- Trang chủ → Trợ lý đặt bàn → Gợi ý theo sở thích. Nhập tổng ngân sách và 1–20 người, chọn nhóm món. Khách hàng đăng nhập có thể bật ưu tiên theo 30 đơn gần nhất đã hoàn thành, đã thanh toán và không chờ hoàn tiền. Không lưu lựa chọn vào phiên Gemini.
+- POST /api/ai/recommendations xếp hạng theo nội dung tên món, đánh giá và lịch sử tài khoản đã xác thực. Không gọi Gemini. Tối đa 3 phương án thay thế, mỗi phương án cùng một món cho cả nhóm, một phần/người, không tự thêm vào giỏ. Loại món tắt bán, thiếu công thức cơ bản, thiếu tồn khả dụng sau khi trừ lô quá hạn hoặc vượt ngân sách. Kiểm tra lại khi thêm. Không giữ kho, không dùng để xác nhận dị ứng hay chế độ ăn.
+- 40/40 backend với MySQL tạm, 23/23 frontend, lint và build đạt. Chrome local 360 và 1366 px thử chọn bò 2 người 200.000 ₫, giỏ tạm nhận 2 phần, không tạo đơn. Chrome 390 px thử tiếng Anh và ngân sách không đủ. Không migration. Giữ cảnh báo TensorFlow 531,5 kB. Chưa push/deploy. Tạm hoãn 46A/B, 47, 49 và cloud. Dự kiến tiếp theo 53 RFM, 54 combo.
+
+## Đợt 53 — Phân tích khách hàng RFM (local, chưa push)
+- Admin → Khách hàng thân thiết → Phân tích RFM (/admin/members). Giữ tab hạng thành viên và điểm hiện có. GET /api/loyalty/rfm dành riêng Admin, tìm theo tài khoản, bộ lọc nhóm, tổng theo nhóm trên toàn bộ kết quả tìm kiếm, phân trang 20 dòng. Chỉ gợi ý chăm sóc, không tự gửi tin.
+- R là số ngày từ lần mua gần nhất theo giờ Việt Nam. F và M là số đơn và tổng tiền trong 90 ngày kể cả hôm nay. Tính mỗi đơn COMPLETED, PAID không chờ hoàn đúng một lần theo phiếu thu cuối, thiếu phiếu dùng ngày tạo đơn.
+- Ngưỡng đề xuất theo thứ tự: chưa có đơn hợp lệ → chưa mua, R > 30 → nguy cơ rời bỏ, F ≥ 5 và M ≥ 1.000.000 ₫ → VIP, F ≥ 3 → trung thành, chỉ có 1 đơn hợp lệ từ trước đến nay → khách mới, còn lại → quay lại. Không thay đổi hạng tích điểm.
+- 41/41 kiểm thử backend, 23/23 frontend, lint và build đạt. Chrome 360/1366 px với API local và MySQL tạm thử lọc VIP/nguy cơ, tìm kiếm, kết quả trống, quay về hạng thành viên. Đã dọn DB tạm. Không migration hay thêm dữ liệu vào DB chính. Còn cảnh báo TensorFlow 531,5 kB. Tạm hoãn 46A/B, 47, 49 và deploy. Tiếp theo dự kiến 54 combo và khuyến mãi theo giờ.
+
+## Đợt 54 — Combo và Happy Hour (local, chưa push)
+- Admin → Ưu đãi → Tạo voucher (/admin/vouchers). Bật Combo để chọn 2–12 món khác nhau có công thức (1–20 phần mỗi món), Happy Hour để giới hạn theo giờ Việt Nam lúc đặt, hoặc kết hợp. Giờ bắt đầu được tính, giờ kết thúc không tính, hỗ trợ qua đêm. Bật công khai để hiện ở /uu-dai.html.
+- Giỏ đặt món online Culinary và React tự tìm ưu đãi combo/giờ công khai giảm nhiều nhất qua POST /api/vouchers/best khi chưa nhập mã. Mã nhập tay được ưu tiên, không cộng dồn. Mỗi đơn dùng một lượt. Giảm theo số bộ đủ món và giới hạn trong giá trị bộ, không phân bổ giảm sang món lẻ. Backend kiểm tra lại giá/giờ/lượt khi tạo đơn. Trừ và hoàn nguyên liệu qua công thức và FEFO sẵn có. Không đổi giá POS hoặc QR tại bàn.
+- Đã áp dụng 20261229120000_voucher_deals tại restaurant_db local, thêm Voucher.deal JSON nullable. Không thêm ưu đãi mẫu vào DB chính. 42/42 backend, 23/23 frontend, lint/build đạt. Chrome 360 và 1366 px với MySQL tạm thử tạo combo Happy Hour, thêm combo, giá 60.000 → 48.000 ₫, tự áp dụng và kiểm tra giỏ React. Dọn DB tạm. Web local đang chạy. Tạm hoãn 46A/B, 47, cảnh báo TensorFlow 531,5 kB và cloud.
+
+## Đợt 55A–55E — Kiểm tra hồi quy và sửa lỗi local, chưa push
+- 55A — Chặn vừa hủy vừa thu tiền. Chỉ ADMIN/CASHIER xác nhận thu, đơn thuộc lượt bàn thu ở Bàn và Thu ngân. ADMIN ghi nhận chứng từ hoàn VNPAY đã thực hiện bên ngoài, lưu nhật ký và chặn ghi trùng. Không gọi API hoàn tiền thật.
+- 55B — Đơn 0 đồng có thể hủy trước khi nấu và hoàn kho, lượt mã. Khóa đổi tên voucher đang có lượt dùng. Cả giỏ Culinary và React cho khách chủ động dùng giá gốc nếu không tải được ưu đãi.
+- 55C — Sắp lại thứ tự reset seed cho lô hàng, nhà cung cấp, ca nhân sự. Đã chạy seed trên DB tạm riêng có lô và ca. Không reset hoặc seed DB chính.
+- 55D — Đề xuất món từ chatbot theo ID, kiểm tra số lượng và giá trước khi xác nhận. Bảng lương tải lại theo socket chấm công. Lọc khách trước khi tổng hợp RFM, tách lịch sử nhập lô thành 25 dòng/trang, tính tổng theo nhà cung cấp và giữ mã lô đã dùng trong lịch sử kho.
+- 55E — Thay phụ thuộc Express từ backend trong plugin Vite bằng sirv của frontend, Dockerfile dùng npm ci, CI có npm test frontend. Đã thử cài sạch và chạy Vite độc lập có template local. Docker Engine tắt nên chưa thử build image. Template frontend/.culinary-local chưa được Git theo dõi, cần kiểm tra trước khi deploy.
+- Kiểm thử local đạt 42/42 backend và 24/24 frontend, lint, build. Chrome 360/1366 px thử kho, combo, lỗi API ưu đãi ở hai giỏ, xác nhận giỏ bằng phản hồi AI mô phỏng, bảng lương và RFM. IPN kiểm thử bằng dữ liệu ký giả lập. DB tạm đã dọn. Không thêm migration.
+- Còn mở 46A/B thanh toán thật, 47 tour và thiết bị, 49 face-tensor 531,50 kB. Chưa chạy Docker, chưa push/deploy, chưa nạp thêm dữ liệu demo đợt 56.
+
+## Đợt 56 — Dữ liệu demo Culinary (28/12/2026, chỉ local)
+- Đã chạy node prisma/demo56.cjs --apply-local trong backend, giới hạn restaurant_db trên 127.0.0.1:3306 ngoài production. Một transaction, thấy DEMO56-Mai thì bỏ qua. Không reset seed. Không đổi giao diện hay schema. 9 tài khoản demo khóa đăng nhập, không đặt mật khẩu.
+- Kho → Lô & nhà cung cấp có 3 nhà cung cấp, 10 lô kèm phiếu nhập cộng vào tồn 9 nguyên liệu. Cà chua có hai hạn dùng thử FEFO. Lúc nạp có 3 lô còn hạn tối đa 7 ngày.
+- Chấm công → Phân ca & bảng lương tháng 12/2026 có 3 nhân viên, 21 ca và 21 bản ghi ngày 21–27/12. Mai thiếu giờ ra, Khoa có 45 phút tăng ca chờ duyệt ngày 27. Ngày 26 mỗi người đã duyệt 30 phút.
+- Thành viên → Phân tích RFM, tìm DEMO56. Lan VIP, Minh trung thành, An mới, Bao quay lại, Thu nguy cơ rời bỏ, Linh chưa mua lúc nạp. Nhóm thay đổi theo thời gian. 14 đơn lịch sử tăng doanh thu báo cáo 5.332.000 đồng, có chi tiết món, giá vốn và phiếu thu mô phỏng, không gọi cổng thanh toán hay trừ kho hiện tại.
+- /uu-dai.html có DEMO56-PHO giảm 15%, DEMO56-SALMON giảm 20%, DEMO56-TRUA combo giảm 12% từ 11h đến trước 14h và DEMO56-CHIEU giảm 10% từ 14h đến trước 17h giờ Việt Nam. Mỗi mã 100 lượt, hạn 90 ngày. Có thể ảnh hưởng giá giỏ hàng local.
+- MySQL tạm, API và Chrome 360/1366 px đạt cho kho, lương, RFM và giỏ combo phở 89.250 đồng. Đã dọn DB tạm. Đối chiếu 14 đơn, 10 phiếu nhập và 4 mã công khai tại DB local. Chạy lại bỏ qua đúng. Chưa push hoặc deploy.
+- Còn hoãn 46A/B, 47, cảnh báo 49, Docker và kiểm tra đóng gói .culinary-local trước khi triển khai.
+
+## Đợt 57 — Kiểm thử nghiệp vụ liên kết trên local
+- Đã tái hiện và sửa hai lỗi. Đặt bàn đã đón khách chỉ hoàn tất khi chốt lượt phục vụ, không thể hoàn tất thủ công khi bàn còn mở. Checkout cuối cập nhật đặt bàn cùng transaction và thông báo lại màn hình quản lý. Thu một phần chưa đóng bàn.
+- Đơn QR đầu tiên và đơn gọi thêm nhận userId từ phiên CUSTOMER đã xác thực lúc gửi. Không gán điểm cho chủ đặt bàn nếu người gửi là khách vãng lai. Không hồi tố đơn cũ. Khi phiên tài khoản hết hiệu lực cần đăng nhập lại hoặc đăng xuất để gọi như khách. Đã áp dụng migration 20261229130000_qr_member trên restaurant_db local và tạo lại Prisma Client. Cột customerId của TableGuestApproval cho phép null.
+- backend/test/restaurant.test.cjs có ca 57 sử dụng DB tạm. Đặt lịch qua API rồi đưa giờ hẹn mẫu vào khung nhận bàn. Hai đơn 75.000 đồng trừ 150 g lô gần hạn và 50 g lô sau, giá vốn 1.000 và 1.500 đồng. Thu 30.000 tiền mặt rồi 120.000 chuyển khoản, doanh thu tăng 150.000, điểm tăng 15, chốt ca lệch 0. Có thử gửi lại đơn, duyệt và thu lặp.
+- 43/43 backend, 24/24 frontend, lint và build đạt. Chrome local 360 px khách đăng nhập và 1366 px khách vãng lai gửi món thật từ giao diện QR. Duyệt đơn, bếp và thanh toán qua API thử nghiệm. DB tạm đã dọn. Không thay bố cục Culinary. Không push/deploy.
+- Chưa thử cổng thanh toán thật, thiết bị thật hoặc Docker. Còn cảnh báo face-tensor 531,50 kB. Khi triển khai cần kèm migration, Prisma Client và kiểm tra đóng gói template .culinary-local.
+
+## Đợt 58 — Thử tải và phục hồi sự cố trên local
+- backend/test/restaurant.test.cjs chạy các kịch bản trên DB tạm. Ca 12 bàn với 24 thiết bị mô phỏng gửi QR lặp, duyệt đồng thời và hai người cùng thu mỗi bàn. Ca 58 thêm 20 yêu cầu POS đồng thời tranh 7 suất còn lại, đúng 7 đơn thành công, 13 phản hồi 409, tồn về 0. Đối chiếu riêng ca 58 gồm 2 đơn QR và 7 POS, 9 lần xuất, 10 phiếu thu do chia tiền, doanh thu tăng 450.000 đồng. Đây là mô phỏng tải ngắn, chưa đo sức tải tối đa.
+- Ngắt phản hồi sau khi API đã ghi đơn QR đầu, đơn thêm và thu một phần. Khởi động lại backend tạm giữ nguyên lượt bàn và yêu cầu chờ. Fixture test/fixtures/interruptCheckout.cjs chỉ chạy trong tiến trình thử dùng DB kiểm thử, dừng sau khi ghi Payment trong transaction. MySQL rollback, không có phiếu dư và không tăng doanh thu. Thử thu lại 30.000 tiền mặt, chốt 70.000 chuyển khoản, chỉ một trong hai yêu cầu chốt thành công.
+- TableManagerPage đặt timeout khi thu, chỉ đọc lại đúng lượt đang mở hoặc hóa đơn đã đóng khi mất phản hồi hoặc xung đột. Nếu không đối chiếu được thì đóng chi tiết và yêu cầu mở lại. Không tự gửi lại lệnh thu. Chrome 360 và 1366 px thử ngắt cả hai phản hồi sau thu 10.000 và 39.000 trên đơn 49.000. Đúng 2 phiếu mỗi lượt. Bố cục Culinary giữ nguyên.
+- receipts.js đánh dấu cả DEMO56 và DEMO40 trong thống kê mẫu, không thay đổi tổng doanh thu. Kết quả 44/44 backend, 24/24 frontend, lint/build đạt. DB thử đã dọn, không thay schema, chưa push. Còn 46A/B, 47 thiết bị thật, 49 face-tensor 531,50 kB, Docker và cloud.
+
+## Đợt 59 — Sao lưu và phục hồi local
+- backend/scripts/local-backup.cjs, hướng dẫn backend/BACKUP_LOCAL.md. Tại backend dùng npm run backup:local để sao lưu kèm diễn tập tự dọn, npm run backup:verify để kiểm tra lại và npm run backup:restore khi cần giữ DB mới cùng SQL và ảnh. Không ghi đè DB gốc hoặc đổi .env.
+- Tệp mã hóa đặt ở %LOCALAPPDATA%\VietRestaurant\Backups. Giữ riêng Keys\recovery-v1.key. Không commit dữ liệu hoặc khóa. Bản đầu restaurant-2026-12-28T17-40-55-547Z.vrb có 26 bảng và 63 tệp uploads. Đã phục hồi thử, so khớp SQL, số dòng, tổng tiền phiếu thu và từng ảnh, sau đó dọn DB và file thử. Không thay đổi giao diện Culinary.
+- Backend 47/47 gồm sai khóa, dữ liệu hỏng, tệp cắt ngắn và tên tệp không an toàn. Trang chủ và API menu trả HTTP 200. Chưa push. Chưa có sao lưu tự động hay bản ngoài máy. Còn hoãn 46A/B, 47 thiết bị thật, 49 TensorFlow, Docker và cloud.
+
+## Đợt 60 — Admin sao lưu và phục hồi (local, chưa push)
+- Admin → Kinh doanh → Sao lưu & phục hồi tại /admin/backups, hỗ trợ tiếng Việt và tiếng Anh. Giữ bố cục Culinary, dùng ManagementHeader. API /api/backups chỉ cho ADMIN trên Windows local với XAMPP restaurant_db, không đăng ký trong production.
+- Tạo, kiểm tra, tải tệp .vrb và xác nhận giữ một bản phục hồi riêng. Không ghi đè DB đang dùng. Tác vụ chạy tiến trình riêng và chặn thao tác đồng thời trong cùng backend. Nhật ký ghi kết quả tạo, kiểm tra và phục hồi. Xem backend/BACKUP_LOCAL.md.
+- 48/48 backend, 24/24 frontend, lint và build đạt. Chrome 1366 và 360 trên bản backend thử với DB và thư mục tạm đã kiểm tra cả luồng và đối chiếu DB mới, dọn bản thử. Kiểm tra lại bản đợt 59 có 26 bảng và 63 tệp. Web local và API menu HTTP 200, API backup chưa đăng nhập HTTP 401. Không migration hoặc push.
+- Tồn đọng 46A/B thanh toán, 47 thiết bị, 49 TensorFlow 531,5 kB, Docker, cloud. Chưa có lịch sao lưu tự động hay bản ngoài máy.
+
+## Đợt 61 — Lịch sao lưu tự động (local, chưa push)
+- Admin → Kinh doanh → Sao lưu & phục hồi (/admin/backups) có lịch hằng ngày hoặc hằng tuần theo UTC+7. Lịch mặc định tắt, chưa bật cho database chính. Lưu tại %LOCALAPPDATA%/VietRestaurant/schedule.json. Không đổi schema hay bố cục Culinary.
+- Backend kiểm tra mỗi 15 giây, không cần mở trình duyệt, dùng chung tác vụ mã hóa và phục hồi thử của đợt 60. Chạy bù một kỳ khi khởi động lại, chờ nếu đang bận, tránh lưu đè phiên cũ và không lặp kỳ đã bắt đầu. Nhật ký BACKUP_SCHEDULE và BACKUP_AUTO. Cần backend và MySQL đang chạy, không tự xóa tệp. Xem backend/BACKUP_LOCAL.md.
+- 51/51 backend, 24/24 frontend, lint và build đạt. Chrome 1366/360 với DB và thư mục tạm đã đặt lịch tuần, đóng trang, xác minh tệp tạo tự động, khởi động lại, kiểm tra không trùng, tắt lịch và đối chiếu nhật ký. DB tạm đã dọn. Chưa push hoặc triển khai.
+- Tồn đọng 46A/B thanh toán, 47 thiết bị thật, 49 TensorFlow 531,5 kB, Docker, lưu bản sao ngoài máy và cloud.
+
+## Đợt 62 — Dung lượng sao lưu (local, chưa push)
+- Admin /admin/backups hiển thị dung lượng, cảnh báo dưới 10% hoặc 2 GiB, chặn tạo, kiểm tra và phục hồi dưới 512 MiB, vẫn cho tải. GET /api/backups và PUT /api/backups/retention. Nhật ký BACKUP_RETENTION. Giữ giao diện Culinary, không đổi schema.
+- Tự dọn mặc định tắt, gợi ý giữ 10 bản, cho chọn 1–365. Có xem trước và xác nhận. Chỉ dọn sau khi bản mới qua Admin hoặc lịch đã phục hồi thử thành công, tính cả bản thủ công. Xem backend/BACKUP_LOCAL.md. Bản thật giữ nguyên.
+- Đạt 54/54 backend, 24/24 frontend, lint và build. Thử trên DB và thư mục tạm ở 1366 và 360 px, gồm hủy, lưu, tạo mới, dọn bản cũ và mô phỏng ổ gần đầy. Local /admin/backups và /api/menu trả 200, API sao lưu chưa đăng nhập trả 401.
+- Còn 46A/B thanh toán, 47 thiết bị thật và tour 360°, 49 TensorFlow 531,5 kB, Docker, bản sao ngoài máy và triển khai cloud.
+
+## Đợt 63 — Sức khỏe hệ thống (local, chưa push)
+- Admin → Kinh doanh → Sức khỏe hệ thống (/admin/health). GET /api/admin/health chỉ ADMIN, không cache. Đo phản hồi cả lượt kiểm tra, thời gian backend hoạt động và SELECT 1 (giới hạn chờ 3 giây sau xác thực). Nếu MySQL lỗi lúc xác thực, không bỏ qua phân quyền. Trình duyệt ghi rõ dữ liệu cũ nếu mất kết nối.
+- Hiển thị ổ đĩa và thông tin bản sao trên máy local theo điều kiện của đợt 60, liên kết /admin/backups. Mốc mới nhất là thời gian sửa tệp, không chứng nhận khả năng phục hồi. Không tự tạo hay xóa bản sao.
+- Cập nhật thủ công hoặc mỗi 30 giây khi tab hiển thị. Bộ đếm theo tiến trình backend, bỏ qua OPTIONS và lượt giám sát, chỉ giữ mã và thời gian 5 lỗi HTTP 5xx gần nhất. Khởi động lại sẽ xóa thống kê. Không kiểm tra nhà cung cấp thanh toán hay Gemini.
+- Đạt 57/57 backend và 24/24 frontend, lint và build đạt. Chrome 1366/360 px với DB tạm đã kiểm tra phân quyền, MySQL, ổ đĩa, mô phỏng lỗi truy vấn, 503, 502 và thiếu dung lượng, khôi phục và liên kết sao lưu. DB tạm đã dọn. Local /admin/health và /api/menu trả 200, API giám sát không đăng nhập trả 401. Giữ Culinary, không migration, chưa push.
+- Còn 46A/B thanh toán, 47 thiết bị thật và tour 360°, 49 TensorFlow 531,5 kB, Docker, sao lưu ngoài máy và triển khai cloud.
+
+## Đợt 64 — Trung tâm thông báo Admin (local, chưa push)
+- Chuông trên MyNavbar chỉ hiện cho ADMIN, hỗ trợ Việt/Anh. GET /api/admin/notifications yêu cầu verifyAdmin. Kiểm tra khi mở, khi quay lại tab và mỗi 30 giây nếu trang đang hiển thị. Bấm cảnh báo để tới trang xử lý hoặc đánh dấu đã đọc tất cả. Trạng thái đã đọc theo tài khoản trong localStorage từng trình duyệt. Đây là danh sách cảnh báo đang hoạt động, không phải lịch sử hay push ngoài trình duyệt.
+- Kho cảnh báo khi tồn dùng được sau khi trừ lô hết hạn ≤ mức tối thiểu. Đơn PENDING/CONFIRMED chờ từ 15 phút tính từ lúc tạo hoặc giờ đặt bàn nếu muộn hơn. Bỏ qua VNPAY chưa trả tiền. Ưu tiên đơn từ 30 phút và nguyên liệu hết.
+- Báo lỗi sao lưu, lịch bị gián đoạn, ổ đĩa và cấu hình theo điều kiện local của đợt 60–63. Hiện lỗi HTTP 5xx mới nhất trong 15 phút theo bộ đếm backend, không tính chính lượt kiểm tra thông báo. Khi không tải được, chuông hiện ! và có nút thử lại.
+- 60/60 backend, 24/24 frontend, lint và build đạt. Chrome 1366/360 trên MySQL tạm đã thử phân quyền, số chưa đọc, tải lại, hết cảnh báo kho, lỗi API và thử lại, mở đơn hàng. DB tạm đã dọn. Dashboard và menu local HTTP 200, API thông báo không đăng nhập HTTP 401. Không đổi schema, giữ Culinary, chưa push.
+- Tồn đọng 46A/B thanh toán, 47 thiết bị và tour 360°, 49 TensorFlow 531,5 kB, Docker, sao lưu ngoài máy và triển khai cloud.
+
+## Đợt 65 — Rà soát liên luồng và sửa lỗi local (chưa push)
+- Bếp và ước lượng thời gian QR dùng chung hàng chờ. Đơn hẹn tương lai chưa nhận bàn không chen vào hàng chờ hiện tại. Đơn đang nấu vẫn hiển thị. Tính thời gian từ lúc đến hẹn hoặc nhận bàn sớm, không trước khi tạo đơn. Mốc giờ tạo đơn gốc vẫn giữ để đối chiếu. Thông báo dùng cùng quy tắc, chuyển sang khẩn sau 30 phút được báo mới.
+- Chuông mở đơn theo mã chính xác #id. Danh sách đơn và đặt bàn tự quay về trang cuối hợp lệ khi số bản ghi giảm. API bàn trống trả 400 cho mã đặt bàn sai thay vì lỗi truy vấn. Sửa thông điệp giờ phục vụ cho chi nhánh chỉ có một ca.
+- Đọc phiên dùng chung ở React để tránh lỗi JSON và chuyển hướng sai khi mất token. Giỏ QR bỏ dòng lưu bị hỏng, giữ requestId khi gửi lại bản hợp lệ. Nếu không đọc được đơn đang gửi, hiển thị cảnh báo kiểm tra với nhân viên, không tự dựng lại đơn từ giỏ.
+- Đã kiểm tra cú pháp 77 tệp JS backend, Prisma validate, 62/62 test backend, 26/26 frontend, ESLint và build. Chrome headless với MySQL tạm ở 1366 và 360 px cho Admin, 390 px cho khách, bếp, thu ngân, nhân viên. Thử mở các trang chính, thông báo và khôi phục lỗi, giỏ rỗng với dữ liệu phiên hỏng, QR giả lập bản gửi lỗi. Kiểm thử nghiệp vụ QR dùng API local. DB thử đã dọn. Trang gốc, cart, dashboard và menu API trả 200, API thông báo không đăng nhập trả 401. Giữ Culinary, không migration hay push.
+- Giới hạn kiểm thử: không thao tác hết mọi nút hay dùng dịch vụ thanh toán thật. Tồn 46A/B VNPAY, MoMo, VietQR, 47 thiết bị và tour 360°, 49 TensorFlow 531,5 kB, Docker, bản sao ngoài máy và cloud.
+
+## Đợt 66 — Nghiệm thu 5 vai trò và diễn tập bảo vệ (local, chưa push)
+- Giữ Culinary. Tại backend, npm run demo:66 khởi chạy scripts/rehearse66.cjs, dùng prisma/demo66.cjs tạo MySQL restaurant_demo66_<mã ngẫu nhiên> trên XAMPP riêng. Migrate chỉ trong DB mới. Frontend http://localhost:5166/login, API 127.0.0.1:5066, Vite cache riêng. Không thay DB restaurant_db. Tệp riêng %USERPROFILE%/AppData/Local/VietRestaurant/Demo66/Tai-khoan-66.txt chứa tài khoản và URL bàn, không đưa vào Git.
+- Nếu quá giờ, dùng node scripts/rehearse66.cjs --time để dời lịch PENDING chưa đón khách đến 25 phút sau. Đã kiểm tra lệnh. Khi cần bộ mới, dừng demo rồi node scripts/rehearse66.cjs --new, ghi lại thông tin đăng nhập mới, giữ DB cũ.
+- Chrome đăng nhập 5 phiên riêng, kiểm tra kho, trang khách và thực đơn QR, lịch bàn, bếp và thu ngân. Test 66 trong backend/test/restaurant.test.cjs chạy liên luồng bằng API trên DB tạm đã dọn. Hai đơn 75.000 đồng, 30.000 tiền mặt và 120.000 chuyển khoản mô phỏng, tiền cuối ca 130.000, lệch 0, 15 điểm và tồn 700 g. Bản diễn tập vẫn ở trạng thái đầu. Backend 63/63, frontend 26/26, lint và build đạt.
+- Báo cáo Nghiem-thu-66.docx và Huong-dan-demo-66.md trong thư mục OneDrive/Documents/ChatGPT/Do an. Tài liệu có 20 điểm kiểm tra, không cộng vào 89 test. Chưa thử dịch vụ thanh toán thật, thiết bị, tour 360°, Docker, sao lưu ngoài máy, cloud hoặc 4G ở đợt này. Cảnh báo TensorFlow 531,5 kB.
+
+## Đợt 67 — Nghiệm thu trực tiếp trên Chrome (local, chưa push)
+- 5 phiên Chrome tách biệt, đăng nhập bằng form. Khách ở 390 × 850, bốn vai trò vận hành ở 1366 × 850. Khách tạo và tra cứu lịch từ Culinary. Nhân viên duyệt, xếp và đón khách. Thu ngân mở ca, mở QR. Khách truy cập liên kết trên mã QR, gửi phở thường và gọi thêm. Thu ngân duyệt, bếp nấu và hoàn tất. Đã thử gọi nhân viên, yêu cầu thanh toán và xử lý hai yêu cầu. Lượt chạy cuối dùng chính lịch khách vừa tạo, không chỉnh giờ hệ thống.
+- Đã tái hiện lỗi hóa đơn thu ngân đang mở đứng ở 75.000 đồng trong khi sơ đồ bàn hiện 150.000. TableManagerPage theo dõi order_updated, cập nhật đơn đúng lượt theo lần làm mới sơ đồ, hủy yêu cầu cũ, không ghi đè ô nhập hay thay đổi hóa đơn đã chốt. Giữ nguyên bố cục Culinary. Kiểm tra lại ngay khi mở hóa đơn từ trước lúc khách gọi thêm, phương thức BANK và 30.000 đồng đang nhập vẫn còn. Khi chưa nấu xong, nút thu hết và trả bàn bị khóa.
+- Kết quả UI PASS. Hai đơn, thu 30.000 tiền mặt và 120.000 chuyển khoản mô phỏng. Khách thấy số dư 120.000 rồi lượt kết thúc. Tổng thu 150.000 đồng, quỹ cuối ca 130.000 đồng, lệch 0 đồng, kho còn 700 g có cảnh báo, hồ sơ khách hiện 15 điểm và hai đơn hoàn tất đã thanh toán. Không in giấy, quét bằng camera hay chuyển tiền thật.
+- Kiểm thử lại từ backend bằng npm run test:ui67 (scripts/acceptance67.cjs). Cần Chrome, playwright-core 1.66.0 và XAMPP. Trên máy này đặt $env:NODE_PATH = "$HOME/OneDrive/Documents/ChatGPT/Do an/.qa12/node_modules" trong PowerShell trước khi chạy. Cổng 5067 và 5167 phải trống. Script tạo DB phase4_test_ riêng, migrate, nạp dữ liệu và dọn sau khi chạy. Ngoài cửa sổ đón khách 30 phút, script vẫn thử tạo lịch thật nhưng sẽ dùng lịch mẫu của DB tạm cho phần nhận bàn. Kiểm tra dòng live booking used để phân biệt.
+- Đạt thêm 63/63 backend, 26/26 frontend, ESLint và build. Không sửa dữ liệu demo 66 hay DB chính. Tồn 46A/B, 47, 49 TensorFlow 531,5 kB, Docker, sao lưu ngoài máy và cloud. Không push.
+
+## Đợt 68A–68E — Vận hành local, giữ Culinary, chưa push
+- Migration 20261230120000_operations68 đã áp dụng trên restaurant_db và DB diễn tập. Mở http://localhost:5173/ hoặc http://localhost:5166/login.
+- 68A cảnh báo khi chưa mở ca, vẫn cho thu. /shifts tổng hợp khoản thu trực tiếp và tại bàn ngoài ca, hiển thị 30 khoản mới nhất. Admin xem tất cả, thu ngân xem riêng. Khoản cũ có thể thiếu mã nhân viên.
+- 68B lưu số khách khi mở bàn, POS, xếp đơn, đón khách và hàng chờ. Kiểm tra tổng khi chuyển hoặc gộp trong giao dịch. Lượt cũ thiếu dữ liệu mặc định 1 khách, cần đối chiếu khi gộp.
+- 68C kho tải theo tab, 25 nguyên liệu hoặc công thức mỗi trang, lô 25, lịch sử 60. Tổng tồn tính toàn kho. Trình sửa công thức và sơ chế tải danh sách đầu vào đầy đủ khi mở.
+- 68D lọc lịch đã duyệt chưa đón từ trước 30 phút đến sau 90 phút. Trễ 15 phút gợi ý liên hệ rồi xác nhận không đến, không tự hủy.
+- 68E lưu đã đọc theo Admin trên MySQL. Tải lại khi mở chuông hoặc mỗi 30 giây. Trạng thái cũ trong trình duyệt không chuyển sang DB.
+- 64/64 backend, 26/26 frontend, lint, build đạt. Chrome 5 vai trò đạt hai lượt, lượt đầu đón lịch mới, lượt cuối đón lịch mẫu do ngoài khung 30 phút. Kiểm tra hai phiên Admin độc lập, giá vốn 30.000, tổng thu 150.000, lệch ca 0, kho 700 g, 15 điểm. Đã dọn hai DB tạm mỗi lượt. Chưa thử thanh toán thật, thiết bị, tour 360°, Docker, sao lưu ngoài máy, cloud hoặc 4G. TensorFlow còn cảnh báo 531,5 kB.
+
+## Đợt 69A–69E — Local, giữ Culinary, chưa push
+- 69A POS tại bàn gửi expectedVisitId theo thời điểm chọn bàn (null khi trống). Backend khóa bàn, từ chối 409 khi lượt đã đổi. Giữ cơ chế gửi lại theo requestId. Tải lại trang POS cũ.
+- 69B nút cộng/trừ khách trong lượt đang mở, kiểm tra sức chứa và số khách trước khi ghi. Ghi TABLE_GUESTS vào nhật ký.
+- 69C /shifts lọc ngày Việt Nam, phương thức và mã nhân viên cho Admin. Thu ngân chỉ xem khoản của mình. Phân trang 30 dòng, Excel theo bộ lọc tối đa 10.000 khoản.
+- 69D đồng bộ lịch qua socket, bổ sung làm mới sau 30 giây và khi quay lại tab.
+- 69E tìm nguyên liệu khi sửa công thức hoặc sơ chế. Mỗi trang 25 kết quả cộng các dòng đang chọn. Chỉ lấy các lô khả dụng của nhóm đó.
+- Backend 65/65 gồm kiểm tra POS cũ, cập nhật số khách từ dữ liệu cũ và đọc lại XLSX. Frontend 26/26, lint và build đạt. Chrome 5 vai trò đạt, tạo lịch mới và đón lịch mẫu, tăng giảm khách, kiểm tra giá vốn khi tìm kiếm, doanh thu 150.000, lệch ca 0, 15 điểm, còn 700 g. Đã dọn DB kiểm thử. Web và menu 5173, 5166 phản hồi 200. Không cần migration mới. Tồn 46A/B, 47, TensorFlow 531,5 kB, Docker, sao lưu ngoài máy, cloud và 4G.

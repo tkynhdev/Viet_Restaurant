@@ -142,7 +142,7 @@ const LoginPage = () => {
             </Modal>
             <div className="login-container">
                 <div className="login-visual-side" style={{backgroundImage: `linear-gradient(0deg, rgba(40, 27, 29, 0.95) 0%, rgba(92, 25, 46, 0.42) 56%, rgba(92, 25, 46, 0.06) 100%),url("${import.meta.env.VITE_API_URL || ''}/uploads/seed/bun-cha.jpg")`}}>
-                    <p>Viet Restaurant</p>
+                    <p>{import.meta.env.CULINARY_LOCAL ? 'Culinary Delights' : 'Viet Restaurant'}</p>
                     <h1>{t("Một bữa ngon,")}<br/>{t("một buổi sum vầy.")}</h1>
                 </div>
                 <div className="login-form-side">
@@ -153,7 +153,7 @@ const LoginPage = () => {
                                 {isRegister ? t('Tạo tài khoản mới') : t('Chào bạn trở lại')}
                             </h2>
                             <p className="form-subtitle">
-                                {isRegister ? t('Lưu lịch đặt bàn và theo dõi những món bạn đã gọi.') : t('Đăng nhập vào Viet Restaurant.')}
+                                {isRegister ? t('Lưu lịch đặt bàn và theo dõi những món bạn đã gọi.') : t('Đăng nhập vào Viet Restaurant.').replace('Viet Restaurant', import.meta.env.CULINARY_LOCAL ? 'Culinary Delights' : 'Viet Restaurant')}
                             </p>
                         </div>
 

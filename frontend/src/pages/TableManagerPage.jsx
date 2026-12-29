@@ -1,3 +1,5 @@
+import ShiftWarning from '../components/ShiftWarning';
+import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
 /* global __QR_LAN_HOST__ */
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -20,7 +22,7 @@ import './TableManagerPage.css';
 
 // Kết nối đến server
 const TableManagerPage = () => {
-    useLocale();
+    const locale = useLocale();
     const [zone,setZone]=useState('');
     const [pos, setPos] = useState(null);
     const [manageTables, setManageTables] = useState(false);
@@ -62,7 +64,7 @@ const TableManagerPage = () => {
     const requestSequence = useRef(0);
 
     const token = localStorage.getItem('token');
-    const isAdmin = JSON.parse(localStorage.getItem('user') || '{}').role === 'ADMIN';
+    const isAdmin = (getCurrentUser() ?? {}).role === 'ADMIN';
     const config = { headers: { Authorization: `Bearer ${token}` } };
 
     const loadServiceRequests = useCallback(async () => {
@@ -155,7 +157,7 @@ const TableManagerPage = () => {
         socket.on('table_service_requests_updated', loadServiceRequests);
         const fallback = setInterval(() => { if (!socket.connected) void loadServiceRequests(); }, 30000);
         queueMicrotask(() => { void fetchTables(); void loadServiceRequests(); });
-        for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+        for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_updated', 'order_status_updated']) {
             socket.on(event, scheduleRefresh);
         }
         const poll = setInterval(() => { if (!document.hidden) void fetchTables(); }, 60000);
@@ -169,7 +171,7 @@ const TableManagerPage = () => {
             socket.disconnect();
             clearTimeout(refreshTimer);
             clearInterval(poll);
-            for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_status_updated']) {
+            for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_updated', 'order_status_updated']) {
                 socket.off(event, scheduleRefresh);
             }
             socket.off('table_deleted', handleTableDelete);
@@ -190,11 +192,37 @@ const TableManagerPage = () => {
     };
 
     const [qr, setQr] = useState(null);
+    const [guests,setGuests]=useState(1);
     const [visit, setVisit] = useState(null);
     const [settling, setSettling] = useState(false);
     const [openingTable, setOpeningTable] = useState(false);
     const [confirmDialog, setConfirmDialog] = useState(null);
     const [confirmBusy, setConfirmBusy] = useState(false);
+
+    // Refresh only the open visit. A confirmation keeps its original snapshot for server-side checks.
+    const liveVisitId = visit && !visit.closed && !settling && !confirmDialog && !openingTable
+        ? visit.visitId : null;
+    const liveTableId = visit?.table.id;
+    useEffect(() => {
+        if (!liveVisitId) return;
+        const controller = new AbortController();
+        const { signal } = controller;
+        axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + liveTableId + '/visit', {
+            headers: { Authorization: 'Bearer ' + token }, signal, timeout: 8000
+        }).then(({ data }) => {
+            if (signal.aborted) return;
+            if (data.visitId !== liveVisitId) {
+                setVisit(current => current?.visitId === liveVisitId && !current.closed ? null : current);
+                toast.warning(t('Lượt phục vụ đã thay đổi.'));
+                return;
+            }
+            setVisit(current => current?.visitId === liveVisitId && !current.closed
+                ? { ...current, guestCount:data.guestCount, orders: data.orders } : current);
+        }).catch(() => {
+            if (!signal.aborted) toast.warning(t('Không cập nhật được hóa đơn. Hãy kiểm tra lại trước khi thu tiền.'));
+        });
+        return () => controller.abort();
+    }, [tables, liveTableId, liveVisitId, token]);
 
     const showQr = async table => {
         try {
@@ -216,12 +244,12 @@ const TableManagerPage = () => {
 
     const [installment, setInstallment] = useState('');
     const [destination, setDestination] = useState('');
-    const executeMoveVisit = async (target, targetVisitId) => {
+    const executeMoveVisit = async (target, targetVisitId, expectedGuests) => {
         setSettling(true);
         try {
             const base = import.meta.env.VITE_API_URL + '/api/tables/';
             await axios.post(base + visit.table.id + '/visit/transfer', {
-                targetId: target.id, visitId: visit.visitId, targetVisitId
+                targetId: target.id, visitId: visit.visitId, targetVisitId, expectedGuests
             }, config);
             setVisit(null);
             await fetchTables();
@@ -240,13 +268,15 @@ const TableManagerPage = () => {
         try {
             const base = import.meta.env.VITE_API_URL + '/api/tables/';
             const { data } = await axios.get(base + target.id + '/visit', config);
+            const count=visit.guestCount+data.guestCount;
+            if(count>target.capacity)return toast.warning(locale==='vi'?'Không đủ chỗ cho '+count+' khách.':'Not enough seats for '+count+' guests.');
             const action = data.visitId ? t('Gộp toàn bộ đơn vào ') : t('Chuyển toàn bộ đơn sang ');
             setConfirmDialog({
                 title: data.visitId ? t('Xác nhận gộp bàn') : t('Xác nhận chuyển bàn'),
-                message: action + target.name + t('? Khách cần quét lại QR tại bàn đích.'),
+                message: action + target.name + ' (' + count + '/' + target.capacity + ')' + t('? Khách cần quét lại QR tại bàn đích.'),
                 confirmLabel: data.visitId ? t('Gộp bàn') : t('Chuyển bàn'),
                 variant: 'primary',
-                onConfirm: () => executeMoveVisit(target, data.visitId)
+                onConfirm: () => executeMoveVisit(target, data.visitId, count)
             });
         } catch (error) {
             toast.error(t(error.response?.data?.message) || t('Không thể đổi bàn. Kiểm tra lại danh sách bàn.'));
@@ -261,6 +291,7 @@ const TableManagerPage = () => {
         setInstallment('');
         setDestination('');
         const history = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/history', config);
+        setGuests(1);
         setVisit({ ...data, table, history: history.data });
     };
 
@@ -270,14 +301,36 @@ const TableManagerPage = () => {
         try {
             const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/visit/checkout', {
                 visitId: visit.visitId, expectedDue: due, amount: amountToCollect, paymentMethod, orderIds: visit.orders.map(order => order.id)
-            }, config);
+            }, { ...config, timeout: 12000 });
             setVisit({ ...visit, orders: data.orders, closed: data.closed });
             setInstallment('');
             toast.success(data.closed ? t('Đã trả bàn.') : t('Đã ghi nhận khoản thu.'));
             fetchTables();
         } catch (error) {
-            toast.error(t(error.response?.data?.message) || t('Không thể thanh toán lượt.'));
-            if (error.response?.status === 409) await loadVisit(visit.table).catch(() => setVisit(null));
+            const status = error.response?.status;
+            if (!status || status >= 500 || status === 409 || status === 408) {
+                // A lost response may follow a committed receipt. Only read back this exact visit.
+                const base = import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id;
+                const options = { ...config, timeout: 8000 };
+                setInstallment('');
+                try {
+                    const { data: current } = await axios.get(base + '/visit', options);
+                    const snapshot = current.visitId === visit.visitId ? current :
+                        (await axios.get(base + '/history/' + visit.visitId, options)).data;
+                    setVisit({ ...visit, ...snapshot });
+                    toast.warning(locale === 'vi'
+                        ? 'Đã tải lại hóa đơn. Kiểm tra số đã thu trước khi nhận thêm tiền.'
+                        : 'Bill reloaded. Check payments before collecting again.');
+                } catch {
+                    setVisit(null);
+                    toast.error(locale === 'vi'
+                        ? 'Chưa xác minh được khoản thu. Mở lại hóa đơn khi có mạng trước khi thu tiếp.'
+                        : 'Payment unverified. Reopen the bill when online before collecting again.');
+                }
+                void fetchTables();
+            } else {
+                toast.error(t(error.response?.data?.message) || t('Không thể thanh toán lượt.'));
+            }
         } finally {
             setSettling(false);
         }
@@ -319,11 +372,23 @@ const TableManagerPage = () => {
     const unfinished = visit?.orders.filter(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus)) ?? [];
     const partialPayment = Number(installment) > 0 && Number(installment) < due;
 
+    async function changeGuests(delta){
+        setOpeningTable(true);
+        try{
+            const {data}=await axios.patch(import.meta.env.VITE_API_URL+'/api/tables/'+visit.table.id+'/visit/guests',{
+                visitId:visit.visitId,expectedGuests:visit.guestCount,guestCount:visit.guestCount+delta
+            },config);
+            setVisit(v=>v?.visitId===data.visitId?{...v,guestCount:data.guestCount}:v);
+        }catch(err){
+            toast.error(err.response?.data?.message||t('Không thể tải thông tin bàn.'));
+            if(err.response?.status===409)setVisit(null);
+        }finally{setOpeningTable(false);}
+    }
     const openTable = async () => {
         if (openingTable || !visit) return;
         setOpeningTable(true);
         try {
-            await axios.put(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id, { status: 'OCCUPIED' }, config);
+            await axios.put(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id, { status: 'OCCUPIED', guestCount:Number(guests) }, config);
             await loadVisit(visit.table);
             await fetchTables();
         } catch (error) {
@@ -414,7 +479,7 @@ const TableManagerPage = () => {
                     </ul>
                 </section>
             </Container>}
-            {pos && <PosModal tables={tables} initialTableId={pos.tableId} close={created => {
+            {pos && <PosModal tables={tables} initialVisitId={pos.visitId} initialTableId={pos.tableId} close={created => {
                 setPos(null);
                 if (created) {
                     fetchTables();
@@ -448,6 +513,15 @@ const TableManagerPage = () => {
                         <option value="">{t("Lượt hiện tại")}</option>
                         {visit.history.map(row => <option key={row.id} value={row.id}>{t("Hóa đơn ·")} {new Date(row.closedAt).toLocaleString('vi-VN')}</option>)}
                     </Form.Select>}
+                    {visit&&!visit.visitId&&<Form.Group controlId="open-guests" className="mb-2">
+                        <Form.Label>{locale==='vi'?'Số khách':'Guests'} (1–{visit.table.capacity})</Form.Label>
+                        <Form.Control type="number" min={1} max={visit.table.capacity} value={guests} onChange={e=>setGuests(e.target.value)}/>
+                    </Form.Group>}
+                    {visit?.visitId&&!visit.closed&&<><ShiftWarning/><p>{locale==='vi'?'Khách':'Guests'} · {visit.guestCount}/{visit.table.capacity}
+                        {[-1,1].map(d=><Button key={d} className="ms-2" variant="outline-secondary"
+                            aria-label={d<0?(locale==='vi'?'Bớt khách':'Remove guest'):(locale==='vi'?'Thêm khách':'Add guest')}
+                            disabled={openingTable||settling||visit.guestCount+d<1||visit.guestCount+d>visit.table.capacity}
+                            onClick={()=>changeGuests(d)}>{d<0?'−':'+'}</Button>)}</p></>}
                     {!visit?.visitId && <p>{t("Bàn đang trống. Mở bàn để nhận đơn gọi món bằng QR.")}</p>}
                     {visit?.visitId && <>
                         {!visit.closed && <div className="d-flex gap-2 my-3">
@@ -496,11 +570,11 @@ const TableManagerPage = () => {
                 <Modal.Footer>
                     {visit && !visit.closed && <Button variant="outline-secondary" disabled={settling || openingTable}
                         onClick={() => showQr(visit.table)}>{t("Xem mã QR")}</Button>}
-                    {visit && !visit.visitId && <Button disabled={openingTable} onClick={openTable}>
+                    {visit && !visit.visitId && <Button disabled={openingTable||!Number.isInteger(+guests)||+guests<1||+guests>visit.table.capacity} onClick={openTable}>
                         {openingTable ? t('Đang mở bàn…') : t('Mở bàn')}
                     </Button>}
                     {visit?.visitId && !visit.closed && <>
-                        <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id })}>{t("Thêm món")}</Button>
+                        <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id,visitId:visit.visitId })}>{t("Thêm món")}</Button>
                         <Button disabled={settling || (!partialPayment && (waitingHere || unfinished.length > 0))} onClick={settle}>
                             {settling ? t('Đang xử lý…') : installment && Number(installment) < due ? t('Ghi nhận thu một phần') : due ? 'Thu ' + formatVnd(due) + t(' và trả bàn') : t('Trả bàn')}
                         </Button>

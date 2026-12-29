@@ -17,6 +17,8 @@ async function seed(prisma) {
         await prisma.stockMove.deleteMany();
         await prisma.dishCost.deleteMany();
         await prisma.recipeLine.deleteMany();
+        await prisma.supplyLot.deleteMany();
+        await prisma.supplier.deleteMany();
         await prisma.ingredient.deleteMany();
         await prisma.tableGuestApproval.deleteMany();
         await prisma.tableServiceRequest.deleteMany();
@@ -32,6 +34,7 @@ async function seed(prisma) {
         await prisma.menu.deleteMany();
         await prisma.tableVisit.deleteMany();
         await prisma.table.deleteMany();
+        await prisma.workShift.deleteMany();
         await prisma.user.deleteMany();
     }
 

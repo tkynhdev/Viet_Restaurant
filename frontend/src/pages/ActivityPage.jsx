@@ -7,11 +7,19 @@ import ManagementHeader from '../components/ManagementHeader';
 import { useLocale, t } from '../locale';
 
 const actions = {
+    BACKUP_RETENTION:['Cấu hình lưu giữ bản sao','Backup retention'],
+    BACKUP_SCHEDULE:['Cập nhật lịch sao lưu','Edit backup schedule'],
+    BACKUP_AUTO:['Sao lưu tự động','Scheduled backup'],
+    BACKUP_CREATE:['Tạo bản sao lưu','Create backup'],BACKUP_VERIFY:['Kiểm tra bản sao','Verify backup'],
+    BACKUP_RESTORE:['Phục hồi bản sao','Restore copy'],
+    SHIFT_PLAN:['Xếp hoặc sửa ca','Schedule or edit shift'],
+    SHIFT_REMOVE:['Xóa ca','Delete shift'],SHIFT_OT:['Duyệt tăng ca','Approve overtime'],
     WAIT_ADD:['Thêm khách chờ','Join waitlist'],WAIT_SEAT:['Đón khách chờ','Seat party'],
     WAIT_CANCEL:['Hủy lượt chờ','Cancel queue entry'],TABLE_LAYOUT:['Sắp xếp bàn','Arrange tables'],
     ORDER_CANCEL:['Hủy đơn','Cancel order'],ORDER_STATUS:['Cập nhật đơn','Update order'],
+    PAYMENT_REFUND:['Ghi nhận hoàn tiền','Record refund'],
     ORDER_POS:['Tạo đơn POS','Create POS order'],ORDER_TABLE:['Xếp bàn cho đơn','Assign order'],
-    TABLE_MERGE:['Gộp bàn','Merge tables'],TABLE_TRANSFER:['Chuyển bàn','Move table'],
+    TABLE_GUESTS:['Đổi số khách','Change guest count'],TABLE_MERGE:['Gộp bàn','Merge tables'],TABLE_TRANSFER:['Chuyển bàn','Move table'],
     TABLE_PARTIAL:['Thu một phần','Partial receipt'],TABLE_CLOSE:['Chốt bàn','Close table'],
     MENU_CREATE:['Thêm món','Create dish'],MENU_EDIT:['Sửa món','Edit dish'],
     MENU_DELETE:['Xóa món','Delete dish'],MENU_AVAILABLE:['Đổi trạng thái bán','Change availability'],
@@ -23,6 +31,12 @@ const actions = {
     RECIPE:['Cập nhật công thức','Update recipe'],PREP:['Sơ chế','Prepare batch']
 };
 const labels={
+    keep:['Số bản giữ lại','Keep'],removed:['Đã xóa','Removed'],freed:['Đã giải phóng (byte)','Freed (bytes)'],
+    warning:['Lỗi dọn bản cũ','Cleanup warning'],lowSpace:['Thiếu dung lượng','Low space'],
+    frequency:['Tần suất','Frequency'],time:['Giờ','Time'],weekday:['Thứ (0 = CN)','Day (0 = Sun)'],
+    archive:['Tệp sao lưu','Archive'],database:['Cơ sở dữ liệu','Database'],
+    userId:['Mã nhân viên','Employee ID'],date:['Ngày công','Work date'],version:['Phiên bản','Version'],
+    start:['Bắt đầu','Start'],end:['Kết thúc','End'],approved:['Phút đã duyệt','Approved minutes'],
     people:['Số khách','Guests'],zone:['Khu vực','Zone'],position:['Vị trí','Position'],
     name:['Tên','Name'],price:['Giá','Price'],oldPrice:['Giá cũ','Previous price'],
     oldCost:['Giá vốn cũ','Previous cost'],cost:['Giá vốn','Cost'],paid:['Đã thu','Paid'],

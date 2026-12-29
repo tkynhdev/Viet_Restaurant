@@ -31,14 +31,54 @@ const run = fn => async (req,res) => {
         res.status(500).json({message:'Không xử lý được ca thu ngân.'});
     }
 };
+router.get('/status',run(async req => ({
+    active:!!await db.cashShift.findUnique({where:{activeCashier:req.user.id},select:{id:true}})
+})));
+const day=Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).custom((v,h)=>{
+    const date=new Date(v+'T00:00:00Z');
+    return Number.isFinite(+date)&&date.toISOString().startsWith(v)?v:h.error('any.invalid');
+});
+async function filters(req){
+    const {from,to,method,staff,page}=await Joi.object({
+        from:day,to:day,method:Joi.string().valid('CASH','BANK','MOMO'),
+        staff:Joi.number().integer().positive().max(2147483647),
+        page:Joi.number().integer().min(1).max(100000).default(1)
+    }).validateAsync(req.query);
+    if(from&&to&&from>to)throw new OrderError(400,'Khoảng ngày không hợp lệ.');
+    const cashierId=req.user.role==='ADMIN'?staff:req.user.id;
+    const start=v=>new Date(v+'T00:00:00+07:00');
+    return {page,where:{shiftId:null,status:{in:['DIRECT_RECEIPT','TABLE_RECEIPT']},
+        cashierId,bankCode:method,createdAt:{gte:from?start(from):undefined,
+            lt:to?new Date(+start(to)+86400000):undefined}}};
+}
+router.get('/outside.xlsx',async(req,res)=>{
+    try{
+        const {where}=await filters(req);
+        const rows=await db.payment.findMany({where,orderBy:{id:'desc'},select:{...receipt,cashierId:true},take:10001});
+        if(rows.length>10000)return res.status(422).json({message:'Hãy thu hẹp khoảng ngày.'});
+        const book=new (require('exceljs').Workbook)();
+        const sheet=book.addWorksheet('Thu ngoài ca');
+        sheet.addRow(['Mã thu','Thời gian (VN)','Đơn','Mã nhân viên','Hình thức','Số tiền (VND)']);
+        for(const r of rows)sheet.addRow([r.id,r.createdAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),
+            r.orderId,r.cashierId,r.bankCode,r.amount]);
+        sheet.addRow(['Tổng',null,null,null,null,rows.reduce((s,r)=>s+r.amount,0)]);
+        sheet.columns.forEach(c=>{c.width=c.number===2?25:18;});
+        sheet.getColumn(6).numFmt='#,##0';
+        sheet.getRow(1).font={bold:true};
+        res.set('Cache-Control','no-store').attachment('thu-ngoai-ca.xlsx').send(Buffer.from(await book.xlsx.writeBuffer()));
+    }catch(err){res.status(err.isJoi||err.status===400?400:500).json({message:'Không xuất được báo cáo.'});}
+});
 router.get('/',run(async req => {
-    const cashierId = req.user.id;
-    const [active,history] = await db.$transaction([
+    const cashierId=req.user.id;
+    const {where,page}=await filters(req);
+    const [active,history,amounts,rows] = await db.$transaction([
         db.cashShift.findUnique({where:{activeCashier:cashierId},include}),
         db.cashShift.findMany({where:req.user.role==='ADMIN'?{}:{cashierId},
-            orderBy:{id:'desc'},take:30,include})
+            orderBy:{id:'desc'},take:30,include}),
+        db.payment.aggregate({where,_sum:{amount:true},_count:true}),
+        db.payment.findMany({where,select:{...receipt,cashierId:true},orderBy:{id:'desc'},skip:(page-1)*30,take:30})
     ]);
-    return { active:active && summary(active,true), history:history.map(row=>summary(row)) };
+    return { outside:{page,total:amounts._sum.amount??0,count:amounts._count,rows}, active:active && summary(active,true), history:history.map(row=>summary(row)) };
 }));
 const integer = Joi.number().strict().integer().min(0).max(Number.MAX_SAFE_INTEGER).required();
 router.post('/open',run(async req => {

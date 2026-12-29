@@ -1,9 +1,10 @@
+import { getCurrentUser } from './savedState';
 import axios from 'axios';
 
 export const momoRecipient = '0967877911';
 
 export function checkoutKey() {
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    const user = getCurrentUser();
     const owner = localStorage.getItem('token') ? user?.id : null;
     return 'restaurant-checkout:' + (owner ?? 'guest');
 }

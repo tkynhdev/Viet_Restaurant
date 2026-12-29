@@ -126,7 +126,7 @@ const KitchenPage = ({ role }) => {
 
     const now = useClock();
     const lateMinutes = 20;
-    const isLate = order => minutesSince(now, order.createdAt) >= lateMinutes;
+    const isLate = order => minutesSince(now, order.queuedAt ?? order.createdAt) >= lateMinutes;
     const cookingCount = orders.filter(order => order.orderStatus === 'COOKING').length;
 
     return (
@@ -192,7 +192,7 @@ const KitchenPage = ({ role }) => {
                                             <div className="kitchen-ticket-meta">
                                                 <span className="kitchen-ticket-state">{isCooking ? t('Đang nấu') : t('Đang chờ')}</span>
                                                 <strong className="ticket-age">
-                                                    {isLate(order) ? t('Chờ lâu · ') : ''}{minutesSince(now, order.createdAt)} {t("phút")}
+                                                    {isLate(order) ? t('Chờ lâu · ') : ''}{minutesSince(now, order.queuedAt ?? order.createdAt)} {t("phút")}
                                                 </strong>
                                                 <small>{order.waitMinutes ? t('Còn khoảng')+' '+order.waitMinutes+' '+t('phút') : t('Quá thời gian dự kiến')}</small>
                                                 <time dateTime={order.createdAt} title={new Date(order.createdAt).toLocaleString('vi-VN')}>

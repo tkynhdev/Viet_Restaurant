@@ -1,3 +1,4 @@
+import { getCurrentUser } from '../utils/savedState';
 import { Navigate, useLocation } from 'react-router-dom';
 
 const getFallbackPath = (role) => {
@@ -17,13 +18,7 @@ const getFallbackPath = (role) => {
 const ProtectedRoute = ({ children, allowedRoles }) => {
     const location = useLocation();
     const token = localStorage.getItem('token');
-    let user = null;
-
-    try {
-        user = JSON.parse(localStorage.getItem('user') || 'null');
-    } catch {
-        user = null;
-    }
+    const user = getCurrentUser();
 
     if (!token || !user) {
         return <Navigate to="/login" replace state={location.pathname === '/profile' ? { from: '/profile' } : undefined} />;

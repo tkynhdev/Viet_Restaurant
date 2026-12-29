@@ -1,3 +1,5 @@
+import {proposal} from '../utils/chatCart';
+import DishSuggestions from './DishSuggestions';
 import { t, useLocale } from '../locale';
 import { useState, useRef, useEffect } from 'react';
 import { Button, Form, InputGroup } from 'react-bootstrap';
@@ -7,9 +9,10 @@ import { useCart } from '../context/CartContext';
 import { toast } from 'react-toastify';
 import './ChatWidget.css';
 
-const ChatWidget = () => {
-    useLocale();
-    const [isOpen, setIsOpen] = useState(false);
+const ChatWidget = ({embedded=false}) => {
+    const locale=useLocale();
+    const [suggestions,suggest]=useState(null);
+    const [isOpen, setIsOpen] = useState(embedded);
     const [messages, setMessages] = useState([
         { sender: 'bot', text: t('Bạn muốn tìm món hay đặt bàn? Mình có thể gợi ý món theo số người và ngân sách.') }
     ]);
@@ -22,10 +25,11 @@ const ChatWidget = () => {
     const [bookingError, setBookingError] = useState('');
     const confirmingRef = useRef(false);
 
-    // --- THÊM STATE ĐỂ LƯU MENU THẬT ---
-    const [menuList, setMenuList] = useState([]);
-
-    const { addToCart } = useCart();
+    const [pending,setPending]=useState(null);
+    const [checking,setChecking]=useState(false);
+    const { cart, addToCart, refreshCatalog } = useCart();
+    const cartRef=useRef(cart);
+    useEffect(()=>{cartRef.current=cart;},[cart]);
     const messagesEndRef = useRef(null);
 
     const BOT_AVATAR = "/restaurant.svg";
@@ -56,16 +60,24 @@ const ChatWidget = () => {
         setSessionId(id);
     }, []);
 
-    // --- THÊM: LẤY MENU VỀ ĐỂ ĐỐI CHIẾU KHI BOT GỌI MÓN ---
-    useEffect(() => {
-        const fetchMenu = async () => {
-            try {
-                const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/menu`);
-                setMenuList(res.data);
-            } catch (err) { console.error(t("Lỗi load menu chat:"), err); }
-        };
-        fetchMenu();
-    }, []);
+    const catalog=async()=> (await axios.get(import.meta.env.VITE_API_URL+'/api/menu',{timeout:10000})).data;
+    const invalid=locale==='vi'?'Vui lòng kiểm tra lại món, giá và số lượng.':'Please check dishes, prices and quantities.';
+    const confirmItems=async()=>{
+        if(checking||!pending)return;
+        setChecking(true);
+        try{
+            const menu=await catalog();
+            const fresh=proposal(pending,menu,cartRef.current);
+            if(JSON.stringify(fresh)!==JSON.stringify(pending))return toast.error(invalid);
+            refreshCatalog(menu);
+            for(const item of fresh){
+                const product=menu.find(row=>row.id===item.id);
+                for(let n=0;n<item.quantity;n++)addToCart(product);
+            }
+            toast.success(locale==='vi'?'Đã thêm vào giỏ':'Added to cart');
+        }catch{toast.error(invalid);}
+        finally{setPending(null);setChecking(false);}
+    };
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -79,6 +91,8 @@ const ChatWidget = () => {
         e.preventDefault();
         if (!input.trim() || !sessionId || isTyping || confirmingRef.current) return;
         // A new message may correct the proposal. Only show the latest proposal.
+        if(checking)return;
+        setPending(null);
         setBooking(null);
         setBookingError('');
 
@@ -90,54 +104,21 @@ const ChatWidget = () => {
         try {
             const res = await axios.post(`${import.meta.env.VITE_API_URL}/api/ai/chat`, {
                 message: userMsg,
-                sessionId: sessionId
+                sessionId,
+                branchId: embedded ? new URLSearchParams(window.location.search).get('cn') || undefined : undefined
             });
 
             let replyText = res.data.reply;
             if (res.data.booking) setBooking({ ...res.data.booking, requestId: uuidv4() });
 
-            // --- LOGIC XỬ LÝ JSON THÔNG MINH ---
-            try {
-                // 1. Tìm chuỗi JSON ẩn trong lời nói của AI (Bắt đầu bằng { action: "ADD_TO_CART" ... })
-                const jsonMatch = replyText.match(/\{[\s\S]*"action":\s*"ADD_TO_CART"[\s\S]*\}/);
-
-                if (jsonMatch) {
-                    const jsonString = jsonMatch[0];
-                    const actionData = JSON.parse(jsonString);
-
-                    if (actionData.items && Array.isArray(actionData.items)) {
-                        let addedCount = 0;
-
-                        // Duyệt qua từng món AI gợi ý
-                        actionData.items.forEach(aiItem => {
-                            // Tìm món trong Menu thật của quán (so khớp tên gần đúng)
-                            const foundDish = menuList.find(m =>
-                                m.name.toLowerCase().includes(aiItem.name.toLowerCase()) ||
-                                aiItem.name.toLowerCase().includes(m.name.toLowerCase())
-                            );
-
-                            if (foundDish) {
-                                // Thêm vào giỏ hàng thật
-                                const qty = aiItem.quantity || 1;
-                                for (let i = 0; i < qty; i++) addToCart(foundDish);
-                                addedCount += qty;
-                            }
-                        });
-
-                        if (addedCount > 0) {
-                            toast.success(`Bot đã thêm ${addedCount} món vào giỏ!`);
-                            // Xóa đoạn JSON loằng ngoằng khỏi tin nhắn hiển thị
-                            replyText = replyText.replace(jsonString, '').trim();
-
-                            // Nếu xóa xong mà hết chữ, thì thêm câu mặc định
-                            if (!replyText) replyText = t("Dạ, em đã thêm món vào giỏ hàng rồi ạ! Anh/chị kiểm tra nhé.");
-                        }
-                    }
-                }
-            } catch {
-                // Nếu lỗi parse hoặc không có JSON thì bỏ qua, in text bình thường
+            if(replyText.includes('ADD_TO_CART')){
+                try{
+                    const action=JSON.parse(replyText);
+                    const rows=action.action==='ADD_TO_CART' && proposal(action.items,await catalog(),cartRef.current);
+                    if(rows)setPending(rows);
+                    replyText=rows?(locale==='vi'?'Thêm các món sau vào giỏ?':'Add these items to your cart?'):invalid;
+                }catch{replyText=invalid;}
             }
-
             setMessages(prev => [...prev, { sender: 'bot', text: replyText }]);
 
         } catch (err) {
@@ -177,7 +158,7 @@ const ChatWidget = () => {
     };
 
     return (
-        <div className="chat-widget-wrapper">
+        <div className={embedded ? "chat-widget-wrapper culinary-chat" : "chat-widget-wrapper"}>
 
             {/* --- KHỐI LIÊN HỆ BỔ SUNG (GIỮ NGUYÊN) --- */}
             <div className={`contact-stack ${isOpen ? 'shifted' : ''}`}>
@@ -213,29 +194,38 @@ const ChatWidget = () => {
                             <img src={BOT_AVATAR} alt="Bot" onError={handleBotAvatarError} />
                         </div>
                         <div className="header-text">
-                            <strong>{t("Trợ lý Viet Restaurant")}</strong>
+                            <strong>{t("Trợ lý Viet Restaurant").replace("Viet Restaurant", embedded ? "Culinary" : "Viet Restaurant")}</strong>
                             <span>{t("AI · Gợi ý món và đặt bàn")}</span>
                         </div>
                     </div>
-                    <button aria-label={t("Đóng trợ lý")} className="btn-close-chat" onClick={() => setIsOpen(false)}>
+                    <button aria-label={t("Đóng trợ lý")} className="btn-close-chat" onClick={() => embedded ? window.parent.postMessage("culinary-close",window.location.origin) : setIsOpen(false)}>
                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                     </button>
                 </div>
 
+                {suggestions ? <DishSuggestions initial={suggestions} back={()=>suggest(null)}/> : <>
                 <div className="chat-body">
                     {messages.map((msg, index) => (
                         <div key={index} className={`msg-row ${msg.sender}`}>
                             {msg.sender === 'bot' && <img src={BOT_AVATAR} className="bot-avatar-msg" alt="Bot" onError={handleBotAvatarError} />}
                             <div className={`msg-bubble ${msg.sender}`}>
                                 {msg.text}
-                                {msg.showBookingLink && <div className="mt-2"><a href="/#booking" onClick={() => setIsOpen(false)}>{t("Mở biểu mẫu đặt bàn")}</a></div>}
+                                {msg.showBookingLink && <div className="mt-2"><a target={embedded ? "_top" : "_self"} href={import.meta.env.CULINARY_LOCAL ? "/dat-ban.html" : "/#booking"} onClick={() => setIsOpen(false)}>{t("Mở biểu mẫu đặt bàn")}</a></div>}
                             </div>
                         </div>
                     ))}
 
+                    {pending&&<div className="quick-prompts">
+                        {pending.map(row=><div key={row.id}>{row.quantity} × {row.name} · {(row.quantity*row.price).toLocaleString('vi-VN')} ₫</div>)}
+                        <Button type="button" disabled={checking} onClick={confirmItems}>{locale==='vi'?'Thêm vào giỏ':'Add to cart'}</Button>
+                        <Button type="button" disabled={checking} onClick={()=>setPending(null)}>{t('Hủy')}</Button>
+                    </div>}
                     {messages.length === 1 && !isTyping && <div className="quick-prompts">
-                        {[t('Gợi ý món cho 4 người'), t('Món dưới 100.000 đồng'), t('Đặt bàn tối nay')].map(text =>
-                            <button type="button" key={text} onClick={() => { setInput(text); chatField.current?.focus(); }}>{text}</button>)}
+                        {[t('Gợi ý món cho 4 người'), t('Món dưới 100.000 đồng'), t('Đặt bàn tối nay')].map((text,index) =>
+                            <button type="button" key={text} onClick={() => {
+                                if(index===0)return suggest({people:4});
+                                if(index===1)return suggest({budget:99999});
+                                setInput(text); chatField.current?.focus(); }}>{text}</button>)}
                     </div>}
                     {booking && <div className="msg-row bot">
                         <div className="msg-bubble bot">
@@ -266,6 +256,9 @@ const ChatWidget = () => {
                 </div>
 
                 <div className="chat-footer">
+                    <button type="button" className="dish-back" disabled={isTyping||confirming} onClick={()=>suggest({})}>
+                        {locale==='vi'?'Gợi ý theo sở thích':'Dish suggestions'}
+                    </button>
                     <Form onSubmit={handleSend} className="w-100">
                         <InputGroup className="chat-input-group">
                             <Form.Control ref={chatField} aria-label={t("Tin nhắn")} className="chat-input" placeholder={t("Hỏi món ăn, đặt bàn...")} value={input} onChange={e => setInput(e.target.value)} />
@@ -275,6 +268,7 @@ const ChatWidget = () => {
                         </InputGroup>
                     </Form>
                 </div>
+                </>}
             </div>
 
             {/* NÚT MỞ CHATBOT (GIỮ NGUYÊN) */}

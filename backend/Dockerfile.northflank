@@ -8,6 +8,7 @@ COPY config/cloudinary.js ./config/cloudinary.js
 COPY src ./src
 COPY --chown=node:node uploads/seed ./uploads/seed
 COPY --chown=node:node uploads/menu-demo ./uploads/menu-demo
+COPY --chown=node:node uploads/culinary-*.webp ./uploads/
 RUN chown node:node uploads
 ENV NODE_ENV=production PORT=5000
 USER node

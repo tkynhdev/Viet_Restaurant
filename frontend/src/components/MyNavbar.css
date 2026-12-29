@@ -46,3 +46,11 @@
 
 body:has(.admin-top15) .modal-header { background:var(--color-surface-muted); border-radius:18px 18px 0 0; }
 body:has(.admin-top15) .modal-footer { background:#f9fbfa; border-radius:0 0 18px 18px; }
+
+.admin-top15 .admin-bell64 { flex:0 0 44px; height:44px; color:var(--color-primary); }
+.admin-top15 .admin-bell64 .badge { font-size:10px; }
+@media(max-width:640px) {
+    .admin-top15:has(.admin-bell64) { gap:5px; padding-inline:8px; }
+    .admin-top15:has(.admin-bell64) .admin-location15 { display:none; }
+    .admin-top15:has(.admin-bell64) .admin-account15 > span:nth-child(2) { display:none; }
+}

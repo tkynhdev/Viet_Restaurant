@@ -1,0 +1,1 @@
+ALTER TABLE `Voucher` ADD COLUMN `deal` JSON NULL;

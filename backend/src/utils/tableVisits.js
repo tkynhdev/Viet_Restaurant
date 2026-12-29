@@ -19,7 +19,10 @@ async function lockTable(tx, id) {
 
 const activeVisit = (tx, tableId) => tx.tableVisit.findFirst({ where: { tableId, closedAt: null } });
 
-async function openVisit(tx, tableId, reservationId = null) {
+async function openVisit(tx, tableId, reservationId = null, guestCount = 1) {
+    if (!Number.isSafeInteger(guestCount) || guestCount < 1) throw new OrderError(400, 'Số khách phải là số nguyên dương.');
+    const table = await tx.table.findUniqueOrThrow({where:{id:tableId}, select:{capacity:true}});
+    if (guestCount > table.capacity) throw new OrderError(409, 'Số khách vượt sức chứa của bàn.');
     // The arrival flow checks its own exact interval while holding the table lock.
     if (!reservationId) {
         const now = new Date();
@@ -33,7 +36,7 @@ async function openVisit(tx, tableId, reservationId = null) {
         if (reserved) throw new OrderError(409, 'Bàn có lịch trong 90 phút tới. Chọn bàn khác hoặc đón khách từ lịch đặt.');
     }
     await tx.table.update({ where: { id: tableId }, data: { status: 'OCCUPIED' } });
-    return tx.tableVisit.create({ data: { tableId } });
+    return tx.tableVisit.create({ data: { tableId, guestCount } });
 }
 
 async function checkPendingApprovals(tx, visitId) {

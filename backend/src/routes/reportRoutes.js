@@ -8,6 +8,10 @@ const { verifyAdmin } = require('../middleware/authMiddleware');
 router.get('/overview', verifyAdmin, reportController.getOverview);
 router.get('/revenue', verifyAdmin, reportController.getRevenueReport);
 router.get('/top-dishes', verifyAdmin, reportController.getTopSellingDishes);
-router.get('/forecast', verifyAdmin, forecastController.getForecast);
+const forecastLimit = require('express-rate-limit')({
+    windowMs: 60000, max: 5, keyGenerator: req => String(req.user.id),
+    message: { message: 'Bạn đã đạt giới hạn phân tích. Vui lòng thử lại sau một phút.' }
+});
+router.get('/forecast', verifyAdmin, forecastLimit, forecastController.getForecast);
 
 module.exports = router;

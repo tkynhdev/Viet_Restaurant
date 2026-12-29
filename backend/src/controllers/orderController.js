@@ -1,12 +1,12 @@
 const recordActivity = require('../utils/recordActivity');
 const { lockShift } = require('../utils/cashShift');
-const { kitchenWait, activeKitchen } = require('../utils/kitchenWait');
+const { kitchenWait, kitchenWhere, sortQueue } = require('../utils/kitchenWait');
 const { createStockOrder, returnStock } = require('../utils/inventory');
 const prisma = require('../db');
 const { releaseVoucher, voucherCode, quoteVoucher } = require('../utils/voucher');
 const { guestPaymentToken } = require('../utils/vnpay');
 const { createHash } = require('node:crypto');
-const { cartSchema, bookingSchema, quoteCart, OrderError, canTransitionOrder, isFutureBooking } = require('../utils/orderValidation');
+const { cartSchema, bookingSchema, quoteCart, OrderError, canTransitionOrder, bookingIssue, normalizePhone, bookingNote } = require('../utils/orderValidation');
 const { activeVisit, lockTable, openVisit, closeVisit, notifyTable, notifyVisit } = require('../utils/tableVisits');
 
 // 1. Tạo đơn hàng (Khách đặt - Có hỗ trợ VNPAY/Tiền mặt/Đặt bàn)
@@ -25,11 +25,14 @@ exports.createOrder = async (req, res) => {
         const { error: cartError, value: cart } = cartSchema.validate(cartItems);
         if (cartError) throw new OrderError(400, 'Giỏ hàng hoặc số lượng món không hợp lệ.');
 
-        let booking;
+        let booking, branchId;
         if (bookingInfo != null) {
             const { error, value } = bookingSchema.validate(bookingInfo);
             if (error) return res.status(400).json({ message: 'Thông tin đặt bàn không hợp lệ.' });
-            const { name, phone, date, people, note } = value;
+            const { name, phone, date, people } = value;
+            branchId = value.branchId;
+            const note = bookingNote(value);
+            if (note?.length > 191) throw new OrderError(400, 'Ghi chú đặt bàn quá dài.');
             booking = { name, phone, date, people, note };
         }
         const code = suppliedCode != null && suppliedCode !== '' ? voucherCode(suppliedCode) : null;
@@ -49,21 +52,24 @@ exports.createOrder = async (req, res) => {
                 return res.status(409).json({ message: 'Mã yêu cầu đã dùng cho một đơn khác.' });
             }
             const { checkoutRequestId: _request, requestHash: _hash, ...data } = order;
-            const paymentToken = userId === null && ['VNPAY', 'BANK', 'MOMO'].includes(method) ? guestPaymentToken(order.id) : undefined;
+            const paymentToken = userId === null ? guestPaymentToken(order.id) : undefined;
             return res.status(status).json({ ...data, paymentToken });
         };
         const previous = checkoutRequestId && await findPrevious();
         if (previous) return reply(previous, 200);
-        if (booking && !isFutureBooking(booking.date)) {
-            throw new OrderError(400, 'Giờ đặt bàn phải ở trong tương lai.');
+        if (booking) {
+            const issue = bookingIssue({ ...booking, branchId });
+            if (issue) throw new OrderError(400, issue);
+            booking.phone = normalizePhone(booking.phone);
         }
         const userConnect = userId === null ? undefined : { connect: { id: userId } };
         let newOrder;
         try {
             newOrder = await prisma.$transaction(async tx => {
                 const { totalPrice: subtotal, orderItems } = await quoteCart(tx, cart);
+                const weights=new Map();
                 const price = code
-                    ? await quoteVoucher(tx, code, subtotal, true)
+                    ? await quoteVoucher(tx, code, subtotal, true, orderItems, weights)
                     : { subtotal, discount: 0, totalPrice: subtotal };
                 if (expectedTotal !== undefined && expectedTotal !== price.totalPrice) {
                     throw new OrderError(409, 'Giá đã thay đổi. Vui lòng kiểm tra lại giỏ hàng.');
@@ -81,7 +87,7 @@ exports.createOrder = async (req, res) => {
                         reservation: booking && { create: { ...booking, user: userConnect } }
                     },
                     include
-                });
+                },undefined,weights);
             });
         } catch (err) {
             // A concurrent request may have consumed the last voucher before this attempt reached the unique index.
@@ -146,19 +152,20 @@ exports.getKitchenOrders = async (req, res) => {
         return res.status(403).json({ message: 'Bạn không có quyền xem đơn bếp.' });
     }
     try {
-        const orders = await prisma.order.findMany({
-            where: activeKitchen,
+        const rows = await prisma.order.findMany({
+            where: kitchenWhere(),
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             select: {
                 id: true, createdAt: true, cookingStartedAt:true, orderStatus: true, paymentStatus: true,
                 table: { select: { name: true } },
-                tableVisit: { select: { orders: {
+                tableVisit: { select: { openedAt:true, orders: {
                     where: { orderStatus: { not: 'FAILED' } }, orderBy: { id: 'asc' }, take: 1, select: { id: true }
                 } } },
-                reservation: { select: { note: true } },
+                reservation: { select: { note: true, date:true } },
                 items: { orderBy: { id: 'asc' }, select: { id: true, note: true, quantity: true, menu: { select: { id:true, name: true } } } }
             }
         });
+        const orders = sortQueue(rows);
         const wait = await kitchenWait(prisma, orders);
         res.json(orders.map(({ tableVisit, ...order }) => ({
             waitMinutes: wait.remaining.get(order.id),
@@ -173,18 +180,6 @@ exports.getKitchenOrders = async (req, res) => {
 // 3. [ADMIN/STAFF] Lấy tất cả đơn hàng (Đây là hàm bạn đang thiếu)
 exports.getAllOrders = async (req, res) => {
     try {
-        if (req.user.role === 'CHEF') {
-            const orders = await prisma.order.findMany({
-                orderBy: { createdAt: 'desc' },
-                select: {
-                    id: true, createdAt: true, orderStatus: true, paymentStatus: true, paymentMethod: true,
-                    table: { select: { name: true } },
-                    reservation: { select: { note: true } },
-                    items: { select: { id: true, quantity: true, menu: { select: { name: true } } } }
-                }
-            });
-            return res.json(orders);
-        }
         const { page, filter, q, day } = req.query;
         const pageNumber = Number(page || 1);
         if (!Number.isSafeInteger(pageNumber) || pageNumber < 1 || pageNumber > 1000000) return res.sendStatus(400);
@@ -204,7 +199,7 @@ exports.getAllOrders = async (req, res) => {
             const alternatives = [{ user: { username: contains } }, { reservation: { name: contains } },
                 { reservation: { phone: contains } }, { table: { name: contains } }];
             if (/^\d{1,9}$/.test(search)) alternatives.push({ id: Number(search) });
-            conditions.push({ OR: alternatives });
+            conditions.push(/^#\d{1,9}$/.test(String(q).trim()) ? {id:Number(search)} : { OR: alternatives });
         }
         const where = { AND: conditions };
         const orders = await prisma.order.findMany({
@@ -228,10 +223,32 @@ exports.getAllOrders = async (req, res) => {
 };
 
 // 4. [ADMIN/STAFF] Cập nhật trạng thái đơn & Đồng bộ Reservation
+// Record an external refund only. The original receipt and order stay unchanged.
+exports.recordRefund = async (req,res,next)=>{
+    const orderId=Number(req.params.id), id=Number(req.params.paymentId);
+    const reference=typeof req.body?.reference==='string'?req.body.reference.trim():'';
+    if(![orderId,id].every(n=>Number.isInteger(n)&&n>0&&n<=2147483647) ||
+       !/^[a-zA-Z0-9._/-]{4,80}$/.test(reference)){
+        return res.status(400).json({message:'Kiểm tra mã chứng từ hoàn tiền.'});
+    }
+    try {
+        const changed=await prisma.$transaction(async tx=>{
+            const result=await tx.payment.updateMany({
+                where:{id,orderId,status:'REFUND_REQUIRED'},data:{status:'REFUNDED'}
+            });
+            if(!result.count)return false;
+            await recordActivity(tx,req.user,'PAYMENT_REFUND',orderId,{paymentId:id,reference});
+            return true;
+        });
+        if(!changed)return res.status(409).json({message:'Giao dịch không còn chờ hoàn tiền.'});
+        res.json({status:'REFUNDED'});
+    } catch(err){next(err);}
+};
+
 exports.updateOrderStatus = async (req, res) => {
     try {
         const { id } = req.params;
-        const { paymentStatus, orderStatus } = req.body;
+        let { paymentStatus, orderStatus } = req.body;
         if ((paymentStatus !== undefined && !['UNPAID', 'PAID', 'FAILED'].includes(paymentStatus)) ||
             (orderStatus !== undefined && !['PENDING', 'CONFIRMED', 'COOKING', 'COMPLETED', 'FAILED'].includes(orderStatus))) {
             return res.status(400).json({ message: 'Trạng thái không hợp lệ.' });
@@ -265,6 +282,21 @@ exports.updateOrderStatus = async (req, res) => {
                 throw new OrderError(409, 'Đơn đã thu tại bàn. Xem chi tiết tại màn hình thu ngân.');
             }
             if (!current) throw new OrderError(404, 'Không tìm thấy đơn.');
+            if (orderStatus === 'FAILED' && current.totalPrice === 0 && paymentStatus !== 'PAID') {
+                paymentStatus = dataToUpdate.paymentStatus = 'FAILED';
+            }
+            if (paymentStatus === 'PAID' && current.paymentStatus !== 'PAID') {
+                if (!['ADMIN','CASHIER'].includes(req.user.role)) throw new OrderError(403, 'Không có quyền thu tiền.');
+                if (current.tableVisitId) throw new OrderError(409, 'Hãy thu tiền tại Bàn và Thu ngân.');
+            }
+            if (paymentStatus === 'PAID' && current.paymentStatus !== 'PAID' &&
+                !current.tableVisitId && ['BANK', 'MOMO'].includes(current.paymentMethod)) {
+                const { receivedAmount, transferMemo } = req.body;
+                if (!Number.isSafeInteger(receivedAmount) || receivedAmount !== current.totalPrice ||
+                    typeof transferMemo !== 'string' || transferMemo.trim().toUpperCase().replace(/\s+/g, ' ') !== 'ORDER ' + key) {
+                    throw new OrderError(400, 'Số tiền hoặc nội dung chuyển khoản không khớp.');
+                }
+            }
             if (current.paymentMethod === 'VNPAY' && current.paymentStatus !== 'PAID' &&
                 (paymentStatus === 'PAID' || ['CONFIRMED', 'COOKING', 'COMPLETED'].includes(orderStatus))) {
                 throw new OrderError(409, 'Đơn đang chờ đối soát VNPAY.');
@@ -283,7 +315,7 @@ exports.updateOrderStatus = async (req, res) => {
             if (paymentStatus === 'PAID' && current.paymentStatus !== 'PAID') {
                 await tx.payment.create({ data: {
                     orderId: key, amount: current.totalPrice, bankCode: current.paymentMethod,
-                    status: 'DIRECT_RECEIPT', shiftId:await lockShift(tx,req.user.id)
+                    status: 'DIRECT_RECEIPT', cashierId:req.user.id, shiftId:await lockShift(tx,req.user.id)
                 } });
             }
             if (orderStatus === 'FAILED') {
@@ -364,14 +396,17 @@ exports.assignTableToOrder = async (req, res) => {
         const { table, oldTable, previousVisitId, order } = await prisma.$transaction(async tx => {
             const previous = await tx.order.findUnique({ where: { id } });
             if (!previous) throw new OrderError(404, 'Không tìm thấy đơn.');
+            let guestCount=req.body.guestCount;
             if (previous.reservationId) {
                 const booking = await tx.reservation.findUnique({ where: { id: previous.reservationId } });
+                if (booking) guestCount=booking.people;
                 if (booking?.scheduledTableId) throw new OrderError(409, 'Dùng chức năng Khách đã đến trong lịch đặt bàn.');
                 if (booking && (await lockTable(tx, tableId)).capacity < booking.people) throw new OrderError(409, 'Bàn không đủ ghế.');
             }
             if (previous.tableVisitId) {
                 const visit = await tx.tableVisit.findUnique({ where: { id: previous.tableVisitId } });
                 if (visit?.closedAt) throw new OrderError(409, 'Đơn thuộc lượt đã đóng.');
+                if(visit)guestCount=visit.guestCount;
             }
             if (previous.tableId === tableId) {
                 const table = await lockTable(tx, tableId);
@@ -384,7 +419,7 @@ exports.assignTableToOrder = async (req, res) => {
             const target = tables.get(tableId);
             if (target.status !== 'EMPTY') throw new OrderError(409, 'Bàn đã có khách.');
             if (previous.requestId) throw new OrderError(409, 'Đơn QR thuộc lượt phục vụ tại bàn gốc.');
-            const visit = await openVisit(tx, tableId);
+            const visit = await openVisit(tx, tableId, null, guestCount);
             const result = await tx.order.updateMany({
                 where: { id, tableId: previous.tableId, tableVisitId: previous.tableVisitId },
                 data: { tableId, tableVisitId: visit.id }
@@ -429,7 +464,7 @@ exports.createPosOrder = async (req, res) => {
     const { error, value } = cartSchema.validate(items);
     if (error) return res.status(400).json({ message: 'Kiểm tra lại món và số lượng.' });
     const cart = value.map(({ id, quantity, note }) => ({ id, quantity, ...(note && { note }) })).sort((a, b) => a.id - b.id);
-    const requestHash = createHash('sha256').update(JSON.stringify([req.user.id, tableId, isPaid, paymentMethod, cart])).digest('hex');
+    const requestHash = createHash('sha256').update(JSON.stringify([req.user.id, tableId, isPaid, paymentMethod, cart,...(req.body.expectedVisitId?[req.body.expectedVisitId]:[]),...(req.body.guestCount===undefined?[]:[req.body.guestCount])])).digest('hex');
     const reply = (order, status) => {
         if (order.requestHash !== requestHash) return res.status(409).json({ message: 'Mã xác nhận đã dùng cho đơn khác.' });
         return res.status(status).json({ id: order.id, totalPrice: order.totalPrice });
@@ -442,15 +477,20 @@ exports.createPosOrder = async (req, res) => {
             if (tableId !== null) {
                 const current = await lockTable(tx, tableId);
                 visit = await activeVisit(tx, tableId);
+                if ((visit?.id??null)!==req.body.expectedVisitId) {
+                    const existing=await tx.order.findUnique({where:{posRequestId:requestId}});
+                    if(existing)return {order:existing,replayed:true};
+                    throw new OrderError(409,'Lượt phục vụ đã thay đổi. Đóng POS và kiểm tra lại bàn.');
+                }
                 if (!visit) {
-                    visit = await openVisit(tx, tableId);
+                    visit = await openVisit(tx, tableId, null, req.body.guestCount);
                     table = { ...current, status: 'OCCUPIED' };
                 }
             }
             const { totalPrice, orderItems } = await quoteCart(tx, cart);
             const order = await createStockOrder(tx, { data: {
                 totalPrice, tableId, tableVisitId: visit?.id, paymentMethod,
-                payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT', shiftId:await lockShift(tx,req.user.id) } } : undefined,
+                payments: isPaid ? { create: { amount: totalPrice, bankCode: paymentMethod, status: 'DIRECT_RECEIPT', cashierId:req.user.id, shiftId:await lockShift(tx,req.user.id) } } : undefined,
                 paymentStatus: isPaid ? 'PAID' : 'UNPAID', posRequestId: requestId,
                 requestHash, items: { create: orderItems }
             } });
@@ -458,6 +498,7 @@ exports.createPosOrder = async (req, res) => {
             return { order, table };
         });
         const io = req.app.get('socketio');
+        if(result.replayed)return reply(result.order,200);
         if (result.table) notifyTable(io, result.table);
         io.to('staff').emit('new_order', { id: result.order.id });
         notifyVisit(io, result.order.tableVisitId);

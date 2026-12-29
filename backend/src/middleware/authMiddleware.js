@@ -6,7 +6,7 @@ const verifySessionToken = token => jwt.verify(token, process.env.JWT_SECRET, { 
 
 async function resolveSession(token) {
     const decoded = verifySessionToken(token);
-    if (!Number.isSafeInteger(decoded.id) || decoded.id <= 0) return null;
+    if (!Number.isSafeInteger(decoded.exp) || !Number.isSafeInteger(decoded.id) || decoded.id <= 0) return null;
     const user = await prisma.user.findUnique({
         where: { id: decoded.id },
         select: { id: true, username: true, role: true, isActive: true, sessionVersion: true }
@@ -15,9 +15,12 @@ async function resolveSession(token) {
     return { ...decoded, id: user.id, username: user.username, role: user.role };
 }
 
+function bearer(req) {
+    return /^Bearer +([^\s]+)$/i.exec(req.headers.authorization || '')?.[1];
+}
+
 const verifyToken = async (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
+    const token = bearer(req);
     if (!token) return res.status(401).json({ message: 'Vui lòng đăng nhập.' });
 
     try {
@@ -25,6 +28,9 @@ const verifyToken = async (req, res, next) => {
         if (!req.user) return res.status(403).json({ message: 'Phiên đã hết hiệu lực. Vui lòng đăng nhập lại.' });
         next();
     } catch (err) {
+        if (res.locals.healthCheck && err.name?.startsWith('PrismaClient')) {
+            return res.status(503).json({code:'SESSION_UNAVAILABLE'});
+        }
         return res.status(403).json({ message: 'Token không hợp lệ.' });
     }
 };
@@ -48,9 +54,9 @@ const verifyStaff = (req, res, next) => {
 };
 
 const optionalVerifyToken = async (req, res, next) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    if (!token) return next();
+    const token = bearer(req);
+    if (req.headers.authorization === undefined) return next();
+    if (!token) return res.status(401).json({ message: 'Thông tin đăng nhập không hợp lệ.' });
     try {
         req.user = await resolveSession(token);
         if (!req.user) return res.status(403).json({ message: 'Phiên đã hết hiệu lực.' });

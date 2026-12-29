@@ -82,7 +82,7 @@ router.patch('/:id',run(async(req,res)=>{
         const current=await lockTable(tx,tableId);
         if(current.capacity<people||current.status!=='EMPTY'||await activeVisit(tx,tableId))
             throw new OrderError(409,'Bàn không đủ chỗ hoặc đang có khách.');
-        await openVisit(tx,tableId);
+        await openVisit(tx,tableId,null,people);
         return {...current,status:'OCCUPIED'};
     },{isolationLevel:'ReadCommitted'});
     if(table)notifyTable(req.app.get('socketio'),table);

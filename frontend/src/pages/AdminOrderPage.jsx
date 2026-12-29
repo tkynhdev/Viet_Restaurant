@@ -1,3 +1,5 @@
+import ShiftWarning from '../components/ShiftWarning';
+import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
 import { useState, useEffect, useCallback, useRef, useEffectEvent } from 'react';
 import { Container, Table, Button, Modal, Row, Col, Dropdown, Badge, Tabs, Tab, Form, Alert } from 'react-bootstrap';
@@ -20,10 +22,13 @@ const terminal = order => ['COMPLETED', 'FAILED'].includes(order.orderStatus);
 
 const hasReceipt = order => order.payments?.some(payment => payment.status === 'TABLE_RECEIPT');
 
+const manualTransfer = order => !order.tableVisitId && ['BANK', 'MOMO'].includes(order.paymentMethod);
+
 function getOrderActions(order) {
+    const canReceive = !order.tableVisitId && ['ADMIN','CASHIER'].includes((getCurrentUser() ?? {})?.role);
     const awaitingPayment = order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID';
     const actions = [];
-    if (!hasReceipt(order) && !awaitingPayment && order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID') {
+    if (canReceive && !hasReceipt(order) && !awaitingPayment && order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID') {
         actions.push({ label: t('Xác nhận đã nhận tiền'), updates: {
             paymentStatus: 'PAID', ...(order.orderStatus === 'PENDING' && { orderStatus: 'CONFIRMED' })
         } });
@@ -34,7 +39,7 @@ function getOrderActions(order) {
     if (!awaitingPayment && ['CONFIRMED', 'COOKING'].includes(order.orderStatus)) {
         actions.push({ label: t('Hoàn tất chế biến'), updates: { orderStatus: 'COMPLETED' } });
     }
-    if (!hasReceipt(order) && ['PENDING', 'CONFIRMED'].includes(order.orderStatus) && order.paymentStatus !== 'PAID') {
+    if (!hasReceipt(order) && ['PENDING', 'CONFIRMED'].includes(order.orderStatus) && (order.paymentStatus !== 'PAID' || order.totalPrice === 0)) {
         actions.push({ label: t('Hủy đơn'), updates: { orderStatus: 'FAILED', paymentStatus: 'FAILED' }, destructive: true });
     }
     return actions;
@@ -50,6 +55,7 @@ const AdminOrderPage = () => {
 
 const OrderWorkspace = ({ orderId, showAll }) => {
     const [params, setParams] = useSearchParams();
+    const vi=useLocale()==='vi';
     const activeTab = params.get('tab') === 'reservations' ? 'reservations' : 'orders';
     const [page, setPage] = useState(1);
     const [total, setTotal] = useState(0);
@@ -64,10 +70,23 @@ const OrderWorkspace = ({ orderId, showAll }) => {
     const [busy, setBusy] = useState(false);
     const [orders, setOrders] = useState([]);
     const [reservations, setReservations] = useState([]);
+    const [bookingNow, setBookingNow] = useState(Date.now);
+    useEffect(() => {
+        if (activeTab !== 'reservations') return;
+        const refreshClock = () => setBookingNow(Date.now());
+        const timer = setInterval(refreshClock, 15000);
+        document.addEventListener('visibilitychange', refreshClock);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', refreshClock);
+        };
+    }, [activeTab]);
     const [tables, setTables] = useState([]);
     const [selectedOrder, setSelectedOrder] = useState(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
+    const [assignGuests,setAssignGuests]=useState(1);
     const [showAssignModal, setShowAssignModal] = useState(false);
+    const [transfer, setTransfer] = useState(null);
     const [confirmDialog, setConfirmDialog] = useState(null);
 
     const [slot, setSlot] = useState(null);
@@ -98,6 +117,8 @@ const OrderWorkspace = ({ orderId, showAll }) => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/orders`, { params: { page, q: orderQuery, filter: orderFilter, day: orderDay }, headers: { Authorization: `Bearer ${token}` } });
             if (request !== ordersRequest.current) return;
+            const last=Math.max(1,Math.ceil(res.data.total/20));
+            if(page>last){setPage(last);return;}
             const sortedOrders = res.data.orders;
             setTotal(res.data.total);
             setActiveCount(res.data.activeCount);
@@ -114,6 +135,9 @@ const OrderWorkspace = ({ orderId, showAll }) => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reservations`, { params: { page: bookingPage, filter: reservationFilter, day: scheduleDay, q: reservationQuery }, headers: { Authorization: `Bearer ${token}` } });
             if (request !== bookingsRequest.current) return;
+            setBookingNow(Date.now());
+            const last=Math.max(1,Math.ceil(res.data.total/20));
+            if(bookingPage>last){setBookingPage(last);return;}
             setReservations(res.data.list);
             setBookingTotal(res.data.total);
             setPendingCount(res.data.pending);
@@ -138,6 +162,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
         setBusy(true);
         try {
             await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${id}`, updates, config);
+            setTransfer(null);
             toast.success(t('Cập nhật thành công'));
             await fetchOrders();
         } catch (err) {
@@ -151,14 +176,8 @@ const OrderWorkspace = ({ orderId, showAll }) => {
     const updateStatus = (id, updates) => {
         if (busy) return;
         const current = orders.find(order => order.id === id) || selectedOrder;
-        if (updates.paymentStatus === 'PAID' && current?.paymentMethod === 'MOMO') {
-            setConfirmDialog({
-                title: t('Xác nhận đối chiếu MoMo'),
-                message: t('Đã đối chiếu MoMo ORDER ') + id + t(' với số tiền ') + current.totalPrice.toLocaleString('vi-VN') + ' ₫?',
-                confirmLabel: t('Xác nhận đã nhận'),
-                variant: 'primary',
-                onConfirm: () => executeOrderUpdate(id, updates)
-            });
+        if (updates.paymentStatus === 'PAID' && current && manualTransfer(current)) {
+            setTransfer({order:current, updates});
             return;
         }
         if (updates.orderStatus === 'FAILED') {
@@ -216,7 +235,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
         if (!selectedOrder || busy) return;
         setBusy(true);
         try {
-            await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${selectedOrder.id}/assign-table`, { tableId }, config);
+            await axios.put(`${import.meta.env.VITE_API_URL}/api/orders/${selectedOrder.id}/assign-table`, { tableId,guestCount:Number(assignGuests) }, config);
             toast.success(t('Đã xếp bàn cho đơn #') + selectedOrder.id);
             setShowAssignModal(false);
             await fetchOrders();
@@ -228,6 +247,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
     };
 
     const openAssignModal = (order) => {
+        setAssignGuests(order.reservation?.people??1);
         setSelectedOrder(order);
         fetchTables();
         setShowAssignModal(true);
@@ -252,6 +272,13 @@ const OrderWorkspace = ({ orderId, showAll }) => {
 
     const reloadOrders = useEffectEvent(() => fetchOrders());
     const reloadBookings = useEffectEvent(() => fetchReservations());
+    useEffect(()=>{
+        if(activeTab!=='reservations')return;
+        const refresh=()=>{if(!document.hidden)reloadBookings();};
+        const timer=setInterval(refresh,30000);
+        document.addEventListener('visibilitychange',refresh);
+        return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+    },[activeTab]);
     useEffect(() => {
         const socket = createAuthenticatedSocket();
         socket.io.on('reconnect', () => { reloadOrders(); reloadBookings(); });
@@ -284,6 +311,20 @@ const OrderWorkspace = ({ orderId, showAll }) => {
     }, [slotId, minutes, token]);
     const ordersToShow = orders;
     const reservationsToShow = reservations;
+    async function recordRefund(event,paymentId){
+        event.preventDefault();
+        if(busy)return;
+        const reference=event.currentTarget.elements.reference.value.trim();
+        setBusy(true);
+        try{
+            await axios.patch(import.meta.env.VITE_API_URL+'/api/orders/'+selectedOrder.id+'/payments/'+paymentId+'/refund',{reference},config);
+            setShowDetailModal(false);
+            setSelectedOrder(null);
+            toast.success(t('Đã ghi nhận hoàn tiền'));
+            await fetchOrders();
+        }catch(err){toast.error(err.response?.data?.message||t('Không ghi nhận được hoàn tiền'));}
+        finally{setBusy(false);}
+    }
     const selectedActions = selectedOrder ? getOrderActions(selectedOrder) : [];
 
     return (
@@ -307,13 +348,14 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                     <Button variant="success" disabled={busy || !slot?.tableId} onClick={() => saveSlot(true)}>{t("Khách đã đến")}</Button></Modal.Footer>
             </Modal>
             <Container fluid className="admin-page-container">
+                {activeTab==='orders'&&<ShiftWarning/>}
                 <div className="page-header">
                     <h1 className="page-title">{t("Đơn hàng và đặt bàn")}</h1>
                 </div>
 
                 <Tabs activeKey={activeTab} onSelect={tab => setParams(tab === 'reservations' ? { tab } : {})} className="mb-3">
                     <Tab eventKey="orders" title={<>{t("Đơn hàng")} <Badge bg="primary" pill>{activeCount}</Badge></>}>
-                        <div className="d-flex flex-wrap gap-2 mb-3">
+                        <div className="order-filters d-flex flex-wrap gap-2 mb-3">
                             <Form.Control className="w-auto flex-grow-1" type="search" aria-label={t("Tìm đơn hàng")}
                                 placeholder={t("Mã đơn, tên khách, số điện thoại hoặc bàn")} value={orderQuery} onChange={e => { setPage(1); setOrderQuery(e.target.value); }} />
                             <Form.Control type="date" className="w-auto" aria-label={t("Ngày tạo đơn")} value={orderDay} onChange={e => { setPage(1); setOrderDay(e.target.value); }} />
@@ -375,7 +417,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
 
                                                 {/* Cột Thanh toán */}
                                                 <td className="text-center">
-                                                    {order.paymentMethod === 'MOMO' && <div>MoMo · ORDER {order.id}</div>}
+                                                    {manualTransfer(order) && <div>{order.paymentMethod === 'MOMO' ? 'MoMo' : 'VietQR'} · ORDER {order.id}</div>}
                                                     {needsRefund(order) && <span className="status-badge badge-pending d-block mb-1">{t("Cần đối soát hoàn tiền")}</span>}
                                                     {order.paymentStatus === 'PAID' ?
                                                         <span className="status-badge badge-paid">{t("Đã thanh toán")}</span> :
@@ -434,13 +476,14 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                             </>
                         }
                     >
-                        <div className="d-flex flex-wrap gap-2 mb-3">
+                        <div className="order-filters d-flex flex-wrap gap-2 mb-3">
                             <Form.Control className="w-auto flex-grow-1" type="search" aria-label={t("Tìm lượt đặt bàn")}
                                 placeholder={t("Mã đặt bàn, tên khách hoặc số điện thoại")} value={reservationQuery} onChange={e => { setBookingPage(1); setReservationQuery(e.target.value); }} />
                             <Form.Control className="w-auto" type="date" aria-label={t("Lịch bàn theo ngày")} value={scheduleDay} onChange={e => { setBookingPage(1); setScheduleDay(e.target.value); }} />
                             <Form.Select disabled={Boolean(scheduleDay)} className="w-auto" aria-label={t("Lọc đặt bàn")} value={reservationFilter} onChange={e => { setBookingPage(1); setParams({ tab: 'reservations', filter: e.target.value }, { replace: true }); }}>
+                                <option value="arrivals">{vi?'Sắp đến và trễ hẹn':'Due and late arrivals'}</option>
                                 <option value="upcoming">{t("Sắp đến và chờ duyệt")}</option><option value="today">{t("Khách đến hôm nay")}</option>
-                                <option value="PENDING">{t("Chờ duyệt")}</option><option value="all">{t("Tất cả")}</option>
+                                <option value="PENDING">{t("Chờ duyệt")}</option><option value="overdue">{t("Chờ duyệt quá giờ")}</option><option value="all">{t("Tất cả")}</option>
                             </Form.Select>
                         </div>
                         {reservationsState === 'loading' && <p role="status">{t("Đang tải lượt đặt bàn…")}</p>}
@@ -485,17 +528,24 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                 {res.status === 'CONFIRMED' && <span className="status-badge badge-paid">{t("Đã xác nhận")}</span>}
                                                 {res.status === 'COMPLETED' && <span className="status-badge badge-completed">{t("Hoàn tất")}</span>}
                                                 {res.status === 'NO_SHOW' && <span>{t("Khách không đến")}</span>}
-                                                {res.status === 'CONFIRMED' && !res.seatedVisitId && Date.parse(res.date) < Date.now() &&
-                                                    <div className="text-danger">{t("Quá giờ hẹn")}</div>}
+                                                {['CONFIRMED','PENDING'].includes(res.status) && !res.seatedVisitId && Date.parse(res.date) <= bookingNow &&
+                                                    <div className="text-danger">{t("Quá giờ hẹn")} · {Math.floor((bookingNow-Date.parse(res.date))/60000)} {vi?'phút':'min'}
+                                                        {res.status==='CONFIRMED'&&bookingNow-Date.parse(res.date)>=900000&&
+                                                            <div>{vi?'Liên hệ khách trước khi xác nhận không đến để giải phóng bàn.':'Contact guests before marking a no-show to release the table.'}</div>}
+                                                    </div>}
+                                                {res.status==='CONFIRMED'&&!res.seatedVisitId&&Date.parse(res.date)>bookingNow&&Date.parse(res.date)<=bookingNow+1800000&&
+                                                    <div className="text-warning-emphasis">{vi?'Sắp đến giờ · còn ':'Due in '}{Math.ceil((Date.parse(res.date)-bookingNow)/60000)} {vi?'phút':'min'}</div>}
                                                 {res.status === 'REJECTED' && <span className="status-badge badge-failed">{t("Đã từ chối")}</span>}
                                             </td>
                                             <td className="text-center">
                                                 <div className="d-flex justify-content-center gap-2">
                                                     {res.status === 'PENDING' && (
                                                         <>
-                                                            <Button size="sm" variant="success" disabled={busy} onClick={() => updateReservationStatus(res.id, 'CONFIRMED')}>
-                                                                {t("Duyệt")}
-                                                            </Button>
+                                                            {Date.parse(res.date) > bookingNow ?
+                                                                <Button size="sm" variant="success" disabled={busy} onClick={() => updateReservationStatus(res.id, 'CONFIRMED')}>
+                                                                    {t("Duyệt")}
+                                                                </Button> :
+                                                                <small className="text-muted">{t("Liên hệ khách để hẹn lại")}</small>}
                                                             <Button size="sm" variant="danger" disabled={busy} onClick={() => updateReservationStatus(res.id, 'REJECTED')}>
                                                                 {t("Từ chối")}
                                                             </Button>
@@ -505,10 +555,10 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                         setAvailable([]);
                                                         setSlot({ booking: res, tableId: res.scheduledTableId || '', minutes: res.endAt ? Math.round((Date.parse(res.endAt) - Date.parse(res.date)) / 60000) : 90 });
                                                     }}>{res.scheduledTableId ? t('Lịch bàn / Đón khách') : t('Chọn bàn')}</Button>}
-                                                    {res.status === 'CONFIRMED' && !res.seatedVisitId && Date.parse(res.date) + 900000 <= Date.now() &&
+                                                    {res.status === 'CONFIRMED' && !res.seatedVisitId && Date.parse(res.date) + 900000 <= bookingNow &&
                                                         <Button size="sm" variant="outline-danger" disabled={busy} onClick={() => updateReservationStatus(res.id, 'NO_SHOW')}>{t("Không đến")}</Button>}
-                                                    {res.seatedVisitId && <span>{t("Đã nhận bàn")}</span>}
-                                                    {res.status === 'CONFIRMED' && (
+                                                    {res.seatedVisitId && res.status==='CONFIRMED' && <span>{t("Đã nhận bàn")}</span>}
+                                                    {res.status === 'CONFIRMED' && (!res.seatedVisitId || res.seatedVisit?.closedAt) && (
                                                         <Button size="sm" variant="dark" disabled={busy} onClick={() => updateReservationStatus(res.id, 'COMPLETED')}>
                                                             {t("Hoàn tất")}
                                                         </Button>
@@ -530,7 +580,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                 </Tabs>
 
                 {/* MODAL 1: CHI TIẾT ĐƠN HÀNG */}
-                <Modal show={showDetailModal && !showAssignModal && !confirmDialog} onHide={() => setShowDetailModal(false)} size="lg" centered className="modal-custom">
+                <Modal show={showDetailModal && !showAssignModal && !confirmDialog && !transfer} onHide={() => setShowDetailModal(false)} size="lg" centered className="modal-custom">
                     <Modal.Header closeButton>
                         <Modal.Title>{t("Chi tiết đơn hàng #")}{selectedOrder?.id}</Modal.Title>
                     </Modal.Header>
@@ -601,8 +651,16 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                         <div className="mb-2">
                                             <strong>{t("Thanh toán")}</strong>
                                             {selectedOrder.payments?.filter(payment => payment.status === 'REFUND_REQUIRED').map(payment => (
-                                                <div className="text-danger" key={payment.id}>{t("Cần đối soát")} {payment.amount.toLocaleString('vi-VN')} ₫ · VNPAY #{payment.transactionNo}</div>
+                                                <div className="text-danger" key={payment.id}>{t("Cần đối soát")} {payment.amount.toLocaleString('vi-VN')} ₫ · VNPAY #{payment.transactionNo}
+                                                    {(getCurrentUser() ?? {})?.role==='ADMIN'&&
+                                                        <Form onSubmit={event=>recordRefund(event,payment.id)}>
+                                                            <Form.Label>{t('Chỉ ghi nhận sau khi đã hoàn tiền bên ngoài VNPAY. Nhập mã chứng từ')}</Form.Label>
+                                                            <Form.Control name="reference" required minLength={4} maxLength={80}/>
+                                                            <Button type="submit" disabled={busy} variant="outline-danger">{t('Ghi nhận đã hoàn tiền')}</Button>
+                                                        </Form>}
+                                                </div>
                                             ))}
+                                            {selectedOrder.payments?.filter(p=>p.status==='REFUNDED').map(p=><div key={p.id}>{t('Đã ghi nhận hoàn tiền')} · VNPAY #{p.transactionNo}</div>)}
                                             <div>{selectedOrder.paymentStatus === 'PAID' ? t('Đã thanh toán') :
                                                 selectedOrder.paymentStatus === 'FAILED' ? t('Thanh toán thất bại') :
                                                 selectedOrder.paymentMethod === 'VNPAY' ? t('Chờ VNPAY xác nhận') : hasReceipt(selectedOrder) ? t('Đã thu một phần') : t('Chưa thu tiền')}</div>
@@ -633,9 +691,13 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                         <Modal.Title>{t("Xếp bàn đơn #")}{selectedOrder?.id}</Modal.Title>
                     </Modal.Header>
                     <Modal.Body>
+                        <Form.Group controlId="assign-guests" className="mb-3">
+                            <Form.Label>{vi?'Số khách':'Guests'}</Form.Label>
+                            <Form.Control type="number" min={1} value={assignGuests} disabled={!!selectedOrder?.reservation?.people} onChange={e=>setAssignGuests(e.target.value)}/>
+                        </Form.Group>
                         <div className="table-selection-grid">
                             {tables.length > 0 ? tables.map(table => (
-                                <button type="button" key={table.id} disabled={busy || table.status !== 'EMPTY'}
+                                <button type="button" key={table.id} disabled={busy || table.status !== 'EMPTY'||!Number.isInteger(+assignGuests)||+assignGuests<1||+assignGuests>table.capacity}
                                     className={`table-select-card text-start ${table.status === 'EMPTY' ? 'card-free' : 'card-busy'}`}
                                     onClick={() => handleAssignTable(table.id)}>
                                     <span className="select-card-body d-block">
@@ -649,6 +711,38 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                     </Modal.Body>
                 </Modal>
 
+                {transfer && <Modal centered show onHide={() => !busy && setTransfer(null)}>
+                    <Form onSubmit={event => {
+                        event.preventDefault();
+                        if (busy) return;
+                        const values = new FormData(event.currentTarget);
+                        const receivedAmount = Number(values.get('receivedAmount'));
+                        const transferMemo = values.get('transferMemo').trim().toUpperCase().replace(/\s+/g, ' ');
+                        if (receivedAmount !== transfer.order.totalPrice || transferMemo !== 'ORDER ' + transfer.order.id) {
+                            toast.error(t('Số tiền hoặc nội dung chuyển khoản không khớp.'));
+                            return;
+                        }
+                        void executeOrderUpdate(transfer.order.id, {...transfer.updates, receivedAmount, transferMemo});
+                    }}>
+                        <Modal.Header closeButton><Modal.Title>{t('Đối chiếu chuyển khoản')} · {transfer.order.paymentMethod === 'MOMO' ? 'MoMo' : 'VietQR'}</Modal.Title></Modal.Header>
+                        <Modal.Body>
+                            <strong>ORDER {transfer.order.id} · {transfer.order.totalPrice.toLocaleString('vi-VN')} ₫</strong>
+                            <p>{t('Kiểm tra giao dịch trong tài khoản nhận tiền rồi nhập thông tin thực nhận.')}</p>
+                            <Form.Group controlId="receivedAmount">
+                                <Form.Label>{t('Số tiền thực nhận')} (₫)</Form.Label>
+                                <Form.Control name="receivedAmount" required autoFocus type="number" min="1" step="1" autoComplete="off" />
+                            </Form.Group>
+                            <Form.Group className="mt-3" controlId="transferMemo">
+                                <Form.Label>{t('Nội dung chuyển khoản')}</Form.Label>
+                                <Form.Control name="transferMemo" required autoComplete="off" maxLength={100} />
+                            </Form.Group>
+                        </Modal.Body>
+                        <Modal.Footer>
+                            <Button disabled={busy} variant="secondary" onClick={() => setTransfer(null)}>{t('Hủy')}</Button>
+                            <Button disabled={busy} type="submit">{t('Xác nhận đã nhận')}</Button>
+                        </Modal.Footer>
+                    </Form>
+                </Modal>}
                 <ConfirmModal
                     show={Boolean(confirmDialog)}
                     title={confirmDialog?.title}

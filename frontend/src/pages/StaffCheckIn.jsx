@@ -1,8 +1,9 @@
+import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Container, Card, Button, Spinner, Badge, Alert } from 'react-bootstrap';
 import Webcam from 'react-webcam';
-import * as faceapi from 'face-api.js';
+
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { ArrowLeft, Camera, CheckCircle2, LogOut, MapPin, RefreshCw, ScanFace, XCircle } from 'lucide-react';
@@ -20,11 +21,25 @@ const SHOP_LOCATION = {
 const MAX_DISTANCE_METERS = 7000; // 7km
 
 
+let loadingModels;
+function loadFaceModels() {
+    loadingModels ??= import('./checkInModels').then(async ({ nets, detectSingleFace, TinyFaceDetectorOptions }) => {
+        await Promise.all([nets.tinyFaceDetector, nets.faceLandmark68Net, nets.faceRecognitionNet, nets.faceExpressionNet]
+            .map(net => net.loadFromUri('/models')));
+        return { detectSingleFace, TinyFaceDetectorOptions };
+    }).catch(error => {
+        loadingModels = undefined;
+        throw error;
+    });
+    return loadingModels;
+}
+
 const StaffCheckIn = () => {
-    useLocale();
+    const locale=useLocale();
+    const faceApiRef = useRef(null);
     const webcamRef = useRef(null);
     const navigate = useNavigate();
-    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const currentUser = (getCurrentUser() ?? {});
     const isChef = currentUser?.role === 'CHEF';
 
     const handleLogout = () => {
@@ -60,7 +75,7 @@ const StaffCheckIn = () => {
                 const { latitude, longitude } = position.coords;
                 const distance = getDistanceFromLatLonInKm(latitude, longitude, SHOP_LOCATION.lat, SHOP_LOCATION.lng) * 1000;
 
-                console.log(`Khoảng cách: ${distance.toFixed(0)}m`);
+
 
                 if (distance <= MAX_DISTANCE_METERS) {
                     setGpsValid(true);
@@ -92,17 +107,9 @@ const StaffCheckIn = () => {
 
     // 1. KHỞI TẠO: Load Model & Lấy thông tin User
     useEffect(() => {
+        let active = true;
         const loadResources = async () => {
-            const MODEL_URL = '/models';
             try {
-                await Promise.all([
-                    faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL),
-                    faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
-                    faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL),
-                    faceapi.nets.faceExpressionNet.loadFromUri(MODEL_URL)
-                ]);
-
-
                 const token = localStorage.getItem('token');
                 if (!token) return navigate('/login');
 
@@ -110,6 +117,10 @@ const StaffCheckIn = () => {
                     headers: { Authorization: `Bearer ${token}` }
                 });
 
+                if (!active) return;
+                const api = await loadFaceModels();
+                if (!active) return;
+                faceApiRef.current = api;
                 setUserFaceData(Boolean(res.data.hasFaceData));
 
                 setModelsLoaded(true);
@@ -121,11 +132,13 @@ const StaffCheckIn = () => {
             }
         };
         loadResources();
+        return () => { active = false; };
     }, [checkGPS, navigate]);
 
     // 3. HÀM PHÁT HIỆN KHUÔN MẶT
     const detectFace = async () => {
-        if (webcamRef.current && webcamRef.current.video.readyState === 4) {
+        const faceapi = faceApiRef.current;
+        if (faceapi && webcamRef.current?.video?.readyState === 4) {
             const video = webcamRef.current.video;
             const detection = await faceapi.detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
                 .withFaceLandmarks()
@@ -251,6 +264,7 @@ const StaffCheckIn = () => {
                     </Card.Header>
 
                     <Card.Body className="text-center p-4">
+                        {attendance?.shift && <p className="fw-semibold">{locale==='vi'?'Ca hôm nay':'Today’s shift'} · {attendance.shift.start} – {attendance.shift.end}</p>}
 
                         {/* 1. TRẠNG THÁI GPS */}
                         <div className="mb-4">

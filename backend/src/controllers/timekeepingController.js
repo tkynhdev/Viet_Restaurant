@@ -32,10 +32,14 @@ async function todayRecord(userId, workDate) {
     });
 }
 
+const shiftFor=(db,userId,workDate)=>db.workShift.findUnique({
+    where:{userId_workDate:{userId,workDate}},select:{start:true,end:true}
+});
+
 exports.today = async (req, res) => {
     try {
         const workDate = dateFormat.format(new Date());
-        res.json({ workDate, record: await todayRecord(req.user.id, workDate) });
+        res.json({ workDate, shift:await shiftFor(prisma,req.user.id,workDate), record: await todayRecord(req.user.id, workDate) });
     } catch {
         res.status(500).json({ message: 'Không tải được ngày công hiện tại.' });
     }
@@ -59,10 +63,14 @@ exports.checkIn = async (req, res) => {
         let changed = false;
         if (value.action === 'IN' && !record) {
             try {
-                record = await prisma.timekeeping.create({ data: {
-                    userId, workDate, checkIn: now, location: 'Cách quán '+Math.round(meters)+'m (GPS thiết bị)',
-                    status: timeFormat.format(now) > '08:30' ? 'LATE' : 'ON_TIME'
-                } });
+                record = await prisma.$transaction(async tx=>{
+                    await tx.$queryRaw`SELECT id FROM User WHERE id=${userId} FOR UPDATE`;
+                    const shift=await shiftFor(tx,userId,workDate);
+                    return tx.timekeeping.create({ data: {
+                        userId, workDate, checkIn: now, location: 'Cách quán '+Math.round(meters)+'m (GPS thiết bị)',
+                        status: timeFormat.format(now) > (shift?.start??'08:30') ? 'LATE' : 'ON_TIME'
+                    } });
+                });
                 changed = true;
             } catch (err) {
                 if (err.code !== 'P2002') throw err;
@@ -81,7 +89,7 @@ exports.checkIn = async (req, res) => {
             if (!record?.checkOutTime) return res.status(409).json({ message: 'Ngày công vừa thay đổi. Vui lòng thử lại.' });
         }
         if (changed) req.app.get('socketio').to('admins').emit('new_checkin', { user: { username: req.user.username }, action: value.action });
-        res.status(changed && value.action === 'IN' ? 201 : 200).json({ workDate, record });
+        res.status(changed && value.action === 'IN' ? 201 : 200).json({ workDate, record, shift:await shiftFor(prisma,userId,workDate) });
     } catch {
         res.status(500).json({ message: 'Không lưu được chấm công.' });
     }

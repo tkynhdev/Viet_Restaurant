@@ -55,7 +55,7 @@ exports.updateTableStatus = async (req, res) => {
             const current = await lockTable(tx, id);
             const visit = await activeVisit(tx, id);
             if (status === 'OCCUPIED') {
-                if (!visit) await openVisit(tx, id);
+                if (!visit) await openVisit(tx, id, null, req.body.guestCount);
                 return tx.table.findUnique({ where: { id } });
             }
             if (visit) throw new OrderError(409, 'Hãy kết thúc lượt từ màn hình thanh toán.');
@@ -97,7 +97,7 @@ exports.floor = async (_req, res, next) => {
             orderBy: { name: 'asc' },
             select: { id: true, name: true, status: true, capacity: true, zone:true, position:true,
                 visits: { where: { closedAt: null }, orderBy: { openedAt: 'desc' }, take: 1,
-                    select: { openedAt: true, orders: {
+                    select: { id:true, openedAt: true, orders: {
                         where: { orderStatus: { not: 'FAILED' }, paymentStatus: { not: 'PAID' } },
                         select: { totalPrice: true, payments: {
                             where: { status: 'TABLE_RECEIPT' }, select: { amount: true }
@@ -107,7 +107,7 @@ exports.floor = async (_req, res, next) => {
             }
         });
         res.set('Cache-Control', 'no-store').json(tables.map(({ visits, ...table }) => ({
-            ...table, openedAt: visits[0]?.openedAt ?? null,
+            ...table, visitId:visits[0]?.id??null, openedAt: visits[0]?.openedAt ?? null,
             due: (visits[0]?.orders ?? []).reduce((sum, order) => sum + Math.max(0,
                 order.totalPrice - order.payments.reduce((paid, row) => paid + row.amount, 0)), 0)
         })));

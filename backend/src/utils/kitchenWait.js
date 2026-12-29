@@ -4,6 +4,25 @@ const activeKitchen = {
     OR: [{ paymentMethod: { not:'VNPAY' } }, { paymentStatus:'PAID' }]
 };
 
+// Preorders enter the live queue at the booking time or on early seating.
+function kitchenWhere(now=new Date()){
+    return {...activeKitchen,AND:[{OR:[
+        {reservationId:null},{reservation:{date:{lte:now}}},
+        {tableVisitId:{not:null}},{orderStatus:'COOKING'}
+    ]}]};
+}
+function queuedAt(order){
+    const created=+order.createdAt;
+    const scheduled=+order.reservation?.date;
+    if(!scheduled)return new Date(created);
+    return new Date(Math.max(created,Math.min(scheduled,
+        +order.tableVisit?.openedAt||Infinity,+order.cookingStartedAt||Infinity)));
+}
+function sortQueue(rows){
+    return rows.map(row=>({...row,queuedAt:queuedAt(row)}))
+        .sort((a,b)=>a.queuedAt-b.queuedAt||a.id-b.id);
+}
+
 // Approximate parallel prep capacity in orders. Do not expose the queue to guests.
 function estimate(queue, history, now = Date.now(), capacity = 3) {
     const samples = history.map(row => (row.cookingFinishedAt-row.cookingStartedAt)/minute)
@@ -39,9 +58,9 @@ async function kitchenWait(db, orders) {
         expires = Date.now()+60000;
     }
     const queue = orders || await db.order.findMany({
-        where:activeKitchen, orderBy:[{createdAt:'asc'},{id:'asc'}],
-        select:{id:true,orderStatus:true,cookingStartedAt:true}
+        where:kitchenWhere(), orderBy:[{createdAt:'asc'},{id:'asc'}],
+        select:{id:true,orderStatus:true,cookingStartedAt:true,createdAt:true,reservation:{select:{date:true}},tableVisit:{select:{openedAt:true}}}
     });
-    return estimate(queue,history);
+    return estimate(orders?queue:sortQueue(queue),history);
 }
-module.exports = { activeKitchen, estimate, kitchenWait };
+module.exports = { kitchenWhere, queuedAt, sortQueue, estimate, kitchenWait };

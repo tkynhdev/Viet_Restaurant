@@ -1,6 +1,12 @@
 const Joi = require('joi');
 
+const branches = {
+    'thao-dien': {name:'Thảo Điền', shifts:[['11:30','14:00'], ['17:00','22:30']]},
+    'trung-tam': {name:'Trung tâm', shifts:[['17:00','22:00']]}
+};
+const branchIdSchema = Joi.string().valid(...Object.keys(branches));
 const bookingSchema = Joi.object({
+    branchId: branchIdSchema,
     name: Joi.string().trim().max(191).required(),
     phone: Joi.string().trim().max(30).required(),
     date: Joi.date().iso().required(),
@@ -50,10 +56,43 @@ const orderTransitions = {
 
 function canTransitionOrder(current, orderStatus, paymentStatus) {
     if (orderStatus && orderStatus !== current.orderStatus && !orderTransitions[current.orderStatus]?.includes(orderStatus)) return false;
+    if (orderStatus === 'FAILED') {
+        if (paymentStatus === 'PAID') return false;
+        if (current.totalPrice === 0) return true;
+    }
     if (current.paymentStatus === 'PAID' && ((paymentStatus && paymentStatus !== 'PAID') || orderStatus === 'FAILED')) return false;
     return current.orderStatus !== 'FAILED' || paymentStatus !== 'PAID';
 }
 
-const isFutureBooking = (date, now = new Date()) => date > now;
+function serviceHours(branchId = 'thao-dien') {
+    const {shifts} = branches[branchId];
+    const hours = shifts.map(pair => pair.join('–')).join(' và ');
+    return {shifts, hours, hoursReply:'Nhà hàng mở cửa ' + hours + ' (giờ Việt Nam).'};
+}
 
-module.exports = { bookingSchema, cartSchema, quoteCart, OrderError, canTransitionOrder, isFutureBooking };
+// Retain the existing branch label in reservation notes without changing the DB.
+function bookingNote({branchId, note}) {
+    return branchId ? [branches[branchId].name, note].filter(Boolean).join(' · ') : note;
+}
+const localTime = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh', hourCycle: 'h23', hour: '2-digit', minute: '2-digit'
+});
+
+function normalizePhone(phone) {
+    const digits = phone.trim().replace(/[ .-]/g, '').replace(/^\+84/, '0');
+    return /^0(?:[35789][0-9]{8}|2[0-9]{9})$/.test(digits) ? digits : null;
+}
+
+// Apply business rules only after checking for retries of an accepted request.
+function bookingIssue({ phone, date, branchId }, now = new Date()) {
+    const { shifts, hoursReply } = serviceHours(branchId);
+    if (!normalizePhone(phone)) return 'Vui lòng nhập số điện thoại Việt Nam hợp lệ, bắt đầu bằng 0 hoặc +84.';
+    if (date <= now) return 'Giờ đặt bàn phải ở trong tương lai.';
+    const time = localTime.format(date);
+    if (!shifts.some(([start, end]) => start <= time && time < end)) {
+        return hoursReply + ' Bạn chọn giờ trong khung giờ phục vụ nhé.';
+    }
+    return null;
+}
+
+module.exports = { bookingSchema, cartSchema, quoteCart, OrderError, canTransitionOrder, bookingIssue, normalizePhone, serviceHours, branchIdSchema, bookingNote };

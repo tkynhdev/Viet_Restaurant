@@ -1,0 +1,497 @@
+// Served after the Culinary dictionaries and before the template initializes its cart.
+(() => {
+  const {menu, translations, api: apiOrigin = ''} = window.vietData
+  const shared=window.VietCartState
+  const {t,lang} = window.CulinaryLanguage
+  const pro = window.restaurantPro
+  const get = id => document.getElementById(id)
+  const read = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback } catch { return fallback }
+  }
+  const user = localStorage.getItem('token') && read('user', null)
+  const owner = user?.id ?? 'guest'
+  const paymentKey = 'restaurant-checkout:' + owner
+  const tourLabel=t('Tham quan 360°','360° tour')
+  for(const anchor of document.querySelectorAll('.home-salon .inline-actions, .photo-content:has(a[href="#rooms-grid"])')) {
+    const tour=document.createElement('a')
+    tour.href='/tour-360'
+    tour.textContent=tourLabel
+    tour.className='button '+(anchor.matches('.photo-content')?'button-gold':'button-wine')
+    tour.style.margin='6px 0'
+    anchor.prepend(tour)
+  }
+  const links = [['/tour-360',tourLabel],[user ? '/profile' : '/login', user ? t('Hồ sơ','Profile') : t('Đăng nhập','Sign in')],
+    ['/experience',t('Trợ lý và món ăn 3D','Assistant & 3D dishes')]]
+  const operations = {ADMIN:'/dashboard',CHEF:'/kitchen',CASHIER:'/tables',STAFF:'/admin/orders'}
+  if (operations[user?.role]) links.unshift([operations[user.role], t('Quản lý','Manage')])
+  localStorage.setItem('restaurant-language',lang)
+  window.restaurantSettings.storageNamespace = 'viet-culinary-' + owner
+  const dishes = (menu || []).filter(i=>i.isAvailable)
+  const missing = t('Hỏi nhân viên trước khi đặt','Check with staff before ordering')
+  const originals = new Map(window.restaurantMenu.map(d=>[d.name,d]))
+  const photo=value=>/^https?:\/\//i.test(value||'')?value:'images/'+value
+  const livePhoto=d=>{
+    if(!d.imageUrl)return 'restaurant/table.webp'
+    const url=new URL(d.imageUrl,location.href)
+    return !apiOrigin && url.pathname.startsWith('/uploads/') ? location.origin+url.pathname : url.href
+  }
+  const groupOf = i => i.category !== 'DoAn' ? 'drinks' :
+    /^(Gỏi|Salad|Chả Giò)/i.test(i.name) ? 'starters' : 'mains'
+  const items = dishes.map(d=>{
+    const id='viet-'+d.id
+    const rating=d.ratingCount ? '★ '+Number(d.ratingAverage).toFixed(1)+' · '+d.ratingCount+t(' đánh giá',' reviews') : ''
+    const original=originals.get(d.name)
+    if(original) {
+      const english=window.restaurantEnglish.foods[original.id]
+      window.restaurantEnglish.foods[id]=english
+      window.restaurantEnglish.foods[id]=[english?.[0]||d.name,[rating,english?.[1]].filter(Boolean).join(' · '),missing,missing]
+      return {...original,id,detail:[rating,original.detail].filter(Boolean).join(' · '),templateId:original.id,english:english?.[0] || d.name,price:d.price,photo:livePhoto(d),platePhoto:undefined,ingredients:missing,allergens:missing,diet:undefined,pickup:true}
+    }
+    const detail = rating
+    const image=livePhoto(d)
+    const food={id,name:d.name,english:translations[d.name] || d.name,group:groupOf(d),price:d.price,
+      pickup:true,photo:image,
+      detail,ingredients:missing,allergens:missing}
+    window.restaurantEnglish.foods[id]=[food.english,detail,missing,missing]
+    return food
+  })
+  window.restaurantMenu=items
+  pro.bundles=[]
+  pro.featuredNutrition={}
+  pro.reviewDemo=[]
+  pro.pairs={}
+  const demo=document.createElement('p');demo.className='viet-demo-note wrap';demo.textContent=t('Chi nhánh, địa chỉ, số liên hệ và không gian chỉ là minh họa. Đơn hàng và đặt bàn được xử lý bởi một hệ thống nhà hàng; xác nhận dị ứng trực tiếp với nhân viên.','Locations, contact details and rooms are examples. Orders and bookings use one restaurant system; confirm allergies with staff.');document.querySelector('main')?.append(demo)
+  pro.bestSellers=[] // No sales ranking is supplied by the menu endpoint.
+  pro.lunch=items.map(i=>i.id)
+  const plates=[...document.querySelectorAll('#plate-rack [data-dish]')]
+  const featured=items.filter(i=>i.group!=='wine')
+  for (const [index,plate] of plates.entries()) {
+    const item=items.find(d=>d.templateId===plate.dataset.dish) || featured[index%featured.length] || items[0]
+    if(!item) { plate.closest('.showcase')?.setAttribute('hidden',''); break }
+    plate.dataset.dish=item.id
+    const title=window.CulinaryLanguage.food(item,'name')
+    plate.setAttribute('aria-label',title)
+    const img=plate.querySelector('img')
+    img.src=photo(item.photo)
+    if (!item.templateId) Object.assign(img.style,{objectFit:'cover',borderRadius:'50%',border:'5px solid #f8f3e8',aspectRatio:'1',height:'auto'})
+    if (plate.dataset.slot==='0') {
+      get('dish-name').textContent=title
+      get('dish-description').textContent=window.CulinaryLanguage.food(item,'detail')
+    }
+  }
+  if (!items.length) {
+    const notice=document.createElement('p')
+    notice.className='notice wrap'
+    notice.textContent=menu?t('Chưa có món đang bán.','No dishes available.'):t('Không tải được thực đơn. Vui lòng tải lại.','Menu unavailable. Please reload.')
+    document.querySelector('main')?.prepend(notice)
+  }
+
+  async function api(path,body) {
+    const token=localStorage.getItem('token')
+    const res=await fetch(apiOrigin+'/api/'+path,{method:body?'POST':'GET',signal:AbortSignal.timeout(15000),
+      headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},
+      body:body?JSON.stringify(body):undefined})
+    const data=await res.json()
+    if(!res.ok) {const error=new Error(data.message || t('Yêu cầu thất bại','Request failed'));error.status=res.status;throw error}
+    return data
+  }
+
+  function readCart(model) {
+    const cart=shared.readCart(localStorage)
+    // Migrate the old sidecar only when its snapshot still matches the canonical cart.
+    const saved=read('culinary-lines',null)
+    const raw=read('cart',[])
+    if(menu && saved?.signature===JSON.stringify(raw) && Array.isArray(saved.lines)){
+      const migrated=shared.fromTemplate(cart,saved.lines,menu)
+      localStorage.setItem('cart',JSON.stringify(migrated))
+      localStorage.removeItem('culinary-lines')
+      return model.normalize(shared.toTemplate(migrated,menu))
+    }
+    if(!menu)return []
+    const unavailable=cart.filter(row=>!dishes.some(d=>d.id===row.id))
+    if(unavailable.length){
+      const notice=document.createElement('p');notice.className='notice wrap';
+      const link=document.createElement('a');link.href='/cart';link.textContent=t('Kiểm tra giỏ hàng','Review cart')
+      notice.append(t('Có món đã ngừng bán. ','Some items are unavailable. '),link);document.querySelector('main')?.prepend(notice)
+    }
+    const fresh=shared.reconcileMenu(cart,menu)
+    if(JSON.stringify(fresh)!==JSON.stringify(cart))localStorage.setItem('cart',JSON.stringify(fresh))
+    return model.normalize(shared.toTemplate(fresh,menu))
+  }
+  function saveCart(lines) {
+    if(!menu)return
+    localStorage.setItem('cart',JSON.stringify(shared.fromTemplate(shared.readCart(localStorage),lines,menu)))
+    localStorage.removeItem('culinary-lines')
+  }
+  const isChecked=id=>shared.readCart(localStorage).find(row=>row.id===Number(id.replace('viet-','')))?.checked!==false
+  function setChecked(id,checked){
+    localStorage.setItem('cart',JSON.stringify(shared.readCart(localStorage).map(row=>row.id===Number(id.replace('viet-',''))?{...row,checked}:row)))
+  }
+  // A cryptographically random UUID works on HTTP LAN too. No personal details in the storage key.
+  // Preserve one pending request per operation, including its payload, until the server confirms it.
+  async function send(path,body) {
+    const key=owner+':request:'+path
+    const payload=JSON.stringify(body)
+    let old
+    try{old=JSON.parse(sessionStorage.getItem(key)||'null')}catch{old=null}
+    // Avoid duplicating an order after an unknown network outcome.
+    if(old && old.payload!==payload) throw Error(t('Yêu cầu trước chưa xác nhận. Hãy gửi lại với thông tin cũ hoặc liên hệ nhà hàng.','Previous request is unconfirmed. Retry the same details or contact the restaurant.'))
+    const requestId=old?.requestId||shared.uuidV4()
+    sessionStorage.setItem(key,JSON.stringify({payload,requestId}))
+    try {
+      const result=await api(path,{...body,requestId})
+      sessionStorage.removeItem(key)
+      return result
+    }catch(error){
+      if([400,401,403,404,409,422].includes(error.status))sessionStorage.removeItem(key)
+      throw error
+    }
+  }
+  const dateOf=data=>new Date(data.get('date')+'T'+data.get('time')+'+07:00').toISOString()
+  function onSubmit(form,result,callback) {
+    let busy=false
+    form.addEventListener('submit',async event=>{
+      event.preventDefault()
+      if(busy) return
+      busy=true
+      const button=form.querySelector('[type=submit]')
+      if(button) button.disabled=true
+      result.textContent=''
+      try {await callback(new FormData(form))}
+      catch(e){result.textContent=e.name==='TimeoutError'||e instanceof TypeError ? t('Mất kết nối. Vui lòng gửi lại với cùng thông tin.','Connection lost. Retry with the same details.') : e.message || t('Vui lòng thử lại','Please retry')}
+      finally{busy=false;if(button) button.disabled=false}
+    })
+  }
+  function validatePhone(input) {
+    const error=document.createElement('small')
+    error.id=input.form.id+'-phone-error'
+    error.className='form-result'
+    error.setAttribute('role','alert')
+    error.hidden=true
+    input.after(error)
+    input.setAttribute('aria-describedby',error.id)
+    const check=()=>{
+      const ok=input.disabled || shared.validBookingPhone(input.value)
+      error.hidden=ok
+      error.textContent=ok?'':t('Nhập số Việt Nam hợp lệ bắt đầu bằng 0 hoặc +84.','Enter a valid Vietnamese number starting with 0 or +84.')
+      input.setAttribute('aria-invalid',String(!ok))
+      return ok
+    }
+    input.addEventListener('blur',()=>{if(input.value) check()})
+    input.addEventListener('input',()=>{if(!error.hidden) check()})
+    return ()=>{if(check())return true;input.focus();return false}
+  }
+
+  function booking({form,schedule,result,lookup,lookupResult,referenceInput,cancel}) {
+    cancel.hidden=true
+    const checkPhone=validatePhone(form.elements.phone)
+    const layout=form.closest('.reservation-layout')
+    const waitlist=layout.querySelector('.waitlist-link')
+    if(waitlist)waitlist.textContent=t('Không thấy giờ phù hợp? Hãy liên hệ nhân viên để vào danh sách chờ.','No suitable time? Ask staff to join the waiting list.')
+    const intro=layout.querySelector('.reservation-intro')
+    if(intro)intro.textContent=t('Giữ mã đặt bàn để đối chiếu với nhân viên.','Keep your reference to check with staff.')
+    const hint=lookup.parentElement.querySelector('.reservation-lookup-note')
+    if(hint)hint.textContent=user?t('Tra cứu lịch thuộc tài khoản của bạn.','Look up your own bookings.'):t('Khách vãng lai vui lòng cung cấp mã cho nhân viên để kiểm tra.','Guests can give this reference to staff to check a booking.')
+    if(!user)lookup.parentElement.querySelector('h2').textContent=t('Mã đặt bàn gần nhất','Latest booking reference')
+    const key='culinary:last-booking:'+owner
+    const stored=read(key,null)
+    const saved=shared.savedBookingCode(stored)
+    if(stored&&!saved){try{localStorage.removeItem(key)}catch{/* restricted storage */}}
+    referenceInput.placeholder='#123'
+    referenceInput.value=saved
+    referenceInput.readOnly=!user
+    const submit=lookup.querySelector('button[type=submit]')
+    if(!user)submit.remove()
+    const copy=document.createElement('button')
+    copy.type='button'
+    copy.className='button button-outline'
+    copy.textContent=t('Sao chép mã','Copy code')
+    lookup.append(copy)
+    const syncCode=()=>{
+      copy.hidden=!referenceInput.value.trim()
+      if(!user)lookup.hidden=copy.hidden
+    }
+    referenceInput.addEventListener('input',syncCode)
+    syncCode()
+    copy.onclick=async()=>{
+      const code=referenceInput.value.trim()
+      try{
+        await navigator.clipboard.writeText(code)
+        lookupResult.textContent=t('Đã sao chép mã.','Reference copied.')
+      }catch{
+        referenceInput.focus()
+        referenceInput.select()
+        lookupResult.textContent=t('Hãy sao chép mã đã chọn.','Copy the selected reference.')
+      }
+    }
+    form.elements.note.placeholder=t('Dịp đặc biệt hoặc yêu cầu chỗ ngồi','Special occasion or seating request')
+    form.elements.note.maxLength=140
+    onSubmit(form,result,async data=>{
+      if(!checkPhone() || !schedule.valid()) return
+      const note=[form.elements.room.selectedOptions[0]?.textContent,data.get('note')].filter(Boolean).join(' · ')
+      const response=await send('reservations',{branchId:window.Culinary.branch().id,name:data.get('name'),phone:data.get('phone'),
+        people:Number(data.get('guests')),date:dateOf(data),note})
+      referenceInput.value=response.data.id
+      syncCode()
+      // Store only the latest reference, never the guest's name or telephone.
+      const expiresAt=Date.parse(dateOf(data))+86400000
+      try{localStorage.setItem(key,JSON.stringify({id:response.data.id,expiresAt}))}catch{/* The receipt still shows the reference. */}
+      result.textContent=t('Đã gửi yêu cầu, chờ nhà hàng duyệt #','Pending restaurant approval #')+response.data.id
+      lookupResult.textContent=''
+      for(const key of ['name','phone','note']) form.elements.namedItem(key).value=''
+    })
+    onSubmit(lookup,lookupResult,async data=>{
+      if(!user) throw Error(t('Vui lòng đăng nhập.','Please sign in.'))
+      const id=Number(data.get('reference').trim().replace(/^#/,''))
+      if(!Number.isSafeInteger(id)||id<=0)throw Error(t('Mã đặt bàn không hợp lệ.','Invalid booking reference.'))
+      const record=(await api('reservations/mine')).find(r=>r.id===id)
+      lookupResult.textContent=record?'#'+id+' · '+new Date(record.date).toLocaleString(lang,{timeZone:'Asia/Ho_Chi_Minh'})+' · '+record.status:t('Không tìm thấy lịch.','No matching reservation.')
+    })
+  }
+
+  function cartItems(lines) {
+    const rows=new Map()
+    for(const line of lines) {
+      const id=Number(line.id.replace('viet-',''))
+      const row=rows.get(id) || {id,quantity:0,note:''}
+      row.quantity+=line.qty
+      if(line.note) row.note=[row.note,line.qty+' × '+line.note].filter(Boolean).join(', ')
+      rows.set(id,row)
+    }
+    return [...rows.values()]
+  }
+  let applied,automatic,refreshDeals
+  function lookupDeal(items,key,code){
+    if(code||!items.length){
+      automatic=null
+      return
+    }
+    if(automatic?.key===key)return
+    const current={key,loading:true}
+    automatic=current
+    setTimeout(async()=>{
+      if(automatic!==current)return
+      try{
+        const {best}=await api('vouchers/best',{cartItems:items})
+        current.best=best
+      }catch{current.failed=true}
+      if(automatic!==current)return
+      current.loading=false
+      refreshDeals?.()
+    },200)
+  }
+  function quote(lines,subtotal) {
+    const items=cartItems(lines)
+    const key=JSON.stringify(items)
+    const code=get('cart-voucher').value.trim().toUpperCase()
+    lookupDeal(items,key,code)
+    const auto=automatic?.best
+    const discount=code?(applied?.key===key && applied.code===code ? applied.discount : 0):(auto?.discount||0)
+    return {items,subtotal,discount,total:subtotal-discount,key,code,auto}
+  }
+  function totals({subtotal,discount,total}) {
+    const {money}=window.Culinary
+    get('cart-summary-mode').textContent=get('checkout-fulfilment').selectedOptions[0].textContent
+    get('cart-total').textContent=money(subtotal)
+    get('shipping-total').textContent=money(0)
+    get('discount-total').textContent='−'+money(discount)
+    get('grand-total').textContent=money(total)
+    get('voucher-result').textContent=automatic?.loading?t('Đang kiểm tra ưu đãi…','Checking offers…'):
+      automatic?.failed?t('Chưa tải được ưu đãi. Hãy tải lại trang.','Offers unavailable. Please reload.'):
+      automatic?.best?t('Tự áp dụng ','Applied automatically ')+automatic.best.voucherCode:
+      automatic?.skipped?t('Đang dùng giá gốc','Using regular prices'):
+      discount?t('Đã áp dụng mã','Voucher applied'):''
+    if(automatic?.failed){
+      const skip=document.createElement('button')
+      skip.type='button'
+      skip.textContent=t('Tiếp tục với giá gốc','Continue at regular prices')
+      skip.onclick=()=>{automatic.failed=false;automatic.skipped=true;refreshDeals()}
+      get('voucher-result').append(' ',skip)
+    }
+  }
+  function checkout({form,schedule,voucherForm,voucherInput,receipt,quote,renderTotals}) {
+    refreshDeals=renderTotals
+    setInterval(()=>{
+      if(!document.hidden&&!voucherInput.value.trim()&&!automatic?.loading&&!automatic?.skipped){automatic=null;renderTotals()}
+    },60000)
+    const {setCart,money,escape}=window.Culinary
+    const checkPhone=validatePhone(form.elements.phone)
+    const method=form.elements.payment
+    method.replaceChildren(...[['CASH',t('Tiền mặt','Cash')],['BANK','VietQR'],['MOMO','MoMo'],['VNPAY','VNPAY']].map(([key,label])=>new Option(label,key)))
+    const mode=form.elements.fulfilment
+    mode.replaceChildren(new Option(t('Nhận tại quầy bằng mã đơn','Collect with order number'),'pickup'),
+      new Option(t('Đặt bàn kèm món','Reserve with food'),'table'))
+    const persons=document.createElement('label')
+    persons.textContent=t('Số khách','Guests')
+    const people=document.createElement('input')
+    Object.assign(people,{type:'number',value:2,min:1,max:1000,required:true})
+    persons.append(people)
+    form.elements.note.closest('label').before(persons)
+    form.elements.note.maxLength=90
+    function update() {
+      const pickup=mode.value==='pickup'
+      persons.hidden=people.disabled=pickup
+      form.elements.namedItem('name').closest('.form-row').hidden=pickup
+      for(const key of ['name','phone']) form.elements.namedItem(key).disabled=pickup
+      renderTotals()
+    }
+    mode.addEventListener('change',update)
+    update()
+    const feedback=document.createElement('p')
+    feedback.className='form-result'
+    feedback.setAttribute('role','status')
+    form.append(feedback)
+    voucherInput.addEventListener('input',renderTotals)
+    onSubmit(voucherForm,get('voucher-result'),async()=>{
+      applied=null
+      renderTotals()
+      const {items,key,code}=quote()
+      if(!code) return
+      const result=await api('vouchers/apply',{code,cartItems:items})
+      applied={key,code,discount:result.discount}
+      renderTotals()
+    })
+    if(voucherInput.value) voucherForm.requestSubmit()
+    document.querySelector('.cart-service')?.remove()
+    if(sessionStorage.getItem(paymentKey)){
+      const pending=document.createElement('a')
+      pending.className='button button-outline'
+      pending.href='/cart'
+      pending.textContent=t('Tiếp tục thanh toán','Resume payment')
+      get('cart-page').prepend(pending)
+    }
+    onSubmit(form,feedback,async data=>{
+      if(sessionStorage.getItem(paymentKey)) return location.assign('/cart')
+      const {items,key,code,total,auto}=quote()
+      if(automatic?.loading)throw Error(t('Đang kiểm tra ưu đãi…','Checking offers…'))
+      if(automatic?.failed){automatic=null;renderTotals();throw Error(t('Đang thử lại ưu đãi.','Retrying offers.'))}
+      if(!items.length)throw Error(t('Vui lòng chọn món trước khi đặt.','Select items before ordering.'))
+      if(!checkPhone() || !schedule.valid())return
+      if(items.some(item=>item.quantity>99))throw Error(t('Mỗi món tối đa 99 phần.','Maximum 99 portions per dish.'))
+      if(code && (applied?.key!==key || applied?.code!==code)) throw Error(t('Vui lòng áp dụng lại mã.','Please apply the voucher again.'))
+      const bookingInfo=mode.value==='table'?{
+        branchId:window.Culinary.branch().id,name:data.get('name'),phone:data.get('phone'),date:dateOf(data),people:Number(people.value),note:data.get('note')
+      }:undefined
+      if(!bookingInfo) {
+        if(dateOf(data)<=new Date().toISOString()) throw Error(t('Chọn giờ nhận trong tương lai.','Choose a future time.'))
+        const pickup=['Mang về',data.get('date'),data.get('time'),data.get('note')].filter(Boolean).join(' · ')
+        for(const row of items) row.note=[pickup,row.note].filter(Boolean).join(' · ')
+      }
+      if(items.some(i=>i.note.length>160)) throw Error(t('Hãy rút ngắn ghi chú món.','Please shorten the item notes.'))
+      const order=await send('orders',{cartItems:items,expectedTotal:total,voucherCode:code||auto?.voucherCode||undefined,paymentMethod:data.get('payment'),bookingInfo})
+      const {id,totalPrice,paymentMethod,paymentStatus,paymentToken}=order
+      if(paymentToken) { sessionStorage.setItem('viet-receipt-'+id,paymentToken); sessionStorage.setItem('viet-last-guest',String(id)) }
+      const pending=paymentStatus!=='PAID' && paymentMethod!=='CASH'
+      if(pending) sessionStorage.setItem(paymentKey,JSON.stringify({id,totalPrice,paymentMethod,paymentStatus,paymentToken}))
+      receipt.innerHTML='<h2>'+t('Đã tạo đơn #','Order #')+escape(id)+'</h2><p>'+escape(money(totalPrice))+'</p>'
+      const link=document.createElement('a')
+      link.className='button button-wine'
+      link.href=pending?'/cart':user?'/profile':'theo-doi-don.html?ma='+id
+      link.textContent=pending?t('Thanh toán','Pay'):user?t('Hồ sơ','My profile'):t('Theo dõi đơn','Track order')
+      receipt.append(link)
+      receipt.hidden=false
+      voucherInput.value=''
+      setCart(window.Culinary.getCart().filter(line=>!items.some(item=>item.id===Number(line.id.replace('viet-','')))))
+      receipt.focus()
+      if(pending) location.assign('/cart')
+    })
+  }
+
+  function track(form) {
+    document.querySelector('[data-tracking-example]')?.remove()
+    const status=get('tracking-status')
+    const input=form.elements.reference
+    input.placeholder='#123'
+    onSubmit(form,get('tracking-message'),async data=>{
+      status.hidden=true
+      const orderId=Number(data.get('reference').replace('#',''))
+      const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
+      if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
+      const order=await api('orders/payment-status',{orderId,paymentToken})
+      const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang chế biến','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
+      const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chưa thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
+      status.textContent=['#'+order.id,stage[order.orderStatus]||order.orderStatus,payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
+      status.hidden=false
+    })
+    const id=new URL(location.href).searchParams.get('ma') || (!user && sessionStorage.getItem('viet-last-guest'))
+    if(id){input.value=id;form.requestSubmit()}
+  }
+  async function offers() {
+    const card=get('offer-code').closest('article')
+    get('happy-detail').closest('article').hidden=true
+    card.hidden=true
+    let coupons
+    try {
+      coupons=await api('vouchers/public')
+      if(!Array.isArray(coupons)) throw Error()
+    } catch {
+      card.before(t('Không tải được ưu đãi. Vui lòng tải lại.','Could not load offers. Please reload.'))
+      card.remove()
+      return
+    }
+    for (const v of coupons) {
+      const copy=card.cloneNode(true)
+      copy.hidden=false
+      copy.querySelector('#offer-code').textContent=v.code
+      copy.querySelector('#voucher-detail').textContent=t('Giảm ','Save ')+(v.discountType==='PERCENT'?v.discountValue+'%':window.Culinary.money(v.discountValue))+t(' cho đơn từ ',' on orders from ')+window.Culinary.money(v.minOrderValue)
+      const use=copy.querySelector('a[href*="voucher="]')
+      use.href='gio-hang.html?voucher='+encodeURIComponent(v.code)
+      const hours=v.deal?.hours
+      const note=copy.querySelector('.offer-note')
+      if(hours||v.combo){
+        copy.querySelector('h2').textContent=[v.combo?'Combo':'',hours?'Happy Hour':''].filter(Boolean).join(' · ')
+        note.textContent=hours?hours.start+' – '+hours.end+t(' hằng ngày (giờ VN)',' daily (Vietnam time)'):''
+        if(!v.availableNow)note.textContent+=t(' · Ngoài giờ',' · Outside hours')
+        use.hidden=!v.availableNow
+        if(!v.availableNow)use.style.display='none'
+      }
+      if(v.combo){
+        const detail=copy.querySelector('#voucher-detail')
+        detail.textContent+=t(' · Giảm theo bộ',' · Per set')
+        const contents=document.createElement('p')
+        contents.textContent=v.combo.map(i=>i.quantity+' × '+i.name).join(' + ')
+        detail.before(contents)
+        if(v.combo.some(i=>!dishes.some(d=>d.id===i.id))){
+          note.textContent+=t(' · Có món hết hàng',' · Item unavailable')
+          use.style.display='none'
+        }
+        use.textContent=t('Thêm combo','Add combo')
+        use.onclick=e=>{
+          e.preventDefault()
+          if(!v.availableNow||use.dataset.added)return
+          const cart=shared.readCart(localStorage)
+          for(const line of v.combo){
+            const dish=dishes.find(d=>d.id===line.id)
+            if(!dish)return
+            const row=cart.find(i=>i.id===line.id)
+            if(row&&row.quantity+line.quantity>99)return window.Culinary.toast(t('Mỗi món tối đa 99 phần.','Maximum 99 portions per dish.'))
+            if(row){
+              row.lineParts.push({key:shared.uuidV4().replaceAll('-',''),qty:line.quantity,note:''})
+              row.quantity+=line.quantity
+              row.checked=true
+              row.note=shared.orderNote(row)
+            }else cart.push({...dish,quantity:line.quantity,checked:true})
+          }
+          if(cart.length>100)return window.Culinary.toast(t('Giỏ hàng tối đa 100 món.','Maximum 100 different dishes.'))
+          localStorage.setItem('cart',JSON.stringify(cart))
+          localStorage.removeItem('culinary-lines')
+          use.dataset.added='true'
+          location.assign(use.href)
+        }
+      }
+      copy.querySelector('[data-copy-voucher]').onclick=async()=>{await navigator.clipboard.writeText(v.code);window.Culinary.toast(t('Đã sao chép','Copied'))}
+      copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'))
+      card.before(copy)
+    }
+    if(!coupons.length) card.before(t('Chưa có mã công khai.','No public offers.'))
+    card.remove()
+  }
+  function modelButton(item){
+    const dish=dishes.find(d=>'viet-'+d.id===item.id)
+    if(!dish?.model3dUrl)return ''
+    const label=t('Xem 3D','View 3D')
+    const name=window.Culinary.escape(window.CulinaryLanguage.food(item,'name'))
+    return '<button type="button" class="viet-3d" data-viet-model="'+item.id+'" aria-label="'+label+' · '+name+'">'+label+'</button>'
+  }
+  window.Viet={modelButton,readCart,saveCart,links,booking,track,checkout,quote,totals,offers,isChecked,setChecked,photo}
+})()

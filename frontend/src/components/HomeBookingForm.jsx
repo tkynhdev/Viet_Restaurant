@@ -1,3 +1,4 @@
+import { validBookingPhone } from '../../culinary/cart-state.js';
 import { t } from '../locale';
 import { useId } from 'react';
 import { Button, Col, Form, Row } from 'react-bootstrap';
@@ -17,7 +18,7 @@ export default function HomeBookingForm({ booking, onChange, onSubmit, sending }
             <Col md={6} className="mb-3">
                 <Form.Group controlId={id + '-phone'}>
                     <Form.Label>{t("Số điện thoại")}</Form.Label>
-                    <Form.Control type="tel" className="form-input-custom" value={booking.phone} onChange={field('phone')} autoComplete="tel" maxLength={30} required />
+                    <Form.Control type="tel" className="form-input-custom" value={booking.phone} onChange={field('phone')} onInput={e=>e.target.setCustomValidity(validBookingPhone(e.target.value)?'':t('Nhập số Việt Nam hợp lệ bắt đầu bằng 0 hoặc +84.'))} autoComplete="tel" maxLength={30} required />
                 </Form.Group>
             </Col>
             <Col md={6} className="mb-3">

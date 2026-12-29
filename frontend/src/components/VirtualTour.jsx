@@ -5,21 +5,12 @@ import './VirtualTour.css'; // Import file CSS vừa tạo
 let resources;
 function loadTour() {
     if (resources) return resources;
-    const base = 'https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum';
-    const css = document.createElement('link');
-    css.rel = 'stylesheet';
-    css.href = base + '.css';
-    const script = document.createElement('script');
-    script.src = base + '.js';
-    resources = Promise.all([css, script].map(element => new Promise((resolve, reject) => {
-        element.onload = resolve;
-        element.onerror = reject;
-        document.head.append(element);
-    }))).then(() => {
+    resources = Promise.all([
+        import('pannellum/build/pannellum.css'),
+        import('pannellum/build/pannellum.js')
+    ]).then(() => {
         if (!window.pannellum?.viewer) throw new Error();
     }).catch(error => {
-        css.remove();
-        script.remove();
         resources = null;
         throw error;
     });
@@ -39,6 +30,7 @@ const VirtualTour = () => {
 };
 
 const TourViewer = () => {
+    const [scene, setScene] = useState('entrance');
     const viewerRef = useRef(null);
 
     useEffect(() => {
@@ -50,7 +42,7 @@ const TourViewer = () => {
             viewerRef.current = window.pannellum.viewer('panorama', {
                 "default": {
                     "firstScene": "entrance",
-                    "author": "VIET RESTAURANT",
+                    "author": import.meta.env.CULINARY_LOCAL ? "Culinary Delights" : "VIET RESTAURANT",
                     "sceneFadeDuration": 1500, // Hiệu ứng chuyển cảnh mượt hơn
                     "autoLoad": true,
                     "compass": true, // Hiện la bàn nếu muốn
@@ -120,6 +112,7 @@ const TourViewer = () => {
                     }
                 }
             });
+            viewerRef.current.on('scenechange', setScene);
         }
 
         // Cleanup
@@ -133,9 +126,15 @@ const TourViewer = () => {
     }, []);
 
     return (
+        <>
+        <nav className="tour-scenes" aria-label="360°">
+            {Object.entries({entrance:t("Sảnh Chính & Cổng Vào"), dining:t("Khu Vực Bàn Tiệc Chung"), vip:t("Phòng VIP Sang Trọng")}).map(([id,label])=>
+                <button type="button" key={id} aria-pressed={scene===id} onClick={()=>viewerRef.current?.loadScene(id)}>{label}</button>)}
+        </nav>
         <div className="vr-container-wrapper">
             <div id="panorama"></div>
         </div>
+        </>
     );
 };
 

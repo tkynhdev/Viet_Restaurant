@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#351019">
+  <meta name="description" content="Thiết kế thẻ quà tặng Culinary Delights với mệnh giá, tên người nhận và lời chúc.">
+  <title>Thẻ quà tặng điện tử · Culinary Delights</title>
+  <link rel="icon" href="images/icons/favicon.svg" type="image/svg+xml">
+  <script src="config/settings.js?v=3"></script>
+  <script src="js/theme.js"></script>
+  <link rel="stylesheet" href="css/styles.css?v=8">
+  <link rel="stylesheet" href="css/pages.css?v=43">
+  <link rel="stylesheet" href="css/pro.css?v=10">
+  <link rel="stylesheet" href="css/interior.css?v=8">
+  <script src="config/menu.js?v=3" defer></script>
+  <script src="config/i18n.js?v=4" defer></script>
+  <script src="config/pro.js" defer></script>
+  <script src="js/language.js?v=2" defer></script>
+  <script src="js/cart-model.js" defer></script>
+  <script src="js/site.js?v=19" defer></script>
+  <script src="js/booking-select.js?v=5" defer></script>
+  <script src="js/reservation.js?v=3" defer></script>
+  <script src="js/hospitality.js?v=4" defer></script>
+</head>
+<body data-page="the-qua-tang" id="trang-dau">
+  <a class="skip-link" href="#noi-dung">Đến nội dung</a>
+  <header class="inner-header" data-site-header><div class="wrap basic-header"><a class="site-wordmark" href="index.html">Culinary Delights</a><a href="thuc-don.html">Thực đơn</a><a href="dat-ban.html">Đặt bàn</a></div></header>
+  <main id="noi-dung"><section class="page-intro service-intro"><div class="wrap"><h1>Thẻ quà tặng điện tử</h1><p class="intro-copy">Gửi lời mời dùng bữa theo cách của bạn, với mệnh giá và lời chúc riêng.</p></div></section>
+<div class="wrap section-space split-layout gift-layout">
+  <section class="surface gift-editor" aria-labelledby="gift-editor-heading">
+    <h2 id="gift-editor-heading">Tùy chỉnh thẻ</h2>
+
+    <form id="gift-form" class="page-form interior-form">
+      <div class="form-row">
+        <div class="interior-field"><label for="gift-value">Mệnh giá</label><span class="quick-control"><select id="gift-value" name="amount" required></select></span></div>
+        <div class="interior-field"><label for="gift-style">Mẫu thẻ</label><span class="quick-control"><select id="gift-style" name="theme" required></select></span></div>
+      </div>
+      <label>Người nhận <input name="recipient" maxlength="70" required></label>
+      <label>Lời chúc <textarea name="message" rows="3" maxlength="180" placeholder="Tùy chọn"></textarea></label>
+      <button class="button button-wine" type="submit">Tạo bản xem trước <span class="arrow" aria-hidden="true">↗</span></button>
+    </form>
+  </section>
+  <section class="surface gift-preview" aria-labelledby="gift-preview-heading">
+    <h2 id="gift-preview-heading">Xem trước thẻ</h2>
+    <div class="gift-stage"><div class="gift-card" id="gift-card" data-theme="classic">
+      <img class="gift-brand" src="images/culinary-delights-logo.png" width="960" height="132" alt="Culinary Delights">
+      <h3>Thẻ quà tặng</h3>
+      <strong id="gift-amount"></strong>
+      <p id="gift-recipient"></p>
+      <p id="gift-message"></p>
+      <p id="gift-code" role="status"></p>
+    </div></div>
+    <p class="gift-preview-note">Bản xem trước không có giá trị thanh toán.</p>
+    <button class="button button-outline" id="gift-print" type="button" hidden>In thẻ</button>
+  </section>
+</div></main>
+  <footer class="site-footer" data-site-footer><div class="wrap"><a href="index.html">Culinary Delights</a></div></footer>
+  <p class="toast" id="site-toast" role="status"></p>
+</body>
+</html>

@@ -23,6 +23,7 @@ async function summary(where,skip=0){
     return rows.map(member);
 }
 router.use((req,res,next)=>{res.set('Cache-Control','no-store');next();});
+router.get('/rfm',verifyAdmin,require('../controllers/rfm'));
 router.get('/me',verifyToken,async(req,res)=>{
     if(req.user.role!=='CUSTOMER')return res.status(403).json({message:'Chỉ dành cho khách hàng.'});
     try{

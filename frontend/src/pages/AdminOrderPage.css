@@ -396,16 +396,40 @@
     }
     .admin-table tbody td::before { color: #526071; font-weight: 500; font-size: .85rem; }
     .admin-table tbody td:first-child::before { content: "Mã"; }
+    html:lang(en) .admin-table tbody td:first-child::before { content: "ID"; }
     .admin-table tbody td:nth-child(2)::before { content: "Khách hàng"; }
+    html:lang(en) .admin-table tbody td:nth-child(2)::before { content: "Customer"; }
     .orders-list td:nth-child(3)::before { content: "Đặt bàn"; }
+    html:lang(en) .orders-list td:nth-child(3)::before { content: "Booking"; }
     .orders-list td:nth-child(4)::before { content: "Vị trí"; }
+    html:lang(en) .orders-list td:nth-child(4)::before { content: "Table"; }
     .orders-list td:nth-child(5)::before { content: "Thanh toán"; }
+    html:lang(en) .orders-list td:nth-child(5)::before { content: "Payment"; }
     .orders-list td:nth-child(6)::before { content: "Bếp"; }
+    html:lang(en) .orders-list td:nth-child(6)::before { content: "Kitchen"; }
     .reservations-list td:nth-child(3)::before { content: "Điện thoại"; }
+    html:lang(en) .reservations-list td:nth-child(3)::before { content: "Phone"; }
     .reservations-list td:nth-child(4)::before { content: "Giờ đến"; }
+    html:lang(en) .reservations-list td:nth-child(4)::before { content: "Arrival"; }
     .reservations-list td:nth-child(5)::before { content: "Số khách"; }
+    html:lang(en) .reservations-list td:nth-child(5)::before { content: "Guests"; }
     .reservations-list td:nth-child(6)::before { content: "Ghi chú"; }
+    html:lang(en) .reservations-list td:nth-child(6)::before { content: "Notes"; }
     .reservations-list td:nth-child(7)::before { content: "Trạng thái"; }
+    html:lang(en) .reservations-list td:nth-child(7)::before { content: "Status"; }
     .admin-table tbody td:last-child { justify-content: flex-end; }
     .admin-table tbody td:last-child > div { flex-wrap: wrap; }
+}
+
+.admin-page-container .order-filters .form-select { padding-inline-end: 2.6rem; }
+@media (max-width: 575px) {
+    .admin-page-container .order-filters > :is(input,select) {
+        flex: 1 1 100%;
+        min-width: 0;
+        max-width: 100%;
+        min-height: 44px;
+    }
+    .admin-page-container .order-filters .form-select { width: 100% !important; }
+    .admin-page-container .row-pending td:last-child > div { align-items:center; flex-wrap:wrap; }
+    .admin-page-container .row-pending td:last-child button { min-height:44px; }
 }

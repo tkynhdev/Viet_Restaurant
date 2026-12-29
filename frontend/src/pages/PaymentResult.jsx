@@ -32,7 +32,7 @@ const PaymentResult = () => {
                 const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/payment/vnpay_return`, { params, signal: controller.signal, timeout: 12000 });
                 if (controller.signal.aborted) return;
 
-                if (['success', 'refund_required'].includes(res.data.status)) {
+                if (['success', 'refund_required','refunded'].includes(res.data.status)) {
                     setStatus(res.data.status);
                     const pending = readCheckout();
                     if (pending && String(pending.id) === params.vnp_TxnRef) {
@@ -55,7 +55,7 @@ const PaymentResult = () => {
         <div className="payment-result-wrapper">
             <Container className="d-flex justify-content-center align-items-center h-100">
                 <Card className="payment-card"><LanguageSwitch />
-                <div className="payment-brand">VIET RESTAURANT</div>
+                <div className="payment-brand">{import.meta.env.CULINARY_LOCAL ? 'Culinary Delights' : 'VIET RESTAURANT'}</div>
                     <Card.Body className="p-0">
 
                         {/* TRẠNG THÁI: LOADING */}
@@ -90,6 +90,10 @@ const PaymentResult = () => {
                             </div>
                         )}
 
+                        {status === 'refunded' && <div className="status-content">
+                            <h3>{t('Nhà hàng đã ghi nhận hoàn tiền')}</h3>
+                            <Button onClick={()=>navigate('/')}>{t('Quay về trang chủ')}</Button>
+                        </div>}
                         {status === 'refund_required' && (
                             <div className="status-content failed-state">
                                 <h3>{t("Giao dịch cần đối soát")}</h3>

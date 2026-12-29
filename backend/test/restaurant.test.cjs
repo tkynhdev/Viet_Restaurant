@@ -1579,13 +1579,22 @@ test('66: five-role acceptance on the rehearsal dataset', {timeout:45000}, async
         assert.ok(kitchen.some(o=>o.id===id&&o.table.name===table.name));
         for(const orderStatus of ['COOKING','COMPLETED'])await put('orders/'+id,{orderStatus},CHEF);
     }
-    await settle(30000,150000,'CASH');
+    const collection={visitId,orderIds,amount:30000,expectedDue:150000,paymentMethod:'CASH'};
+    await post(base+'/visit/checkout',{...collection,payer:21},CASHIER,400);
+    await post(base+'/visit/checkout',{...collection,payer:2},CASHIER);
+    assert.deepEqual((await read(phone)).payerTotals,{'2':30000});
+    const newcomers=await Promise.all(Array.from({length:5},async()=>{
+        const device={visitToken:(await post(qr+'/join',{visitId},{})).token};
+        return post(group+'/participate',{},device,202);
+    }));
+    assert.equal(new Set(newcomers.map(r=>r.id)).size,5);
     assert.equal((await read(phone)).split,null);
     await settle(30000,150000,'CASH',409);
     assert.equal(await revenue()-initial,30000);
     const points=async()=> (await api('loyalty/me',200,CUSTOMER)).points;
     assert.equal(await points(),0);
     await settle(120000,120000,'BANK');
+    assert.equal(await db.tableGuestApproval.count({where:{visitId,status:'PENDING'}}),0);
     await settle(120000,120000,'BANK',409);
     assert.equal(await revenue()-initial,150000);
     assert.equal(await points(),15);

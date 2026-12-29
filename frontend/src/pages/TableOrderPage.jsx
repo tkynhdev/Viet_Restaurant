@@ -1,3 +1,4 @@
+import PayerTotals from '../components/PayerTotals';
 import { restoreTableCart } from '../utils/savedState';
 import { dishName, dishFilter } from '../dishes';
 import { t, useLocale } from '../locale';
@@ -420,6 +421,7 @@ export default function TableOrderPage() {
                 <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {dishName(item.menu?.name, locale) || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}
             {snapshot?.approval?.status === 'APPROVED' && <>
+                <PayerTotals totals={snapshot.payerTotals} />
                 <dl className="border-top pt-3 mb-3">
                     <div className="d-flex justify-content-between"><dt>{t("Tổng tạm tính")}</dt><dd>{formatVnd(snapshot.bill.total)}</dd></div>
                     <div className="d-flex justify-content-between"><dt>{t("Đã thanh toán")}</dt><dd>{formatVnd(snapshot.bill.paid)}</dd></div>

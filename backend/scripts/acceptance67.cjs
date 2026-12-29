@@ -194,7 +194,10 @@ async function workflow(browser,account){
     await see(companion.locator('#qr-panel-orders'),/75[., ]000/);
     await companion.locator('#qr-panel-orders details summary').click();
     await companion.locator('#qr-panel-orders details select').last().selectOption('3');
+    await u.context().setOffline(true);
     await click(companion,'Chia sẻ với bàn');
+    await see(companion.locator('details summary'),/3 người/);
+    await u.context().setOffline(false);
     await u.locator('#qr-tab-orders').click();
     await see(u.locator('#qr-panel-orders details'),/25[., ]000/);
     await companion.reload();
@@ -250,8 +253,11 @@ async function workflow(browser,account){
     await openVisit();
     await see(modal(c),/150[., ]000/);
     await c.locator('#amountReceived').fill('30000');
+    await c.locator('#payerNumber').selectOption('2');
     await click(c,'Ghi nhận thu một phần');
     await click(c,'Xác nhận thu tiền');
+    await see(modal(c),'Người 2');
+    await see(u.locator('#qr-panel-orders'),'Người 2');
     await see(modal(c),/120[., ]000/);
     step(u);
     await see(u.locator('#qr-panel-orders dd'),/120[., ]000/);

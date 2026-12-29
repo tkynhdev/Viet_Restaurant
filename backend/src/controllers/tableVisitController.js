@@ -63,9 +63,22 @@ function deviceApproval(tx, visitId, deviceId, details = false) {
 
 const receipts = {
     where: { status: 'TABLE_RECEIPT' },
-    select: { amount: true, bankCode: true, createdAt: true },
+    select: { amount: true, orderInfo: true, bankCode: true, createdAt: true },
     orderBy: { id: 'asc' }
 };
+
+// Keep payer numbers stable across new split proposals and partial receipts.
+function payerTotals(orders) {
+    const totals = {};
+    for (const order of orders) {
+        if (order.orderStatus === 'FAILED') continue;
+        for (const receipt of order.payments) {
+            const key = receipt.orderInfo?.match(/#seat=(\d+)$/)?.[1] || '0';
+            totals[key] = (totals[key] || 0) + receipt.amount;
+        }
+    }
+    return totals;
+}
 
 function paidAmount(order) {
     if (order.paymentStatus === 'PAID') return order.totalPrice;
@@ -189,7 +202,7 @@ exports.guestOrders = handle(async (req, res, id) => {
         where: { visitId: visit.id, resolvedAt: null }, select: { kind: true }
     });
     res.set('Cache-Control', 'no-store').json({
-        approval, revision, split, waitMinutes:wait.next, fallback:wait.fallback,
+        approval, revision, split, payerTotals: payerTotals(orders), waitMinutes:wait.next, fallback:wait.fallback,
         orders: orders.map(order => {
             const { payments, ...publicOrder } = order;
             return { ...publicOrder, waitMinutes:wait.remaining.get(order.id), paidAmount: paidAmount(order) };
@@ -396,11 +409,12 @@ exports.changeGuests=handle(async(req,res,id)=>{
 exports.summary = handle(async (req, res, id) => {
     const visit = await activeVisit(prisma, id);
     const orders = visit ? await visitOrders(prisma, visit.id) : [];
-    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, guestCount:visit?.guestCount ?? 0, orders });
+    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, guestCount:visit?.guestCount ?? 0, payerTotals: payerTotals(orders), orders });
 });
 
 exports.checkout = handle(async (req, res, id) => {
-    const { visitId, orderIds, expectedDue, paymentMethod } = req.body;
+    const { visitId, orderIds, expectedDue, paymentMethod, payer = 0 } = req.body;
+    if (!Number.isInteger(payer) || payer < 0 || payer > 20) throw new OrderError(400, 'Số người trả không hợp lệ.');
     if (typeof visitId !== 'string' || !uuid.test(visitId) || !Array.isArray(orderIds) || !Number.isSafeInteger(expectedDue) || !['CASH', 'BANK', 'MOMO'].includes(paymentMethod)) {
         throw new OrderError(400, 'Thông tin thanh toán lượt phục vụ không hợp lệ.');
     }
@@ -435,7 +449,7 @@ exports.checkout = handle(async (req, res, id) => {
             if (applied > 0) {
                 await tx.payment.create({ data: {
                     orderId: order.id, amount: applied, bankCode: paymentMethod,
-                    cashierId:req.user.id, shiftId, status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id
+                    cashierId:req.user.id, shiftId, status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id + (payer ? ' #seat=' + payer : '')
                 } });
                 remaining -= applied;
             }
@@ -456,7 +470,7 @@ exports.checkout = handle(async (req, res, id) => {
     notifyTable(io, result.table);
     if (result.closed) io.to('operations').emit('reservation_status_updated', {});
     notifyServiceRequest(io, visitId);
-    res.json(result);
+    res.json({ ...result, payerTotals: payerTotals(result.orders) });
 });
 
 exports.history = handle(async (req, res, id) => {
@@ -468,7 +482,8 @@ exports.history = handle(async (req, res, id) => {
 exports.receipt = handle(async (req, res, id) => {
     const visit = await prisma.tableVisit.findFirst({ where: { id: req.params.visitId, tableId: id, closedAt: { not: null } } });
     if (!visit) throw new OrderError(404, 'Không tìm thấy hóa đơn lượt phục vụ.');
-    res.json({ visitId: visit.id, closed: true, closedAt: visit.closedAt, orders: await visitOrders(prisma, visit.id) });
+    const orders = await visitOrders(prisma, visit.id);
+    res.json({ visitId: visit.id, closed: true, closedAt: visit.closedAt, orders, payerTotals: payerTotals(orders) });
 });
 
 exports.transfer = handle(async (req, res, id) => {

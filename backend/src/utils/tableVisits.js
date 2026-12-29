@@ -40,14 +40,19 @@ async function openVisit(tx, tableId, reservationId = null, guestCount = 1) {
 }
 
 async function checkPendingApprovals(tx, visitId) {
-    const pending = await tx.tableGuestApproval.findFirst({
-        where: { visitId, status: 'PENDING' }, select: { id: true }
+    const pending = await tx.tableGuestApproval.findMany({
+        where: { visitId, status: 'PENDING' }, select: { items: true }
     });
-    if (pending) throw new OrderError(409, 'Hãy duyệt hoặc từ chối đơn QR đang chờ trước khi trả, đổi hoặc gộp bàn.');
+    if (pending.some(row => row.items.length)) throw new OrderError(409, 'Hãy duyệt hoặc từ chối đơn QR đang chờ trước khi trả, đổi hoặc gộp bàn.');
 }
 
 async function closeVisit(tx, tableId, visit) {
-    if (visit) await checkPendingApprovals(tx, visit.id);
+    if (visit) {
+        await checkPendingApprovals(tx, visit.id);
+        await tx.tableGuestApproval.updateMany({
+            where: { visitId: visit.id, status: 'PENDING' }, data: { status: 'REJECTED' }
+        });
+    }
     if (visit) await tx.tableVisit.update({ where: { id: visit.id }, data: { closedAt: new Date() } });
     return tx.table.update({ where: { id: tableId }, data: { status: 'EMPTY' } });
 }

@@ -1,3 +1,4 @@
+import PayerTotals from '../components/PayerTotals';
 import ShiftWarning from '../components/ShiftWarning';
 import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
@@ -217,7 +218,7 @@ const TableManagerPage = () => {
                 return;
             }
             setVisit(current => current?.visitId === liveVisitId && !current.closed
-                ? { ...current, guestCount:data.guestCount, orders: data.orders } : current);
+                ? { ...current, guestCount:data.guestCount, payerTotals:data.payerTotals, orders: data.orders } : current);
         }).catch(() => {
             if (!signal.aborted) toast.warning(t('Không cập nhật được hóa đơn. Hãy kiểm tra lại trước khi thu tiền.'));
         });
@@ -242,6 +243,7 @@ const TableManagerPage = () => {
         }
     };
 
+    const [payer, setPayer] = useState(0);
     const [installment, setInstallment] = useState('');
     const [destination, setDestination] = useState('');
     const executeMoveVisit = async (target, targetVisitId, expectedGuests) => {
@@ -288,7 +290,7 @@ const TableManagerPage = () => {
     const loadVisit = async table => {
         const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/visit', config);
         setPaymentMethod('CASH');
-        setInstallment('');
+        setInstallment(''); setPayer(0);
         setDestination('');
         const history = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/history', config);
         setGuests(1);
@@ -300,10 +302,10 @@ const TableManagerPage = () => {
         setSettling(true);
         try {
             const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/visit/checkout', {
-                visitId: visit.visitId, expectedDue: due, amount: amountToCollect, paymentMethod, orderIds: visit.orders.map(order => order.id)
+                visitId: visit.visitId, expectedDue: due, amount: amountToCollect, payer, paymentMethod, orderIds: visit.orders.map(order => order.id)
             }, { ...config, timeout: 12000 });
-            setVisit({ ...visit, orders: data.orders, closed: data.closed });
-            setInstallment('');
+            setVisit({ ...visit, payerTotals:data.payerTotals, orders: data.orders, closed: data.closed });
+            setInstallment(''); setPayer(0);
             toast.success(data.closed ? t('Đã trả bàn.') : t('Đã ghi nhận khoản thu.'));
             fetchTables();
         } catch (error) {
@@ -312,7 +314,7 @@ const TableManagerPage = () => {
                 // A lost response may follow a committed receipt. Only read back this exact visit.
                 const base = import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id;
                 const options = { ...config, timeout: 8000 };
-                setInstallment('');
+                setInstallment(''); setPayer(0);
                 try {
                     const { data: current } = await axios.get(base + '/visit', options);
                     const snapshot = current.visitId === visit.visitId ? current :
@@ -344,7 +346,7 @@ const TableManagerPage = () => {
         const amountToCollect = Number(installment) || due;
         setConfirmDialog({
             title: t('Xác nhận thanh toán'),
-            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + '?',
+            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + ' · ' + (payer ? t('Người') + ' ' + payer : t('Trả chung')) + '?',
             confirmLabel: t('Xác nhận thu tiền'),
             variant: 'primary',
             onConfirm: () => executeSettle(amountToCollect)
@@ -366,7 +368,7 @@ const TableManagerPage = () => {
     const due = (visit?.orders ?? []).filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID').reduce((sum, order) =>
         sum + order.totalPrice - order.payments.reduce((paid, row) => paid + row.amount, 0), 0);
 
-    const pendingAt = tableId => approvalQueue.some(row => row.visit.table.id === tableId);
+    const pendingAt = tableId => approvalQueue.some(row => !row.joinOnly && row.visit.table.id === tableId);
     const waitingHere = pendingAt(visit?.table.id);
     const waitingThere = pendingAt(Number(destination));
     const unfinished = visit?.orders.filter(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus)) ?? [];
@@ -543,6 +545,7 @@ const TableManagerPage = () => {
                         <h3 className="h6">{visit.closed ? t('Hóa đơn đã chốt') : t('Đơn trong lượt phục vụ')}</h3>
                         {visit.orders.length === 0 && <p className="text-muted">{t("Bàn chưa gọi món.")}</p>}
                     </>}
+                    <PayerTotals totals={visit?.payerTotals} />
                     {visit?.orders.map(order => <div key={order.id} className="border-bottom py-2">
                         <strong>{t("Đơn #")}{order.id} · {formatVnd(order.totalPrice)}</strong>
                         {order.orderStatus === "FAILED" && t(" · Đã hủy")}
@@ -560,6 +563,11 @@ const TableManagerPage = () => {
                             <Form.Label>{t("Phương thức thực nhận")}</Form.Label>
                             <Form.Select value={paymentMethod} disabled={settling} onChange={event => setPaymentMethod(event.target.value)}>
                                 <option value="CASH">{t("Tiền mặt")}</option><option value="BANK">{t("Chuyển khoản")}</option><option value="MOMO">MoMo</option>
+                            </Form.Select>
+                            <Form.Label htmlFor="payerNumber">{t('Người thanh toán')}</Form.Label>
+                            <Form.Select id="payerNumber" disabled={settling} value={payer} onChange={e => setPayer(Number(e.target.value))}>
+                                <option value="0">{t('Trả chung')}</option>
+                                {Array.from({length:20}, (_,i) => <option key={i} value={i+1}>{t('Người')} {i+1}</option>)}
                             </Form.Select>
                             <Form.Label htmlFor="amountReceived" className="mt-2">{t("Số tiền nhận lần này (VND)")}</Form.Label>
                             <Form.Control id="amountReceived" type="number" min={1} max={due} disabled={settling}

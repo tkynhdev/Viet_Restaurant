@@ -116,6 +116,7 @@ app.use((err, req, res, next) => {
     }
     next(err);
 });
+app.post('/api/payment/payos/webhook', require('./controllers/tableVisitController').payos.webhook);
 app.get('/api/payment/vnpay_ipn', require('./controllers/paymentController').vnpayIpn);
 app.use('/api', limiter); // Áp dụng rate limit chung cho API
 

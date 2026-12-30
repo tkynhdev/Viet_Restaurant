@@ -39,7 +39,13 @@ async function openVisit(tx, tableId, reservationId = null, guestCount = 1) {
     return tx.tableVisit.create({ data: { tableId, guestCount } });
 }
 
+async function noPendingPayos(tx, visitId) {
+    if (visitId && await tx.payosBill.findUnique({ where: { activeVisit: visitId } }))
+        throw new OrderError(409, 'Bàn đang chờ payOS. Kiểm tra hoặc hủy mã trước khi tiếp tục.');
+}
+
 async function checkPendingApprovals(tx, visitId) {
+    await noPendingPayos(tx, visitId);
     const pending = await tx.tableGuestApproval.findMany({
         where: { visitId, status: 'PENDING' }, select: { items: true }
     });
@@ -85,4 +91,4 @@ function notifyVisit(io, visitId) {
     if (visitId) io.to(visitRoom(visitId)).emit('visit_updated');
 }
 
-module.exports = { checkPendingApprovals, visitToken, deviceFromVisitToken, visitRoom, notifyVisit, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };
+module.exports = { noPendingPayos, checkPendingApprovals, visitToken, deviceFromVisitToken, visitRoom, notifyVisit, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable };

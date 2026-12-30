@@ -34,6 +34,9 @@ function cashierOnly(req, res, next) {
 router.patch('/:id/visit/guests',verifyOperations,visits.changeGuests);
 router.post('/:id/visit/transfer', verifyOperations, cashierOnly, visits.transfer);
 router.post('/:id/visit/members', verifyOperations, cashierOnly, visits.manageMember);
+router.post('/:id/visit/payos', verifyOperations, cashierOnly, queueLimit, visits.payos.create);
+router.post('/:id/visit/payos/:code/check', verifyOperations, cashierOnly, queueLimit, visits.payos.check);
+router.post('/:id/visit/payos/:code/cancel', verifyOperations, cashierOnly, queueLimit, visits.payos.cancel);
 router.post('/:id/visit/checkout', verifyOperations, cashierOnly, visits.checkout);
 router.get('/qr-approvals', verifyOperations, cashierOnly, queueLimit, visits.pendingApprovals);
 router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, cashierOnly, visits.decideApproval);

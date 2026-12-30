@@ -406,3 +406,21 @@ model WorkShift {
   @@unique([userId,workDate])
   @@index([workDate])
 }
+
+model PayosBill {
+  code String @id @db.VarChar(16)
+  linkId String @unique @db.VarChar(64)
+  visitId String @db.VarChar(36)
+  activeVisit String? @unique @db.VarChar(36)
+  tableId Int
+  cashierId Int
+  shiftId Int?
+  amount Int
+  snapshot Json
+  qr String @db.Text
+  status String @default("PENDING") @db.VarChar(16)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  paidAt DateTime?
+  @@index([visitId])
+}

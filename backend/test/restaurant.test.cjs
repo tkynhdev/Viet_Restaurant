@@ -14,7 +14,7 @@ assert.match(database, /^(restaurant_ci|phase4_test_[a-f0-9]{32})$/, 'Set TEST_D
 process.env.VNP_TMN_CODE = 'LOCALCI';
 process.env.VNP_HASH_SECRET = randomBytes(32).toString('hex');
 
-async function startApi(t) {
+async function startApi(t, payos=false) {
     const db = new PrismaClient({ datasources: { db: { url: process.env.TEST_DATABASE_URL } } });
     const secret = randomBytes(32).toString('hex');
     const marker = randomUUID().slice(0, 8);
@@ -22,11 +22,11 @@ async function startApi(t) {
     const port = process.env.TEST_PORT || '5564';
     let child;
     async function boot(interrupt=false){
-        child = spawn(process.execPath, ['--require', './test/fixtures/gemini.cjs', ...(interrupt?['--require','./test/fixtures/interruptCheckout.cjs']:[]), 'src/app.js'], {
+        child = spawn(process.execPath, ['--require', './test/fixtures/gemini.cjs', ...(payos?['--require','./test/fixtures/payos.cjs']:[]), ...(interrupt?['--require','./test/fixtures/interruptCheckout.cjs']:[]), 'src/app.js'], {
             cwd: path.join(__dirname, '..'),
             env: {
                 ...process.env, JWT_SECRET: secret, PORT: port, DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: 'test',
-                GEMINI_CHAT_API_KEY: 'local-mock-key', GEMINI_FORECAST_API_KEY: '', GEMINI_API_KEY: '', PUBLIC_API_URL:'https://qa.example.invalid',
+                PAYOS_CLIENT_ID:payos?'local':'',PAYOS_API_KEY:payos?'local':'',PAYOS_CHECKSUM_KEY:payos?'local':'', GEMINI_CHAT_API_KEY: 'local-mock-key', GEMINI_FORECAST_API_KEY: '', GEMINI_API_KEY: '', PUBLIC_API_URL:'https://qa.example.invalid',
                 VNP_URL: 'https://example.invalid/pay', VNP_RETURN_URL: 'http://localhost:5173/payment-result'
             },
             stdio: ['ignore', 'pipe', 'inherit']
@@ -1763,4 +1763,40 @@ test('69: stale POS, concurrent guest edits and scoped spreadsheet',async t=>{
     assert.equal(result.ingredients.length,1);
     assert.equal(result.ingredients[0].id,meat.id);
     assert.equal(result.matches.length,0);
+});
+
+test('payOS: bill, amount checks, signed callback, retry and manual checkout', async t=>{
+    const {api,db,marker,password}=await startApi(t,true);
+    const username=marker+'-payos';
+    await db.user.create({data:{role:'CASHIER',username,password:await bcrypt.hash(password,4)}});
+    const {token:auth}=await api('auth/login',200,{method:'POST',body:{username,password}});
+    const table=await db.table.create({data:{name:marker,capacity:2,status:'OCCUPIED'}});
+    const {id:visitId}=await db.tableVisit.create({data:{tableId:table.id}});
+    const order=await db.order.create({data:{tableVisitId:visitId,tableId:table.id,totalPrice:42000,orderStatus:'COMPLETED'}});
+    const route='tables/'+table.id+'/visit/';
+    const body={visitId,expectedDue:42000,orderIds:[order.id]};
+    const options={auth,method:'POST',body};
+    await api(route+'payos',401,{method:'POST',body});
+    await api(route+'payos',409,{...options,body:{...body,expectedDue:1}});
+    const bill=await api(route+'payos',200,options);
+    assert.equal((await api(route+'payos',200,options)).code,bill.code);
+    await api(route+'checkout',409,{...options,body:{...body,paymentMethod:'CASH'}});
+    const data={paymentLinkId:'local'+bill.code,orderCode:Number(bill.code),currency:'VND',code:'00',
+        amount:42000,reference:'local',accountNumber:'demo',transactionDateTime:'local',description:'demo',desc:'ok'};
+    const sdk=new (require('@payos/node').PayOS)({clientId:'local',apiKey:'local',checksumKey:'local'});
+    const signature=await sdk.crypto.createSignatureFromObj(data,'local');
+    const callback=(signature,status)=>api('payment/payos/webhook',status,{method:'POST',body:{data,signature}});
+    await callback('invalid',400);
+    assert.equal(await db.payment.count({where:{orderId:order.id}}),0);
+    await Promise.all([callback(signature,200),callback(signature,200)]);
+    assert.equal(await db.payment.count({where:{orderId:order.id,status:'TABLE_RECEIPT',amount:42000}}),1);
+    const summary=await api(route.slice(0,-1),200,{auth});
+    assert.equal(summary.orders[0].paymentStatus,'PAID');
+    assert.equal(summary.payos.bill,null);
+    const extra=await db.order.create({data:{tableVisitId:visitId,tableId:table.id,totalPrice:20000,orderStatus:'COMPLETED'}});
+    const next=await api(route+'payos',200,{...options,body:{visitId,expectedDue:20000,orderIds:[order.id,extra.id]}});
+    const mismatch=await api(route+'payos/'+next.code+'/check',200,options);
+    assert.equal(mismatch.status,'REVIEW');
+    assert.equal(await db.payment.count({where:{orderId:extra.id}}),0);
+    await api(route+'checkout',409,{...options,body:{visitId,expectedDue:20000,orderIds:[order.id,extra.id],paymentMethod:'CASH'}});
 });

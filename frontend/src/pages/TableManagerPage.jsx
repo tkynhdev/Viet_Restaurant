@@ -1,3 +1,4 @@
+import PayosPanel from '../components/PayosPanel';
 import QrQueue from '../components/QrQueue';
 import { useEffectEvent } from 'react';
 import TableMembers from '../components/TableMembers';
@@ -225,7 +226,7 @@ const TableManagerPage = () => {
                 return;
             }
             setVisit(current => current?.visitId === liveVisitId && !current.closed
-                ? { ...current, guestCount:data.guestCount, ledger:data.ledger, payerTotals:data.payerTotals, orders: data.orders } : current);
+                ? { ...current, payos:data.payos, guestCount:data.guestCount, ledger:data.ledger, payerTotals:data.payerTotals, orders: data.orders } : current);
         }).catch(() => {
             if (!signal.aborted) toast.warning(t('Không cập nhật được hóa đơn. Hãy kiểm tra lại trước khi thu tiền.'));
         });
@@ -391,9 +392,9 @@ const TableManagerPage = () => {
         const collectionId=crypto.randomUUID?.();
         const amountToCollect = Number(installment) || due;
         setConfirmDialog({
-            title: t('Xác nhận thanh toán'),
-            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + ' · ' + (payer ? t('Người') + ' ' + payer : t('Trả chung')) + (payer!==beneficiary?' → '+beneficiary:'') + '?',
-            confirmLabel: t('Xác nhận thu tiền'),
+            title: due ? t('Xác nhận thanh toán') : t('Trả bàn'),
+            message: !due ? (locale==='vi' ? 'Không còn tiền phải thu. Trả bàn và kết thúc lượt phục vụ?' : 'Nothing due. Close this visit?') : t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + ' · ' + (payer ? t('Người') + ' ' + payer : t('Trả chung')) + (payer!==beneficiary?' → '+beneficiary:'') + '?',
+            confirmLabel: due ? t('Xác nhận thu tiền') : t('Trả bàn'),
             variant: 'primary',
             onConfirm: () => executeSettle(amountToCollect,collectionId)
         });
@@ -446,6 +447,13 @@ const TableManagerPage = () => {
         }
     };
 
+    const refreshPayos = async () => {
+        const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/visit', config);
+        setVisit(current => current?.visitId === visit.visitId && !current.closed ?
+            (data.visitId === visit.visitId ? { ...current, ...data } : null) : current);
+        void fetchTables();
+    };
+    const hasPayos = Boolean(visit?.payos?.bill);
     const showTableDetails = table => loadVisit(table).catch(error => {
         toast.error(t(error.response?.data?.message) || t('Không thể tải thông tin bàn.'));
     });
@@ -580,7 +588,7 @@ const TableManagerPage = () => {
                         {order.orderStatus === "FAILED" && t(" · Đã hủy")}
                         {order.paymentStatus === "PAID" && t(" · Đã thanh toán")}
                         {order.payments.map((row, index) => <div key={index} className="small text-success">
-                            {row.payerSeat>0 && <span>{t("Người")} {row.payerSeat} → {row.beneficiary} · </span>}{t("Đã thu")} {formatVnd(row.amount)} · {t(methodName(row.bankCode))} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                            {row.payerSeat>0 && <span>{t("Người")} {row.payerSeat} → {row.beneficiary} · </span>}{t("Đã thu")} {formatVnd(row.amount)} · {row.orderInfo?.startsWith('payOS ') ? row.orderInfo : t(methodName(row.bankCode))} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                         </div>)}
                         {order.discount > 0 && <div>{t("Giảm giá")} {order.voucherCode} · {formatVnd(order.discount)}</div>}
                         <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}{item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}</li>)}</ul>
@@ -588,7 +596,7 @@ const TableManagerPage = () => {
                     {visit?.visitId && <div className="mt-3 border-top pt-3">
                         <div>{t("Tổng hóa đơn")} <strong>{formatVnd(visitTotal)}</strong></div>
                         <div>{t("Đã thanh toán")} <strong>{formatVnd(visitTotal - due)}</strong></div>
-                        {!visit.closed && due > 0 && <Form.Group className="my-2" controlId="settlementMethod">
+                        {!visit.closed && due > 0 && !hasPayos && <Form.Group className="my-2" controlId="settlementMethod">
                             <Form.Label>{t("Phương thức thực nhận")}</Form.Label>
                             <Form.Select value={paymentMethod} disabled={settling} onChange={event => setPaymentMethod(event.target.value)}>
                                 <option value="CASH">{t("Tiền mặt")}</option><option value="BANK">{t("Chuyển khoản")}</option><option value="MOMO">MoMo</option>
@@ -606,6 +614,9 @@ const TableManagerPage = () => {
                             <Form.Control id="amountReceived" type="number" min={1} max={due} disabled={settling}
                                 placeholder={t("Để trống để thu hết")} value={installment} onChange={e => setInstallment(e.target.value)} />
                         </Form.Group>}
+                        {!visit.closed && (hasPayos || (visit.payos?.enabled && due > 0 && !payer && !installment)) &&
+                            <PayosPanel key={visit.payos.bill?.code || visit.visitId} visit={visit} due={due} vi={locale==='vi'}
+                                blocked={settling || waitingHere || unfinished.length>0} token={token} refresh={refreshPayos} />}
                         <div>{t("Còn phải thu")} <strong>{formatVnd(due)}</strong></div>
                     </div>}
                 </Modal.Body>
@@ -617,7 +628,7 @@ const TableManagerPage = () => {
                     </Button>}
                     {visit?.visitId && !visit.closed && <>
                         <Button variant="outline-primary" disabled={settling} onClick={() => setPos({ tableId: visit.table.id,visitId:visit.visitId })}>{t("Thêm món")}</Button>
-                        <Button disabled={settling || (!partialPayment && (waitingHere || unfinished.length > 0))} onClick={settle}>
+                        <Button disabled={hasPayos || settling || (!partialPayment && (waitingHere || unfinished.length > 0))} onClick={settle}>
                             {settling ? t('Đang xử lý…') : installment && Number(installment) < due ? t('Ghi nhận thu một phần') : due ? 'Thu ' + formatVnd(due) + t(' và trả bàn') : t('Trả bàn')}
                         </Button>
                     </>}

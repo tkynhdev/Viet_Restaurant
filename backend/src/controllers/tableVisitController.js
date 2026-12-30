@@ -7,6 +7,7 @@ const { qrCartSchema, configuredChoices, customize } = require('../utils/qrChoic
 const { quoteCart, OrderError } = require('../utils/orderValidation');
 const { checkPendingApprovals, tableCode, validTableCode, lockTable, activeVisit, openVisit, closeVisit, notifyTable, visitToken, deviceFromVisitToken, notifyVisit } = require('../utils/tableVisits');
 const prisma = require('../db');
+const payos = require('./payosController');
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 function handle(handler) {
@@ -507,7 +508,7 @@ exports.changeGuests=handle(async(req,res,id)=>{
 exports.summary = handle(async (req, res, id) => {
     const visit = await activeVisit(prisma, id);
     const orders = visit ? await visitOrders(prisma, visit.id) : [];
-    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, guestCount:visit?.guestCount ?? 0, ledger:await ledger(prisma,visit,orders), payerTotals: payerTotals(orders), orders });
+    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, payos:await payos.summary(visit?.id), guestCount:visit?.guestCount ?? 0, ledger:await ledger(prisma,visit,orders), payerTotals: payerTotals(orders), orders });
 });
 
 exports.checkout = handle(async (req, res, id) => {
@@ -524,6 +525,7 @@ exports.checkout = handle(async (req, res, id) => {
         const orders = await visitOrders(tx, visit.id);
         const due = orders.filter(order => order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID')
             .reduce((sum, order) => sum + order.totalPrice - paidAmount(order), 0);
+        await require('../utils/tableVisits').noPendingPayos(tx, visitId);
         if (due !== expectedDue) throw new OrderError(409, 'Số tiền đã thay đổi. Vui lòng kiểm tra lại hóa đơn.');
         if (JSON.stringify(orders.map(order => order.id)) !== JSON.stringify(orderIds)) {
             throw new OrderError(409, 'Có đơn mới. Vui lòng kiểm tra lại hóa đơn.');
@@ -610,6 +612,7 @@ exports.transfer = handle(async (req, res, id) => {
         if (source?.id !== visitId || (target?.id ?? null) !== targetVisitId) {
             throw new OrderError(409, 'Lượt phục vụ đã thay đổi. Kiểm tra lại hai bàn.');
         }
+        await require('../utils/tableVisits').noPendingPayos(tx, visitId);
         if (target) await checkPendingApprovals(tx, target.id);
         const guestCount = source.guestCount + (target?.guestCount ?? 0);
         if (req.body.expectedGuests!==undefined && req.body.expectedGuests!==guestCount)
@@ -674,3 +677,5 @@ exports.transfer = handle(async (req, res, id) => {
     io.to('operations').emit('reservation_status_updated', {});
     res.json({ table: result.table });
 });
+
+exports.payos = payos.endpoints({ visitOrders, paidAmount, notifyServiceRequest });

@@ -416,6 +416,7 @@ exports.assignTableToOrder = async (req, res) => {
             for (const key of [previous.tableId, tableId].filter(key => key != null).sort((a, b) => a - b)) {
                 tables.set(key, await lockTable(tx, key));
             }
+            await require('../utils/tableVisits').noPendingPayos(tx, previous.tableVisitId);
             const target = tables.get(tableId);
             if (target.status !== 'EMPTY') throw new OrderError(409, 'Bàn đã có khách.');
             if (previous.requestId) throw new OrderError(409, 'Đơn QR thuộc lượt phục vụ tại bàn gốc.');

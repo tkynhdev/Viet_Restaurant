@@ -32,12 +32,12 @@ async function main(){
     await source.$executeRawUnsafe('CREATE DATABASE '+name+' CHARACTER SET utf8mb4');
     try{
         url.pathname='/'+name;
-        const env={...process.env,NODE_ENV:'test',PORT:'5067',DEMO_66:'1',FRONTEND_URL:base,DATABASE_URL:url.href,
+        const env={...process.env,NODE_ENV:'test',PAYOS_CLIENT_ID:'local',PAYOS_API_KEY:'local',PAYOS_CHECKSUM_KEY:'local',PORT:'5067',DEMO_66:'1',FRONTEND_URL:base,DATABASE_URL:url.href,
             JWT_SECRET:randomUUID(),TABLE_QR_SECRET:randomUUID(),GEMINI_API_KEY:'',GEMINI_FORECAST_API_KEY:'',GEMINI_CHAT_API_KEY:'',VNP_TMN_CODE:'',VNP_HASH_SECRET:''};
         if(cp.spawnSync(process.execPath,['node_modules/prisma/build/index.js','migrate','deploy'],{env,windowsHide:true}).status)throw Error('Migration');
         db=client();
         const {accounts}=await db.$transaction(tx=>prepare66(tx),{timeout:20000});
-        server=await start(root,['src/app.js'],env,'Socket.IO');
+        server=await start(root,['--require','./test/fixtures/payos.cjs','src/app.js'],env,'Socket.IO');
         web=await start(front,['node_modules/vite/bin/vite.js','--host','localhost','--port','5167','--strictPort'],
             {...process.env,DEMO_67:'1',VITE_API_PROXY_TARGET:'http://127.0.0.1:5067',VITE_QR_AUTO_LAN:'false',VITE_QR_PUBLIC_ORIGIN:base},'5167');
         browser=await chromium.launch({channel:'chrome',headless:true});
@@ -257,6 +257,14 @@ async function workflow(browser,account){
     assert.equal(await c.locator('#amountReceived').inputValue(),'30000');
     assert.equal(await c.locator('#settlementMethod').inputValue(),'BANK');
     await c.locator('#amountReceived').fill('');
+    await click(c,/Tạo QR payOS/);
+    await modal(c).locator('img[alt="QR payOS"]').waitFor();
+    assert.ok(await btn(c,/Thu .*trả bàn/).isDisabled());
+    await click(c,'Kiểm tra giao dịch');
+    await see(modal(c),'Chưa nhận được tiền.');
+    await click(c,'Hủy mã payOS');
+    await c.locator('#settlementMethod').waitFor();
+    console.log('payOS simulated QR, pending check, manual lock and cancellation OK');
     await btn(c,/Thu .*trả bàn/).click({trial:true});
     await modal(c).locator('.btn-close').click();
     console.log('Live bill updated without reopening OK');

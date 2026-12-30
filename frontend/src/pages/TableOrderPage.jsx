@@ -319,7 +319,7 @@ export default function TableOrderPage() {
     const lines = payableLines(snapshot?.orders ?? []);
 
     return <main className="container qr14">
-        <header className="qr-intro"><div className="qr-brand-row"><span className="qr-brand"><UtensilsCrossed size={18} aria-hidden="true" /> VIET RESTAURANT</span><LanguageSwitch /></div>
+        <header className="qr-intro"><div className="qr-brand-row"><span className="qr-brand"><UtensilsCrossed size={18} aria-hidden="true" /> {import.meta.env.CULINARY_LOCAL ? 'Culinary Delights' : 'VIET RESTAURANT'}</span><LanguageSwitch /></div>
             <h1>{menu ? menu.table.name : t('Gọi món tại bàn')}</h1>
             <p className="qr-intro-copy">{t("Gọi món tại bàn · Thanh toán tại quầy")}</p>
             {visitId && !visitEnded && (snapshot?.waitMinutes ?? menu?.waitMinutes) > 0 &&
@@ -347,7 +347,7 @@ export default function TableOrderPage() {
                         : approvalStatus === 'REJECTED'
                             ? t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')
                             : t('Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.')}
-                {(!token || snapshot) && approvalStatus !== 'PENDING' && !pending && <><input className="form-control mt-2" maxLength={40} placeholder={locale==='vi'?'Tên của bạn (tùy chọn)':'Your name (optional)'} value={nickname} onChange={e=>setNickname(e.target.value)}/>
+                {(!token || snapshot) && approvalStatus !== 'PENDING' && !pending && <><input className="form-control mt-2" maxLength={40} aria-label={t("Tên của bạn (tùy chọn)")} placeholder={t("Tên của bạn (tùy chọn)")} value={nickname} onChange={e=>setNickname(e.target.value)}/>
                     <button type="button" className="btn btn-outline-primary d-block mt-2" disabled={busy || !!requestBusy}
                     onClick={() => updateGroup('participate', {nickname})}>{t('Yêu cầu tham gia bàn')}</button></>}
                 {requestMessage && <span className="d-block">{requestMessage}</span>}

@@ -17,6 +17,8 @@ test('language selection survives reload and preserves untranslated text', async
     assert.equal(t('Phở bò tái'), 'Phở bò tái');
     const reloaded = await import('../src/locale.js?reload');
     assert.equal(reloaded.t('Giỏ hàng'), 'Cart');
+    assert.equal(reloaded.t('Tên của bạn (tùy chọn)'), 'Your name (optional)');
+    assert.equal(reloaded.t('Yêu cầu tham gia bàn'), 'Request to join table');
     reloaded.switchLocale();
     assert.equal(reloaded.t('Giỏ hàng'), 'Giỏ hàng');
 });

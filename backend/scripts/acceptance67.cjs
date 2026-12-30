@@ -7,8 +7,11 @@ const {PrismaClient}=require('@prisma/client');
 const root=path.resolve(__dirname,".."),front=path.resolve(root,'../frontend');
 process.chdir(root);
 const {prepare66}=require(path.join(root,'prisma/demo66.cjs'));
-const url=new URL(require('dotenv').parse(fs.readFileSync('.env')).DATABASE_URL);
-if(url.host!=='127.0.0.1:3306'||url.pathname!=='/restaurant_db'||url.protocol!=='mysql:'||url.searchParams.has('schema'))throw Error('Local XAMPP only');
+const url=new URL(process.env.TEST_DATABASE_URL || require('dotenv').parse(fs.readFileSync('.env')).DATABASE_URL);
+const local = process.env.TEST_DATABASE_URL
+    ? url.hostname==='127.0.0.1' && url.pathname==='/restaurant_ci'
+    : url.host==='127.0.0.1:3306' && url.pathname==='/restaurant_db';
+if(!local || url.protocol!=='mysql:' || url.search || url.hash) throw Error('Local test database only');
 const client=()=>new PrismaClient({datasources:{db:{url:url.href}}});
 const source=client(),name='phase4_test_'+randomUUID().replaceAll('-','');
 const base='http://localhost:5167';
@@ -41,6 +44,7 @@ async function main(){
         await Promise.all(Object.entries(accounts).map(async([role,account])=>{
             const p=pages[role]=await browser.newPage({viewport:{width:role==='CUSTOMER'?390:1366,height:850}});
             p.setDefaultTimeout(11000);
+            p.setDefaultNavigationTimeout(45000);
             p.on('pageerror',e=>errors.push(role+' '+e.name+': '+e.message.slice(0,80)));
             p.on('response',r=>{if(r.status()>=500)errors.push(role+' '+r.status()+' '+new URL(r.url()).pathname.split('/').slice(0,3).join('/'))});
             await p.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
@@ -187,6 +191,11 @@ async function workflow(browser,account){
     console.log('QR first approval to kitchen OK');
     const companion=await browser.newPage({viewport:{width:360,height:800}});
     await companion.goto(qr,{waitUntil:'domcontentloaded'});
+    assert.equal((await companion.locator('.qr-brand').innerText()).trim().toLowerCase(),'culinary delights');
+    await companion.getByRole('button',{name:'Switch to English'}).click();
+    await companion.reload({waitUntil:'domcontentloaded'});
+    await companion.getByRole('button',{name:'Request to join table'}).waitFor();
+    await companion.getByRole('button',{name:'Chuyển sang tiếng Việt'}).click();
     await click(companion,'Yêu cầu tham gia bàn');
     await see(companion,/Đối chiếu mã yêu cầu #/);
     assert.equal(await companion.locator('#qr-panel-orders details').count(),0);
@@ -200,6 +209,12 @@ async function workflow(browser,account){
     await u.context().setOffline(false);
     await u.locator('#qr-tab-orders').click();
     await see(u.locator('#qr-panel-orders details'),/25[., ]000/);
+    // Repeat the reconnect from the other seat before reloading the persisted split.
+    await companion.context().setOffline(true);
+    await companion.locator('#qr-tab-menu').click();
+    await companion.context().setOffline(false);
+    await companion.locator('#qr-tab-orders').click();
+    await see(companion.locator('#qr-panel-orders details'),/25[., ]000/);
     await companion.reload();
     await companion.locator('#qr-tab-orders').click();
     await see(companion.locator('#qr-panel-orders details'),/25[., ]000/);

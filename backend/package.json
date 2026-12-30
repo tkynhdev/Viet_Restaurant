@@ -7,6 +7,7 @@
     "seed": "node prisma/seed.js"
   },
   "scripts": {
+    "test:73": "node scripts/verify73.cjs",
     "test:ui67": "node scripts/acceptance67.cjs",
     "demo:66": "node scripts/rehearse66.cjs",
     "backup:local": "node scripts/local-backup.cjs backup",
@@ -45,6 +46,7 @@
   },
   "devDependencies": {
     "nodemon": "^3.1.0",
+    "playwright-core": "1.66.0",
     "prisma": "^5.22.0"
   }
 }

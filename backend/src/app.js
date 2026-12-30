@@ -156,7 +156,7 @@ app.get('/api/admin/health',(req,res,next)=>{
 },require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
     const database=await health.probe(require('./db'));
     const local=production?null:require('./routes/backupRoutes').healthSnapshot(req);
-    res.json({checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
+    res.json({release:'73',checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
@@ -223,7 +223,7 @@ io.on('connection', async socket => {
 });
 
 server.listen(PORT, process.env.DEMO_66==='1'?'127.0.0.1':undefined, () => {
-    if(!production)require('./routes/backupRoutes').startSchedule(server);
+    if(!production && process.env.NODE_ENV !== 'test')require('./routes/backupRoutes').startSchedule(server);
     console.log(`-----------------------------------------------`);
     console.log(` Server đang chạy tại: http://localhost:${PORT}`);
     console.log(` Socket.IO đang lắng nghe...`);

@@ -140,6 +140,16 @@ exports.manageMember = handle(async(req,res,id)=>{
             const state=await ledger(tx,visit,orders);
             if(!Number.isInteger(seat)||seat<0||seat>state.rows.length||!nickname(reason))
                 throw new OrderError(400,'Kiểm tra người nhận và lý do.');
+            if (seat === previous) throw new OrderError(400,'Người nhận chưa thay đổi.');
+            const recipient = state.rows[seat - 1];
+            if (recipient && state.available && row.amount > recipient.target - recipient.paid)
+                throw new OrderError(409,'Phiếu thu vượt phần còn thiếu của người nhận.');
+            // Invalidate any pending checkout or split based on the old credits.
+            if (visit.sharedSplit) {
+                await tx.tableVisit.update({where:{id:visitId},data:{
+                    sharedSplit:{...visit.sharedSplit,version:randomUUID()}
+                }});
+            }
             await tx.payment.update({where:{id:paymentId},data:{beneficiary:seat}});
             await recordActivity(tx,req.user,'TABLE_REALLOCATE',id,{visitId,paymentId,previous,seat,reason});
         }

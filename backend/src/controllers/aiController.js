@@ -5,7 +5,7 @@ const { serviceHours, branchIdSchema } = require('../utils/orderValidation');
 const { parseChatBooking, vietnamNow } = require('../utils/chatBooking');
 
 // Khởi tạo Gemini
-const apiKey = (process.env.GEMINI_CHAT_API_KEY ?? process.env.GEMINI_API_KEY)?.trim();
+const apiKey = (process.env.GEMINI_CHAT_API_KEY?.trim() || process.env.GEMINI_API_KEY)?.trim();
 const genAI = apiKey && !/^(zzz|your_gemini_key_here)$/i.test(apiKey) ? new GoogleGenerativeAI(apiKey) : null;
 const unavailableReply = {
     code: 'CHAT_UNAVAILABLE',
@@ -22,6 +22,26 @@ const chatSchema = Joi.object({
     sessionId: Joi.string().uuid().required()
 });
 
+async function localChat(req, res) {
+    const q = req.body.message.toLowerCase().normalize('NFC');
+    const { hoursReply } = serviceHours(req.body.branchId);
+    let reply = 'Tôi có thể tra giờ mở cửa, gợi ý món và hướng dẫn đặt bàn. Bạn muốn xem phần nào?';
+    if (/dị ứng|allerg/.test(q)) reply = 'Vui lòng báo trực tiếp cho nhân viên về dị ứng trước khi gọi món.';
+    else if (/đặt bàn|book|reserve/.test(q)) reply = hoursReply + ' Chọn Đặt bàn trên trang chủ, nhập ngày giờ, số khách và thông tin liên hệ. Chưa có yêu cầu nào được gửi từ tin nhắn này.';
+    else if (/giờ|mở cửa|đóng cửa/.test(q)) reply = hoursReply;
+    else if (/món|menu|ăn|uống|gợi ý|giá|recommend/.test(q)) {
+        try {
+            const unavailable = await require('../utils/inventory').soldOut(prisma);
+            const dishes = await prisma.menu.findMany({
+                where: { isAvailable: true, id: { notIn: [...unavailable] }, category: /uống/.test(q) ? 'DoUong' : 'DoAn' },
+                orderBy: [{ price: 'asc' }, { id: 'asc' }], take: 3, select: { name: true, price: true }
+            });
+            reply = dishes.length ? 'Một số lựa chọn giá thấp đang bán: ' + dishes.map(m => m.name + ' (' + m.price.toLocaleString('vi-VN') + ' ₫)').join(', ') + '.' : 'Chưa tìm thấy món phù hợp đang bán.';
+        } catch { return res.status(503).json(unavailableReply); }
+    }
+    return res.json({ source: 'local', reply: 'Tra cứu nhanh (Gemini tạm ngưng) · ' + reply });
+}
+
 exports.chat = async (req, res) => {
     try {
         const { error } = chatSchema.validate(req.body);
@@ -31,16 +51,13 @@ exports.chat = async (req, res) => {
 
         const { hours, hoursReply } = serviceHours(req.body.branchId);
         const question = req.body.message.trim().normalize('NFC').toLowerCase();
-        if (/^(?:nhà hàng |quán )?(?:mở cửa mấy giờ|mấy giờ mở cửa|giờ (?:mở cửa|đóng cửa|hoạt động|phục vụ)|đóng cửa mấy giờ|mấy giờ đóng cửa)(?: của (?:quán|nhà hàng))?[?.! ]*$/.test(question)) {
+        if (/^(?:nhà hàng |quán )?(?:mở cửa từ mấy giờ đến mấy giờ|mở cửa mấy giờ|mấy giờ mở cửa|giờ (?:mở cửa|đóng cửa|hoạt động|phục vụ)|đóng cửa mấy giờ|mấy giờ đóng cửa)(?: của (?:quán|nhà hàng))?[?.! ]*$/.test(question)) {
             return res.json({ reply: hoursReply });
         }
         if (/^(?:opening hours|what (?:are your hours|time do you (?:open|close)))[?.! ]*$/.test(question)) {
             return res.json({ reply: 'Opening hours: ' + hours.replace(' và ', ' and ') + ' (Vietnam time).' });
         }
-        if (!genAI) {
-            console.warn('Gemini chat unavailable: API key is missing or a placeholder.');
-            return res.status(503).json(unavailableReply);
-        }
+        if (!genAI) return localChat(req, res);
 
         const { message, sessionId } = req.body;
 
@@ -148,15 +165,7 @@ exports.chat = async (req, res) => {
         res.json(parseChatBooking(replyText, req.body.branchId) ?? { reply: replyText });
 
     } catch (err) {
-        const providerDetails = Array.isArray(err.errorDetails) ? err.errorDetails : [];
-        const invalidKey = providerDetails.some(detail => detail?.reason === 'API_KEY_INVALID') ||
-            /API key not valid/i.test(err.message ?? '');
-        if (err.status === 429) return res.status(429).json({ code: 'CHAT_LIMIT', reply: 'Trợ lý đã đạt giới hạn lượt hỏi. Bạn có thể thử lại sau hoặc dùng biểu mẫu đặt bàn.' });
-        if (invalidKey || err.status === 401 || err.status === 403) {
-            console.warn('Gemini chat unavailable: credential rejected, HTTP status', err.status);
-            return res.status(503).json(unavailableReply);
-        }
-        console.error('Gemini chat failed:', err.name, err.status ?? '');
-        return res.status(502).json(unavailableReply);
+        console.warn('Chat unavailable:', err.name, err.status ?? '');
+        return localChat(req, res);
     }
 };

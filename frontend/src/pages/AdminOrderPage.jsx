@@ -1,3 +1,5 @@
+import QrQueue from '../components/QrQueue';
+import { useClock } from '../utils/useClock';
 import ShiftWarning from '../components/ShiftWarning';
 import { getCurrentUser } from '../utils/savedState';
 import { t, useLocale } from '../locale';
@@ -53,9 +55,44 @@ const AdminOrderPage = () => {
     return <OrderWorkspace key={orderId + ':' + showAll} orderId={orderId} showAll={showAll} />;
 };
 
+function OrderApprovals({ token, refresh }) {
+    const [queue, setQueue] = useState([]);
+    const [failed, setFailed] = useState(false);
+    const [busy, setBusy] = useState(null);
+    const now = useClock();
+    const sequence = useRef(0);
+    const load = useCallback(async () => {
+        const current = ++sequence.current;
+        try {
+            const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/qr-approvals',
+                { headers: { Authorization: 'Bearer ' + token }, timeout: 10000 });
+            if (current === sequence.current) { setQueue(data); setFailed(false); }
+        } catch { if (current === sequence.current) setFailed(true); }
+    }, [token]);
+    useEffect(() => {
+        queueMicrotask(load);
+        const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
+        return () => { clearInterval(timer); };
+    }, [load]);
+    async function decide(request, approve) {
+        if (busy !== null) return;
+        setBusy(request.id);
+        try {
+            await axios.patch(import.meta.env.VITE_API_URL + '/api/tables/' + request.visit.table.id +
+                '/visit/qr-approvals/' + request.id, { approve }, { headers: { Authorization: 'Bearer ' + token } });
+            toast.success(t(approve ? (request.joinOnly ? 'Đã duyệt tham gia bàn.' : 'Đã chuyển đơn xuống bếp.') : 'Đã từ chối đơn.'));
+            refresh();
+        } catch (error) { toast.error(t(error.response?.data?.message || 'Không thể cập nhật đơn QR.')); }
+        finally { await load(); setBusy(null); }
+    }
+    if (failed) return <Alert variant="warning">{t('Không tải được danh sách yêu cầu.')} <Button onClick={load}>{t('Thử lại')}</Button></Alert>;
+    return <QrQueue approvalQueue={queue} deciding={busy} decideApproval={decide} now={now} />;
+}
+
 const OrderWorkspace = ({ orderId, showAll }) => {
     const [params, setParams] = useSearchParams();
     const vi=useLocale()==='vi';
+    const canCollect = ['ADMIN','CASHIER'].includes(getCurrentUser()?.role);
     const activeTab = params.get('tab') === 'reservations' ? 'reservations' : 'orders';
     const [page, setPage] = useState(1);
     const [total, setTotal] = useState(0);
@@ -349,6 +386,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
             </Modal>
             <Container fluid className="admin-page-container">
                 {activeTab==='orders'&&<ShiftWarning/>}
+                {activeTab==='orders' && canCollect && <OrderApprovals token={token} refresh={fetchOrders} />}
                 <div className="page-header">
                     <h1 className="page-title">{t("Đơn hàng và đặt bàn")}</h1>
                 </div>
@@ -440,6 +478,10 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                         <Button size="sm" className="btn-detail" onClick={() => { setSelectedOrder(order); setShowDetailModal(true); }}>
                                                             {t("Chi tiết")}
                                                         </Button>
+                                                        {canCollect && order.tableVisitId && order.table?.id && order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID' &&
+                                                            <a className="btn btn-sm btn-outline-success" href={`/tables?table=${order.table.id}&visit=${encodeURIComponent(order.tableVisitId)}`}>
+                                                                {vi ? 'Thanh toán bàn' : 'Table checkout'}
+                                                            </a>}
                                                         {(getOrderActions(order).length > 0 || (!order.table && !terminal(order))) && (
                                                             <Dropdown align="end">
                                                                 <Dropdown.Toggle className="btn-dropdown-toggle" size="sm" aria-label={t('Thao tác đơn ') + order.id} disabled={busy} />

@@ -201,7 +201,7 @@ const DashboardPage = () => {
         try {
             const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reports/forecast`, config);
             setAiForecast(res.data);
-            if (!res.data.message) toast.success(t("AI đã phân tích xong!"));
+            if (res.data.source === 'gemini') toast.success(t("AI đã phân tích xong!"));
         } catch (err) {
             console.error(err);
             toast.error(t("Lỗi khi gọi AI dự báo: ") + (err.response?.data?.message || err.message));
@@ -374,7 +374,7 @@ const DashboardPage = () => {
                             <Card.Header className="ai-header d-flex justify-content-between align-items-center">
                                 <div className="d-flex align-items-center gap-2 text-white">
 
-                                    <h5 className="mb-0">{t("Dự báo kinh doanh")}</h5>
+                                    <h5 className="mb-0 text-white">{t("Dự báo kinh doanh")}</h5>
                                 </div>
                                 <Button
                                     className="btn-ai-analyze"
@@ -399,6 +399,7 @@ const DashboardPage = () => {
                                                         <TrendingUp size={20} aria-hidden="true" /> {t("Xu hướng và dự báo")}
                                                     </div>
                                                     <Alert variant="primary" className="small mb-3 border-0" style={{ background: '#edf3f0', color: '#14352a' }}>
+                                                        {aiForecast.source === 'moving_average' && <strong className="d-block">Dự báo thống kê · Trung bình 7 ngày</strong>}
                                                         {aiForecast.trend_analysis}
                                                     </Alert>
 

@@ -185,7 +185,15 @@ async function workflow(browser,account){
     await u.locator('#qr-tab-menu').click();
     assert.ok(await btn(u,'Chờ duyệt').isDisabled());
     step(c);
-    await click(c,'Duyệt và gửi bếp');
+    await btn(c,'Duyệt và gửi bếp').waitFor();
+    step(a);
+    await go(a,'/admin/orders');
+    await click(a,'Duyệt và gửi bếp');
+    await a.getByRole('link', { name:'Thanh toán bàn' }).first().click();
+    await see(modal(a),/75[., ]000/);
+    await see(modal(a),/chưa hoàn tất/);
+    await go(a,'/admin/inventory');
+    console.log('Admin QR approval and checkout link OK');
     step(k);
     await btn(k,'Bắt đầu nấu').first().waitFor();
     console.log('QR first approval to kitchen OK');

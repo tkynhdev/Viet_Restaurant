@@ -40,3 +40,15 @@ test('early seating resets the queue clock, never before the order itself',()=>{
     assert.deepEqual(queue.map(o=>o.id),[3,1,2]);
     assert.deepEqual(queue.map(o=>(now-o.queuedAt)/minute),[6,5,1]);
 });
+
+require('node:test').test('Forecast excludes today, includes zero days and rejects sparse receipts', () => {
+    const calculate = require('../src/utils/localForecast');
+    const check = require('node:assert/strict');
+    const row = { revenue: 70000, count: 2, items: { Pho: 2 } };
+    const stats = { '2026-12-31': row, '2026-12-30': row, '2026-12-29': row };
+    check.ok(calculate(stats, '2026-12-31').message);
+    const result = calculate(stats, '2027-01-01');
+    check.equal(result.forecast.revenue_tomorrow, 30000);
+    check.equal(result.forecast.order_count_tomorrow, 1);
+    check.match(result.inventory_advice.details, /6 phần/);
+});

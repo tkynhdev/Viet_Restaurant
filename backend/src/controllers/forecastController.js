@@ -17,7 +17,7 @@ const forecastSchema = Joi.object({
 }).required();
 
 exports.getForecast = async (req, res) => {
-    if (!genAI) return res.json({ message: 'Chưa cấu hình Gemini cho dự báo.' });
+    let fallback;
     // 1. CHUẨN BỊ DỮ LIỆU TỪ DB (30 ngày qua)
     const midnight = new Date(businessDate.format(new Date()) + 'T00:00:00+07:00');
     const day = 86400000;
@@ -55,6 +55,9 @@ exports.getForecast = async (req, res) => {
 
         if (!dataString) return res.json({ message: 'Chưa đủ dữ liệu bán hàng để dự báo.' });
 
+        fallback = require('../utils/localForecast')(dailyStats, businessDate.format(midnight));
+        if (!genAI) return res.json(fallback);
+
         // 2. CẤU HÌNH AI (Theo phong cách aiController của bạn)
         const systemInstruction = `
             Bạn là Chuyên gia Phân tích Kinh doanh F&B.
@@ -87,10 +90,11 @@ exports.getForecast = async (req, res) => {
 
         const result = await model.generateContent(prompt, { timeout: 25000 });
         const { value, error } = forecastSchema.validate(JSON.parse(result.response.text()), { convert: false });
-        if (error) return res.json({ message: 'Dữ liệu dự báo chưa hợp lệ. Vui lòng thử lại sau.' });
-        return res.json(value);
+        if (error) return res.json(fallback);
+        return res.json({ ...value, source: 'gemini' });
     } catch (err) {
         console.warn('Forecast unavailable:', err.name, err.status ?? '');
+        if (fallback) return res.json(fallback);
         if (err.status === 429) return res.json({ message: 'Đã đạt giới hạn Gemini. Vui lòng thử lại sau.' });
         res.json({ message: 'Tạm thời chưa lấy được dự báo. Vui lòng thử lại sau.' });
     }

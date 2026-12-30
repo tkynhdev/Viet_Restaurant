@@ -72,6 +72,8 @@ const read = name => readFileSync(join(dir,name),'utf8').replaceAll('\r\n','\n')
 const assetName = name => name.replace(/[^a-z0-9-]/gi,'-')
 const shared = readFileSync(new URL('./cart-state.js',import.meta.url),'utf8').replace(/^export /gm,'')+
   '\nwindow.VietCartState={validBookingPhone,savedBookingCode,readCart,normalizeCart,partsOf,orderNote,fromTemplate,toTemplate,uuidV4,reconcileMenu};\n'
+const voucherOptions = readFileSync(new URL('./voucher-options.js', import.meta.url), 'utf8').replace(/^export /gm, '') +
+  '\nwindow.VietVoucherOptions={publicVoucherPreview,voucherTerms,voucherNotice};\n'
 const bridge = readFileSync(new URL('./bridge.js',import.meta.url),'utf8')
 function serveViewer(res){
   res.setHeader('Content-Type','text/javascript; charset=utf-8')
@@ -92,7 +94,7 @@ export function compileCulinary(name,api) {
   const start="(async()=>{const api="+JSON.stringify(api)+"; const get=async endpoint=>{const r=await fetch(api+endpoint,{signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API '+r.status);return r.json()}; const menu=await get('/api/menu').catch(()=>null);window.vietData={menu,api,translations:"+JSON.stringify(translations)+"};\n"
   const js=start+scripts.map(src=>{
     const name=src.split('/').at(-1).replace('.js','')
-    return (name==='cart-model'?shared+'\n;'+bridge+'\n;':'')+adapt(name,read(src))
+    return (name==='cart-model'?shared+'\n;'+voucherOptions+'\n;'+bridge+'\n;':'')+adapt(name,read(src))
   }).join('\n;\n')+'\n;'+enhancements+"\n})().catch(error=>{console.error('Culinary initialization',error);const p=document.createElement('p');p.setAttribute('role','alert');p.textContent='Không tải được trang. Vui lòng tải lại.';document.body.prepend(p)})"
   return {html,js,path}
 }

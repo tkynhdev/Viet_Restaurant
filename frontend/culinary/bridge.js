@@ -260,7 +260,7 @@
     }
     return [...rows.values()]
   }
-  let applied,automatic,refreshDeals
+  let applied,automatic,refreshDeals,refreshVoucherChoices
   function lookupDeal(items,key,code){
     if(code||!items.length){
       automatic=null
@@ -308,6 +308,103 @@
       skip.onclick=()=>{automatic.failed=false;automatic.skipped=true;refreshDeals()}
       get('voucher-result').append(' ',skip)
     }
+    refreshVoucherChoices?.()
+  }
+  function mountVoucherPicker(voucherForm, voucherInput, quote, renderTotals) {
+    const { publicVoucherPreview, voucherTerms, voucherNotice } = window.VietVoucherOptions
+    const control = document.createElement('section')
+    control.className = 'voucher-picker'
+    control.setAttribute('aria-label', t('Ưu đãi giỏ hàng','Cart offers'))
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'button button-outline voucher-picker-toggle'
+    toggle.setAttribute('aria-controls', 'cart-public-offers')
+    const panel = document.createElement('div')
+    panel.id = 'cart-public-offers'
+    panel.className = 'voucher-picker-list'
+    let offers = null, state = 'idle', lastKey = '', sequence = 0
+    const label = () => {
+      toggle.textContent = panel.hidden ? t('Chọn ưu đãi +','Choose an offer +') : t('Ẩn ưu đãi −','Hide offers −')
+      toggle.setAttribute('aria-expanded', String(!panel.hidden))
+    }
+    panel.hidden = true
+    label()
+    control.append(toggle, panel)
+    voucherForm.before(control)
+    const prices = new Map((menu || []).map(dish => [Number(dish.id), dish.price]))
+    function draw(force = false) {
+      if (panel.hidden) return
+      const selection = quote()
+      const key = state + ':' + selection.key + ':' + selection.subtotal + ':' + (applied?.code || '') + ':' + (selection.auto?.voucherCode || '')
+      if (!force && key === lastKey) return
+      lastKey = key
+      panel.replaceChildren()
+      panel.setAttribute('aria-busy', String(state === 'loading'))
+      if (state === 'loading' || state === 'error' || !offers?.length) {
+        const msg = document.createElement('p')
+        msg.setAttribute('role', 'status')
+        msg.textContent = state === 'loading' ? t('Đang tải ưu đãi…','Loading offers…') :
+          state === 'error' ? t('Chưa tải được ưu đãi. ','Offers unavailable. ') : t('Chưa có mã công khai.','No public offers.')
+        if (state === 'error') {
+          const retry = document.createElement('button')
+          retry.type = 'button'; retry.className = 'button button-outline'
+          retry.textContent = t('Thử lại','Retry'); retry.onclick = load
+          msg.append(retry)
+        }
+        panel.append(msg)
+        return
+      }
+      const items = selection.items.map(item => ({ ...item, price: prices.get(Number(item.id)) }))
+      const options = offers.map(offer => ({ offer, preview: publicVoucherPreview(offer, selection.subtotal, items) }))
+        .sort((a,b) => Number(b.preview.eligible) - Number(a.preview.eligible))
+      for (const {offer,preview} of options) {
+        const card = document.createElement('article')
+        card.className = 'voucher-option'
+        const description = document.createElement('div')
+        description.className = 'voucher-option-text'
+        const name = document.createElement('strong')
+        name.textContent = offer.code
+        const terms = document.createElement('small')
+        terms.textContent = voucherTerms(offer,lang)
+        const notice = document.createElement('small')
+        notice.className = preview.eligible ? 'voucher-eligible' : 'voucher-ineligible'
+        const selected = (applied?.key === selection.key && applied.code === selection.code && applied.code === offer.code) ||
+          (!selection.code && selection.auto?.voucherCode === offer.code)
+        notice.textContent = selected ? t('Đã áp dụng','Applied') : voucherNotice(preview,lang)
+        description.append(name,terms,notice)
+        const use = document.createElement('button')
+        use.type = 'button'
+        use.className = 'button button-outline'
+        use.textContent = selected ? t('Đã chọn','Selected') : t('Áp dụng','Apply')
+        use.disabled = selected || !preview.eligible
+        use.onclick = () => {
+          if (voucherForm.querySelector('[type=submit]')?.disabled) return
+          voucherInput.value = offer.code
+          renderTotals()
+          voucherForm.requestSubmit()
+          panel.hidden = true
+          label()
+          toggle.focus()
+        }
+        card.append(description,use)
+        panel.append(card)
+      }
+    }
+    async function load() {
+      const request = ++sequence; state = 'loading'; draw(true)
+      try {
+        const data = await api('vouchers/public')
+        if (!Array.isArray(data)) throw new Error()
+        if(request!==sequence)return; offers = data; state = 'ready'
+      } catch { if(request!==sequence)return; state = 'error' }
+      draw(true)
+    }
+    toggle.onclick = () => {
+      panel.hidden = !panel.hidden
+      label()
+      if (!panel.hidden) load()
+    }
+    return draw
   }
   function checkout({form,schedule,voucherForm,voucherInput,receipt,quote,renderTotals}) {
     refreshDeals=renderTotals
@@ -341,12 +438,15 @@
     feedback.className='form-result'
     feedback.setAttribute('role','status')
     form.append(feedback)
+    voucherInput.maxLength = 40
+    refreshVoucherChoices = mountVoucherPicker(voucherForm, voucherInput, quote, renderTotals)
     voucherInput.addEventListener('input',renderTotals)
     onSubmit(voucherForm,get('voucher-result'),async()=>{
       applied=null
       renderTotals()
       const {items,key,code}=quote()
       if(!code) return
+      get('voucher-result').textContent=t('Đang kiểm tra mã…','Checking voucher…')
       const result=await api('vouchers/apply',{code,cartItems:items})
       applied={key,code,discount:result.discount}
       renderTotals()

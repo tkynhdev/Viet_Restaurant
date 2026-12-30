@@ -13,6 +13,7 @@ import { toast } from 'react-toastify';
 import { checkoutKey, readCheckout, readCheckoutDraft, checkoutDraftKey, requestVnpayUrl, momoRecipient } from '../utils/checkoutPayment';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
 import BankTransfer from '../components/BankTransfer';
+import VoucherPicker from '../components/VoucherPicker';
 import { canShowBankTransfer } from '../utils/bankTransfer';
 import { ShoppingBag } from 'lucide-react';
 import './CartPage.css';
@@ -118,16 +119,22 @@ const paymentMethods = [
         : preview?.fingerprint === fingerprint && preview.voucherCode === code.trim().toUpperCase() ? preview : null;
     const amountDue = applied?.totalPrice ?? totalPrice;
 
-    const applyVoucher = async () => {
+    const applyVoucher = async (requestedCode = code) => {
+        if (!requestedCode.trim() || !selectedItems.length || checkingCode || isLoading) return false;
+        setCode(requestedCode);
+        setPreview(null);
+        setAutomatic(null);
         setCheckingCode(true);
         try {
             const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/vouchers/apply', {
-                code, cartItems: selectedItems
-            });
+                code: requestedCode, cartItems: selectedItems
+            }, { timeout: 10000 });
             setPreview({ ...data, fingerprint });
+            return true;
         } catch (err) {
             setPreview(null);
             toast.error(t(err.response?.data?.message) || t('Không kiểm tra được mã.'));
+            return false;
         } finally {
             setCheckingCode(false);
         }
@@ -357,10 +364,12 @@ const paymentMethods = [
                         </Card.Header>
                         <Card.Body className="checkout-body">
                             <Form onSubmit={handleCheckout}>
+                                <VoucherPicker items={selectedItems} subtotal={totalPrice} locale={locale}
+                                    disabled={checkingCode || isLoading} appliedCode={applied?.voucherCode} onSelect={applyVoucher} />
                                 <Form.Label htmlFor="voucher-code">{t("Mã giảm giá")}</Form.Label>
                                 <div className="d-flex gap-2 mb-2">
                                     <Form.Control id="voucher-code" value={code} onChange={event => { setCode(event.target.value); setPreview(null); setAutomatic(null); }} maxLength={40} disabled={checkingCode || isLoading} />
-                                    <Button type="button" variant="outline-primary" onClick={applyVoucher} disabled={!code.trim() || !selectedItems.length || checkingCode || isLoading}>{t("Áp dụng")}</Button>
+                                    <Button type="button" variant="outline-primary" onClick={() => applyVoucher()} disabled={!code.trim() || !selectedItems.length || checkingCode || isLoading}>{t("Áp dụng")}</Button>
                                 </div>
                                 {applied && <p>{t("Đã giảm")} {applied.discount.toLocaleString('vi-VN')} ₫</p>}
                                 <div className="form-section">

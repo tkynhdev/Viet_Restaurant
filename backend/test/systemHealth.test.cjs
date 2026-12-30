@@ -34,3 +34,24 @@ test('backup health contains status without archive names or database details',(
     assert.ok(!JSON.stringify(data).includes('private'));
     assert.equal(backupSummary([],{},null,{}).modified,null);
 });
+
+test('74: coalesce concurrent probes, fail closed and recover after DB reconnect',async()=>{
+    let clock=0, calls=0;
+    const route=require('../src/utils/systemHealth').readiness({
+        async $queryRaw(){ if (++calls===1) throw Error('private failure'); }
+    },()=>clock);
+    async function check(){
+        const response={
+            set(){return this;},status(code){this.code=code;return this;},json(body){this.body=body;}
+        };
+        await route({},response);
+        return [response.code,response.body];
+    }
+    const results=await Promise.all(Array.from({length:10},check));
+    for(const result of results) assert.deepEqual(result,[503,{ready:false}]);
+    assert.deepEqual(await check(),[503,{ready:false}]);
+    assert.equal(calls,1);
+    clock=1001;
+    assert.deepEqual(await check(),[200,{ready:true}]);
+    assert.equal(calls,2);
+});

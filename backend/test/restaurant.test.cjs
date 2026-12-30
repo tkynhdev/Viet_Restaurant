@@ -65,6 +65,12 @@ async function startApi(t) {
 
 test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000 }, async t => {
     const { api, db, port, marker, password } = await startApi(t);
+    await t.test('74: public readiness is minimal and cannot be cached',async()=>{
+        const response=await fetch('http://127.0.0.1:'+port+'/readyz');
+        assert.equal(response.status,200);
+        assert.equal(response.headers.get('cache-control'),'no-store');
+        assert.deepEqual(await response.json(),{ready:true});
+    });
     const passwordHash = await bcrypt.hash(password, 4);
     const roles = ['ADMIN', 'STAFF', 'CHEF', 'CASHIER', 'CUSTOMER'];
     const users = await Promise.all(roles.map(role => db.user.create({
@@ -1593,7 +1599,7 @@ test('66: five-role acceptance on the rehearsal dataset', {timeout:45000}, async
     const correction={visitId,paymentId:collected.orders[0].payments[0].id,seat:2,previous:1,reason:'Wrong seat'};
     await post(base+'/visit/members',correction,CASHIER,403);
     const health = await api('admin/health',200,ADMIN);
-    assert.equal(health.release,'73');
+    assert.equal(health.release,'74');
     assert.equal(health.database.ok,true);
     const beforeCorrection=await read(phone);
     assert.deepEqual(beforeCorrection.ledger.rows.slice(0,2).map(r=>r.target-r.paid),[20000,100000]);

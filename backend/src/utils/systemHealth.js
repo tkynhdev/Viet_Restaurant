@@ -42,4 +42,20 @@ function backupSummary(files,schedule,job,retention){
         fault:Boolean(schedule.fault||retention.fault||job?.cleanup?.warning||job?.auditFailed)
     };
 }
-module.exports={createMetrics,probe,backupSummary};
+// Collapse concurrent public checks and bound their database cost.
+function readiness(db, now = Date.now) {
+    let pending, cached, expires = 0;
+    return async (_req, res) => {
+        if (now() >= expires) {
+            pending ??= probe(db, 1500).then(result => {
+                cached = result.ok;
+                expires = now() + 1000;
+                pending = null;
+            });
+            await pending;
+        }
+        res.set('Cache-Control', 'no-store').status(cached ? 200 : 503).json({ready: cached});
+    };
+}
+
+module.exports={createMetrics,probe,backupSummary,readiness};

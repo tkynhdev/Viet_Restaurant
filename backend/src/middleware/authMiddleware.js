@@ -71,4 +71,15 @@ const verifyOperations = (req, res, next) => {
     });
 };
 
-module.exports = { resolveSession, staffRoles, operationsRoles, verifyOperations, verifyToken, verifyAdmin, verifyStaff, optionalVerifyToken };
+function staffRateKey(req) {
+    const token = bearer(req);
+    if (!token) return null;
+    try {
+        const claims = verifySessionToken(token);
+        if (staffRoles.includes(claims.role) && Number.isSafeInteger(claims.id) && Number.isSafeInteger(claims.exp))
+            return 'staff:' + claims.id;
+    } catch { /* Invalid tokens stay in the IP bucket. */ }
+    return null;
+}
+
+module.exports = { staffRateKey, resolveSession, staffRoles, operationsRoles, verifyOperations, verifyToken, verifyAdmin, verifyStaff, optionalVerifyToken };

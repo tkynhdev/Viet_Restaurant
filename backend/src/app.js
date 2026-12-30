@@ -52,6 +52,8 @@ const { validTableCode } = require('./utils/tableVisits');
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 phút
     max: 600,
+    // Staff on the same restaurant Wi-Fi should not exhaust the guest quota.
+    keyGenerator: req => require('./middleware/authMiddleware').staffRateKey(req) || rateLimit.ipKeyGenerator(req.ip),
     skip: req => {
         if (req.method !== 'GET') return false;
         if (['/tables/service-requests', '/tables/qr-approvals'].includes(req.path)) return true;

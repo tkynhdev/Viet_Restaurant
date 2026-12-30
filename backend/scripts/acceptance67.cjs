@@ -254,6 +254,7 @@ async function workflow(browser,account){
     await see(modal(c),/150[., ]000/);
     await c.locator('#amountReceived').fill('30000');
     await c.locator('#payerNumber').selectOption('2');
+    await c.locator('#amountReceived').fill('30000');
     await click(c,'Ghi nhận thu một phần');
     await click(c,'Xác nhận thu tiền');
     await see(modal(c),'Người 2');

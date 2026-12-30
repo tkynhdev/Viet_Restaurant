@@ -3,15 +3,17 @@ import { useId, useState } from 'react';
 import { formatVnd } from '../utils/tableOrder';
 import { splitByItems, splitEvenly } from '../utils/splitBill';
 
-export default function TableBillSplit({ bill, lines, shared, busy, onShare }) {
+export default function TableBillSplit({ bill, lines, members, shared, busy, onShare }) {
     const [mode, setMode] = useState(shared?.mode ?? 'even');
     const [people, setPeople] = useState(shared?.people ?? 2);
     const [allocations, setAllocations] = useState(shared?.allocations ?? {});
+    const [amounts,setAmounts]=useState(shared?.amounts || []);
+    const custom=Array.from({length:people},(_,i)=>amounts[i]||0);
     const peopleId = useId();
     const modeId = useId();
     const peopleList = Array.from({ length: people }, (_, index) => index);
     const itemSplit = splitByItems(lines, allocations, people);
-    const totals = mode === 'even' ? splitEvenly(bill.due, people) : itemSplit.totals;
+    const totals = mode === 'even' ? splitEvenly(bill.due, people) : mode==='custom'?custom:itemSplit.totals;
 
     function setQuantity(line, person, quantity) {
         setAllocations(previous => {
@@ -30,6 +32,7 @@ export default function TableBillSplit({ bill, lines, shared, busy, onShare }) {
                 <label className="form-label" htmlFor={modeId}>{t("Cách chia")}</label>
                 <select id={modeId} className="form-select" value={mode} onChange={event => setMode(event.target.value)}>
                     <option value="even">{t("Chia đều")}</option>
+                    <option value="custom">{t("Tự nhập số tiền")}</option>
                     <option value="items">{t("Chia theo món")}</option>
                 </select>
             </div>
@@ -67,12 +70,14 @@ export default function TableBillSplit({ bill, lines, shared, busy, onShare }) {
         </>}
         <ul className="list-unstyled mb-0 border-top pt-2">
             {totals.map((amount, person) => <li key={person} className="d-flex justify-content-between">
-                <span>{t("Người")} {person + 1}</span><strong>{formatVnd(amount)}</strong>
+                <span>{t("Người")} {person + 1} {members?.[person]?.name}</span>
+                {mode==='custom'&&<input type="number" className="form-control form-control-sm w-50" min="0" max={bill.due} aria-label={t('Người')+' '+(person+1)} value={custom[person]||''}
+                    onChange={e=>setAmounts(custom.map((n,i)=>i===person?Number(e.target.value):n))}/>}<strong>{formatVnd(amount)}</strong>
             </li>)}
         </ul>
         {onShare && <div className="d-flex flex-wrap gap-2 mt-3">
-            <button type="button" className="btn btn-primary" disabled={busy || (mode === 'items' && itemSplit.unassignedQuantity > 0)}
-                onClick={() => onShare({mode, people, ...(mode === 'items' && {allocations})})}>{t('Chia sẻ với bàn')}</button>
+            <button type="button" className="btn btn-primary" disabled={busy || (mode==='custom' && (custom.some(n=>n<0||!Number.isSafeInteger(n))||custom.reduce((a,b)=>a+b,0)!==bill.due)) || (mode === 'items' && itemSplit.unassignedQuantity > 0)}
+                onClick={() => onShare({mode, people, ...(mode==="custom" && {amounts:custom}), ...(mode === 'items' && {allocations})})}>{t('Chia sẻ với bàn')}</button>
             {shared && <button type="button" className="btn btn-outline-danger" disabled={busy}
                 onClick={() => onShare(null)}>{t('Xóa cách chia chung')}</button>}
         </div>}

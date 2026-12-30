@@ -51,7 +51,7 @@ exports.join = handle(async (req, res, id) => {
 
 exports.resolveGuestVisit = async (visitId, token) => {
     if (typeof visitId !== 'string' || !uuid.test(visitId) || !deviceFromVisitToken(visitId, token)) return null;
-    return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true, sharedSplit: true } });
+    return prisma.tableVisit.findFirst({ where: { id: visitId, closedAt: null }, select: { id: true, tableId: true, guestCount:true, sharedSplit: true } });
 };
 
 function deviceApproval(tx, visitId, deviceId, details = false) {
@@ -63,17 +63,98 @@ function deviceApproval(tx, visitId, deviceId, details = false) {
 
 const receipts = {
     where: { status: 'TABLE_RECEIPT' },
-    select: { amount: true, orderInfo: true, bankCode: true, createdAt: true },
+    select: { id:true, payerSeat:true, beneficiary:true, collectionId:true, amount: true, orderInfo: true, bankCode: true, createdAt: true },
     orderBy: { id: 'asc' }
 };
 
 // Keep payer numbers stable across new split proposals and partial receipts.
+const {splitEvenly, payableLines, splitByItems} = require('../utils/tableShares');
+
+function nickname(value) {
+    if (value == null || value === '') return null;
+    if (typeof value !== 'string' || value.length > 40 || /[\x00-\x1f]/.test(value))
+        throw new OrderError(400, 'Tên khách không hợp lệ.');
+    return value.trim() || null;
+}
+
+function receiptSeat(r) {
+    return r.payerSeat ?? Number(r.orderInfo?.match(/#seat=(\d+)$/)?.[1] || 0);
+}
+
+function shares(plan, open) {
+    if (!plan) return null;
+    const lines = payableLines(open.map(o => ({...o, paidAmount:paidAmount(o)})));
+    const due = lines.reduce((sum,l)=>sum+l.amount,0);
+    if (plan.mode === 'even') return splitEvenly(due,plan.people);
+    if (plan.mode === 'items') return splitByItems(lines,plan.allocations,plan.people).totals;
+    if (!Array.isArray(plan.amounts) || plan.amounts.length !== plan.people ||
+        !plan.amounts.every(n=>Number.isSafeInteger(n) && n>=0 && n<=due) ||
+        plan.amounts.reduce((a,b)=>a+b,0)!==due) throw new OrderError(400,'Tổng phân bổ chưa khớp hóa đơn.');
+    return plan.amounts;
+}
+
+async function ledger(tx, visit, orders) {
+    if (!visit) return {};
+    const members = await tx.tableGuestApproval.findMany({
+        where:{visitId:visit.id,status:{in:['APPROVED','REVOKED']}},
+        select:{id:true,seat:true,nickname:true,status:true}, orderBy:{id:'asc'}
+    });
+    const seats = new Set(members.map(m=>m.seat));
+    let next = 1;
+    for(const member of members){
+        if(member.seat) continue;
+        while(seats.has(next)) next++;
+        member.seat=next++;
+    }
+    const receipts = orders.filter(o=>o.orderStatus!=='FAILED').flatMap(o=>o.payments);
+    const saved = visit.sharedSplit;
+    const due = orders.filter(o=>o.orderStatus!=='FAILED').reduce((s,o)=>s+o.totalPrice-paidAmount(o),0);
+    const size = Math.max(visit.guestCount || 1, members.length, saved?.amounts?.length || 0,
+        ...members.map(m=>m.seat || 0), ...receipts.map(receiptSeat), ...receipts.map(r=>r.beneficiary||0));
+    const rows = Array.from({length:size},(_,i)=>{
+        const seat=i+1;
+        const member=members.find(m=>m.seat===seat);
+        const paid=receipts.filter(r=>(r.beneficiary??receiptSeat(r))===seat).reduce((s,r)=>s+r.amount,0);
+        return {seat, name:member?.nickname, paid, target:(saved?.amounts?.[i]??0)+(saved?.baseline?.[i]??0)};
+    });
+    const available = !!saved?.amounts && rows.every(r=>r.target>=r.paid) &&
+        rows.reduce((s,r)=>s+r.target-r.paid,0)===due;
+    return {members: members.filter(m=>m.status==="APPROVED"), rows, available, version:saved?.version ?? null};
+}
+
+exports.manageMember = handle(async(req,res,id)=>{
+    const {visitId, revoke, paymentId, seat, previous, reason}=req.body;
+    await prisma.$transaction(async tx=>{
+        await lockTable(tx,id);
+        const visit=await activeVisit(tx,id);
+        if(!visit || visit.id!==visitId) throw new OrderError(409,'Bàn đã thay đổi.');
+        if(revoke){
+            const changed=await tx.tableGuestApproval.updateMany({where:{visitId,id:revoke,status:'APPROVED'},data:{status:'REVOKED'}});
+            if(!changed.count) throw new OrderError(409,'Thành viên đã thay đổi.');
+            await recordActivity(tx,req.user,'TABLE_REVOKE',id,{visitId,revoke});
+        }else{
+            if(req.user.role!=='ADMIN') throw new OrderError(403,'Cần quản trị viên.');
+            const orders=await visitOrders(tx,visitId);
+            const row=orders.flatMap(o=>o.payments).find(r=>r.id===paymentId);
+            if(!row || (row.beneficiary??receiptSeat(row))!==previous) throw new OrderError(409,'Phiếu thu đã thay đổi.');
+            const state=await ledger(tx,visit,orders);
+            if(!Number.isInteger(seat)||seat<0||seat>state.rows.length||!nickname(reason))
+                throw new OrderError(400,'Kiểm tra người nhận và lý do.');
+            await tx.payment.update({where:{id:paymentId},data:{beneficiary:seat}});
+            await recordActivity(tx,req.user,'TABLE_REALLOCATE',id,{visitId,paymentId,previous,seat,reason});
+        }
+    });
+    notifyTable(req.app.get('socketio'),await prisma.table.findUnique({where:{id}}));
+    notifyServiceRequest(req.app.get('socketio'),visitId);
+    res.json({ok:true});
+});
+
 function payerTotals(orders) {
     const totals = {};
     for (const order of orders) {
         if (order.orderStatus === 'FAILED') continue;
         for (const receipt of order.payments) {
-            const key = receipt.orderInfo?.match(/#seat=(\d+)$/)?.[1] || '0';
+            const key = receiptSeat(receipt);
             totals[key] = (totals[key] || 0) + receipt.amount;
         }
     }
@@ -104,6 +185,7 @@ function validatePlan(plan, open) {
     const { mode, people, allocations } = plan || {};
     if (!Number.isInteger(people) || people < 2 || people > 20)
         throw new OrderError(400, 'Chọn từ 2 đến 20 người.');
+    if (mode === 'custom') return {mode,people,amounts:plan.amounts};
     if (mode === 'even') return { mode, people };
     const lines = open.flatMap(o => o.items.length
         ? o.items.map(i => ['item-' + i.id, i.quantity]) : [['order-' + o.id, 1]]);
@@ -136,15 +218,15 @@ function guestAction(action) {
 }
 
 // An empty request is membership only. The normal QR cart schema requires at least one dish.
-exports.participate = guestAction(async (tx, visit, deviceId, review) => {
+exports.participate = guestAction(async (tx, visit, deviceId, review, body) => {
     if (review?.status === 'PENDING' && !review.items.length)
         return { status: 202, data: { id: review.id } };
-    if (review && review.status !== 'REJECTED') throw new OrderError(409, 'Yêu cầu đã được ghi nhận.');
+    if (review && !['REVOKED','REJECTED'].includes(review.status)) throw new OrderError(409, 'Yêu cầu đã được ghi nhận.');
     const visitId = visit.id;
     if (await tx.tableGuestApproval.count({ where: { visitId, status: 'PENDING' } }) >= 12)
         throw new OrderError(429, 'Bàn có nhiều yêu cầu chờ. Vui lòng báo thu ngân.');
     const row = await tx.tableGuestApproval.create({ data: {
-        visitId, deviceId, requestId: randomUUID(), requestHash: createHash('sha256').update('join').digest('hex'),
+        visitId, deviceId, nickname:nickname(body?.nickname), requestId: randomUUID(), requestHash: createHash('sha256').update('join').digest('hex'),
         items: [], totalPrice: 0
     } });
     return { status: 202, changed: true, data: { id: row.id } };
@@ -152,12 +234,16 @@ exports.participate = guestAction(async (tx, visit, deviceId, review) => {
 
 exports.shareSplit = guestAction(async (tx, visit, device, review, body) => {
     if (review?.status !== 'APPROVED') throw new OrderError(403, 'Cần thu ngân duyệt tham gia bàn.');
-    const { revision, open, billKey } = billState(visit, await visitOrders(tx, visit.id));
+    const orders = await visitOrders(tx, visit.id);
+    const { revision, open, billKey } = billState(visit, orders);
     if (!open.length || body?.revision !== revision)
         throw new OrderError(409, 'Hóa đơn hoặc cách chia đã thay đổi. Hãy kiểm tra lại.');
     const plan = validatePlan(body.plan, open);
+    const amounts = shares(plan,open);
+    const state = await ledger(tx,visit,orders);
+    const baseline = state.rows.map(r=>r.paid);
     await tx.tableVisit.update({ where: { id: visit.id }, data: {
-        sharedSplit: { billKey, version: randomUUID(), plan }
+        sharedSplit: { billKey, version: randomUUID(), plan, amounts, baseline }
     } });
     return { status: 200, changed: true, data: { split: plan } };
 });
@@ -202,7 +288,7 @@ exports.guestOrders = handle(async (req, res, id) => {
         where: { visitId: visit.id, resolvedAt: null }, select: { kind: true }
     });
     res.set('Cache-Control', 'no-store').json({
-        approval, revision, split, payerTotals: payerTotals(orders), waitMinutes:wait.next, fallback:wait.fallback,
+        approval, revision, split, ledger:await ledger(prisma,visit,orders), payerTotals: payerTotals(orders), waitMinutes:wait.next, fallback:wait.fallback,
         orders: orders.map(order => {
             const { payments, ...publicOrder } = order;
             return { ...publicOrder, waitMinutes:wait.remaining.get(order.id), paidAmount: paidAmount(order) };
@@ -306,7 +392,7 @@ exports.send = handle(async (req, res, id) => {
             const { totalPrice, orderItems } = await quoteCart(tx, normalized, customize);
             await requirements(tx, orderItems, normalized);
             await tx.tableGuestApproval.create({
-                data: { visitId, deviceId, customerId, requestId, requestHash, items: normalized.map((item, i) => ({ ...item, displayNote: orderItems[i].note })), totalPrice }
+                data: { visitId, deviceId, customerId, nickname:nickname(req.body.nickname), requestId, requestHash, items: normalized.map((item, i) => ({ ...item, displayNote: orderItems[i].note })), totalPrice }
             });
             return { approval: 'PENDING', created: true };
         }
@@ -336,7 +422,7 @@ exports.pendingApprovals = handle(async (req, res) => {
     const queue = await prisma.tableGuestApproval.findMany({
         where: { status: 'PENDING', visit: { closedAt: null } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { id: true, items: true, totalPrice: true, createdAt: true,
+        select: { id: true, nickname:true, items: true, totalPrice: true, createdAt: true,
             visit: { select: { table: { select: { id: true, name: true } } } } }
     });
     const ids = [...new Set(queue.flatMap(row => row.items.map(item => item.id)))];
@@ -371,7 +457,9 @@ exports.decideApproval = handle(async (req, res, id) => {
             }, review.items);
             orderId = order.id;
         }
-        await tx.tableGuestApproval.update({ where: { id: review.id }, data: { status, orderId } });
+        const used = await tx.tableGuestApproval.findMany({where:{visitId:active.id,status:{in:["APPROVED","REVOKED"]}},select:{seat:true}});
+        const seat = approve ? 1 + Math.max(used.length,...used.map(m=>m.seat||0)) : null;
+        await tx.tableGuestApproval.update({ where: { id: review.id }, data: { status, orderId, seat } });
         return { visitId: review.visitId, orderId, created: Boolean(orderId) };
     }, { isolationLevel: 'ReadCommitted' });
     const io = req.app.get('socketio');
@@ -409,12 +497,12 @@ exports.changeGuests=handle(async(req,res,id)=>{
 exports.summary = handle(async (req, res, id) => {
     const visit = await activeVisit(prisma, id);
     const orders = visit ? await visitOrders(prisma, visit.id) : [];
-    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, guestCount:visit?.guestCount ?? 0, payerTotals: payerTotals(orders), orders });
+    res.set('Cache-Control', 'no-store').json({ visitId: visit?.id ?? null, guestCount:visit?.guestCount ?? 0, ledger:await ledger(prisma,visit,orders), payerTotals: payerTotals(orders), orders });
 });
 
 exports.checkout = handle(async (req, res, id) => {
     const { visitId, orderIds, expectedDue, paymentMethod, payer = 0 } = req.body;
-    if (!Number.isInteger(payer) || payer < 0 || payer > 20) throw new OrderError(400, 'Số người trả không hợp lệ.');
+    if (!Number.isInteger(payer) || payer < 0 || payer > 2147483647) throw new OrderError(400, 'Số người trả không hợp lệ.');
     if (typeof visitId !== 'string' || !uuid.test(visitId) || !Array.isArray(orderIds) || !Number.isSafeInteger(expectedDue) || !['CASH', 'BANK', 'MOMO'].includes(paymentMethod)) {
         throw new OrderError(400, 'Thông tin thanh toán lượt phục vụ không hợp lệ.');
     }
@@ -440,6 +528,19 @@ exports.checkout = handle(async (req, res, id) => {
         if (amount === due && orders.some(order => !['COMPLETED', 'FAILED'].includes(order.orderStatus))) {
             throw new OrderError(409, 'Bàn còn đơn chưa hoàn tất. Kiểm tra với bếp trước khi trả bàn.');
         }
+        const state=await ledger(tx,visit,orders);
+        const beneficiary=req.body.beneficiary??payer;
+        if(!Number.isInteger(beneficiary)||beneficiary<0||Math.max(payer,beneficiary)>state.rows.length)
+            throw new OrderError(400,'Người thanh toán không thuộc bàn.');
+        if(req.body.version!==undefined && req.body.version!==state.version)
+            throw new OrderError(409,'Phương án chia đã thay đổi.');
+        const person=state.rows[beneficiary-1];
+        if(person && state.available && amount>person.target-person.paid)
+            throw new OrderError(409,'Vượt phần còn thiếu. Kiểm tra lại cách chia.');
+        const collectionId=req.body.collectionId??randomUUID();
+        if(typeof collectionId!=='string'||!uuid.test(collectionId)) throw new OrderError(400,'Mã lần thu không hợp lệ.');
+        if(orders.some(o=>o.payments.some(p=>p.collectionId===collectionId)))
+            throw new OrderError(409,'Phiếu thu đã ghi nhận. Hãy tải lại hóa đơn.');
         const shiftId = amount ? await lockShift(tx,req.user.id) : null;
         let remaining = amount;
         for (const order of orders) {
@@ -448,7 +549,7 @@ exports.checkout = handle(async (req, res, id) => {
             const applied = Math.min(remaining, outstanding);
             if (applied > 0) {
                 await tx.payment.create({ data: {
-                    orderId: order.id, amount: applied, bankCode: paymentMethod,
+                    orderId: order.id, payerSeat:payer, beneficiary, collectionId, amount: applied, bankCode: paymentMethod,
                     cashierId:req.user.id, shiftId, status: 'TABLE_RECEIPT', orderInfo: 'Thu tại bàn · ' + req.user.id + (payer ? ' #seat=' + payer : '')
                 } });
                 remaining -= applied;
@@ -470,7 +571,7 @@ exports.checkout = handle(async (req, res, id) => {
     notifyTable(io, result.table);
     if (result.closed) io.to('operations').emit('reservation_status_updated', {});
     notifyServiceRequest(io, visitId);
-    res.json({ ...result, payerTotals: payerTotals(result.orders) });
+    res.json({ ...result, ledger:await ledger(prisma,await prisma.tableVisit.findUnique({where:{id:visitId}}),result.orders), payerTotals: payerTotals(result.orders) });
 });
 
 exports.history = handle(async (req, res, id) => {
@@ -483,7 +584,7 @@ exports.receipt = handle(async (req, res, id) => {
     const visit = await prisma.tableVisit.findFirst({ where: { id: req.params.visitId, tableId: id, closedAt: { not: null } } });
     if (!visit) throw new OrderError(404, 'Không tìm thấy hóa đơn lượt phục vụ.');
     const orders = await visitOrders(prisma, visit.id);
-    res.json({ visitId: visit.id, closed: true, closedAt: visit.closedAt, orders, payerTotals: payerTotals(orders) });
+    res.json({ visitId: visit.id, closed: true, closedAt: visit.closedAt, orders, ledger:await ledger(prisma,visit,orders), payerTotals: payerTotals(orders) });
 });
 
 exports.transfer = handle(async (req, res, id) => {
@@ -520,6 +621,26 @@ exports.transfer = handle(async (req, res, id) => {
                 seatedVisitId: destination.id, scheduledTableId: targetId
             } });
         }
+        // Preserve each party's separate seat numbers when combining visits.
+        const offset = target ? (await ledger(tx,target,await visitOrders(tx,target.id))).rows.length : 0;
+        const prior = await visitOrders(tx,visitId);
+        const sourceMembers=await tx.tableGuestApproval.findMany({where:{visitId,status:{in:['APPROVED','REVOKED']}},orderBy:{id:'asc'}});
+        const assigned=new Set(sourceMembers.map(m=>m.seat));
+        let nextSeat=1;
+        for(const m of sourceMembers.filter(m=>!m.seat)){
+            while(assigned.has(nextSeat)) nextSeat++;
+            await tx.tableGuestApproval.update({where:{id:m.id},data:{seat:nextSeat++}});
+        }
+        if(offset){
+            for(const r of prior.flatMap(o=>o.payments)){
+                const payer=receiptSeat(r), recipient=r.beneficiary??payer;
+                await tx.payment.update({where:{id:r.id},data:{
+                    payerSeat:payer ? offset+payer : 0, beneficiary:recipient ? offset+recipient : 0
+                }});
+            }
+        }
+        await tx.tableGuestApproval.updateMany({where:{visitId,status:{in:['APPROVED','REVOKED']}},
+            data:{visitId:destination.id,seat:{increment:offset}}});
         await tx.order.updateMany({ where: { tableVisitId: visitId },
             data: { tableVisitId: destination.id, tableId: targetId } });
         const pending = await tx.tableServiceRequest.findMany({ where: { visitId, resolvedAt: null } });

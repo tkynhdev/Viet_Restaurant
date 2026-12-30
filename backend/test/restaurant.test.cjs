@@ -406,7 +406,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const get = table => api(path(table), 200, authOptions);
         const post = (table, action, body, status=200) => api(path(table)+'/'+action, status, { ...authOptions, method:'POST', body });
         const { visitId } = await get(a);
-        const body = { visitId, orderIds:[first.id], expectedDue:first.totalPrice, amount:10000, paymentMethod:'CASH' };
+        const body = { visitId, orderIds:[first.id], expectedDue:first.totalPrice, payer:1, amount:10000, paymentMethod:'CASH' };
         assert.equal((await post(a, 'checkout', body)).closed, false);
         await post(a, 'checkout', body, 409);
         const floor = await api('tables/floor', 200, authOptions);
@@ -439,6 +439,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await post(b, 'transfer', { visitId:moved.visitId, targetId:c.id, targetVisitId:target.visitId });
         const merged = await get(c);
         assert.equal(merged.orders.length, 2);
+        assert.deepEqual(merged.payerTotals, {2:10000});
         for (const order of merged.orders) {
             for (const orderStatus of ['COOKING', 'COMPLETED']) {
                 await api('orders/'+order.id, 200, { method:'PUT', auth:auth.CHEF, body:{ orderStatus } });
@@ -719,7 +720,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const report = () => api('reports/revenue', 200, { auth:auth.ADMIN });
         const before = await report();
         const cashier = { auth:auth.CASHIER };
-        const count = 12;
+        const count = 20;
         const tables = await Promise.all(Array.from({ length:count }, async (_, index) => {
             const table = await db.table.create({ data:{ name:marker+'rush'+index, capacity:4 } });
             const path = 'tables/'+table.id;
@@ -727,6 +728,9 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
             const { code } = await api(path+'/qr-code', 200, cashier);
             const route = path+'/qr/'+code;
             const { visitId } = await api(route, 200);
+            const spectator=await api(route+'/join',200,{method:'POST',body:{visitId}});
+            const snapshot=await api(route+'/visits/'+visitId+'/orders',200,{visitToken:spectator.token});
+            assert.deepEqual(snapshot.orders,[]);
             await Promise.all([1, 2].map(async quantity => {
                 const { token } = await api(route+'/join', 200, { method:'POST', body:{ visitId } });
                 const body = { visitId, requestId:randomUUID(), cartItems:[{ id:menu.id, quantity }] };
@@ -1581,7 +1585,15 @@ test('66: five-role acceptance on the rehearsal dataset', {timeout:45000}, async
     }
     const collection={visitId,orderIds,amount:30000,expectedDue:150000,paymentMethod:'CASH'};
     await post(base+'/visit/checkout',{...collection,payer:21},CASHIER,400);
-    await post(base+'/visit/checkout',{...collection,payer:2},CASHIER);
+    await post(base+'/visit/checkout',{...collection,payer:2},CASHIER,409);
+    await save(phone,(await read(phone)).revision,{mode:'custom',people:2,amounts:[50000,99999]},400);
+    await save(phone,(await read(phone)).revision,{mode:'custom',people:2,amounts:[50000,100000]});
+    const collected=await post(base+'/visit/checkout',{...collection,payer:2,beneficiary:1},CASHIER);
+    assert.equal(collected.ledger.rows[0].paid,30000);
+    const correction={visitId,paymentId:collected.orders[0].payments[0].id,seat:2,previous:1,reason:'Wrong seat'};
+    await post(base+'/visit/members',correction,CASHIER,403);
+    await post(base+'/visit/members',correction,ADMIN);
+    assert.equal((await read(phone)).ledger.rows[1].paid,30000);
     assert.deepEqual((await read(phone)).payerTotals,{'2':30000});
     const newcomers=await Promise.all(Array.from({length:5},async()=>{
         const device={visitToken:(await post(qr+'/join',{visitId},{})).token};
@@ -1589,6 +1601,8 @@ test('66: five-role acceptance on the rehearsal dataset', {timeout:45000}, async
     }));
     assert.equal(new Set(newcomers.map(r=>r.id)).size,5);
     assert.equal((await read(phone)).split,null);
+    await post(base+'/visit/members',{visitId,revoke:member.id},CASHIER);
+    assert.deepEqual((await read(phone)).orders,[]);
     await settle(30000,150000,'CASH',409);
     assert.equal(await revenue()-initial,30000);
     const points=async()=> (await api('loyalty/me',200,CUSTOMER)).points;

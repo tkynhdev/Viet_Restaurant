@@ -1,3 +1,4 @@
+import TableMembers from '../components/TableMembers';
 import PayerTotals from '../components/PayerTotals';
 import { restoreTableCart } from '../utils/savedState';
 import { dishName, dishFilter } from '../dishes';
@@ -28,6 +29,7 @@ export default function TableOrderPage() {
     const endpoint = apiOrigin + '/api/tables/' + id + '/qr/' + code;
     const apiBase = new URL('/', new URL(endpoint, window.location.href));
     const [guestSession, setGuestSession] = useState(null);
+    const [nickname,setNickname]=useState('');
     const [activeTab, setActiveTab] = useState('menu');
 
     function handleTabKey(event) {
@@ -261,7 +263,7 @@ export default function TableOrderPage() {
         setBusy(true);
         setMessage('');
         setBottomNotice(null);
-        const body = pending || { visitId: menu.visitId, requestId: uuid(), cartItems };
+        const body = pending || { visitId: menu.visitId, requestId: uuid(), nickname, cartItems };
         try {
             const deviceToken = await ensureDevice();
             sessionStorage.setItem(storageKey, JSON.stringify(body));
@@ -345,9 +347,9 @@ export default function TableOrderPage() {
                         : approvalStatus === 'REJECTED'
                             ? t('Thu ngân đã từ chối đơn vừa gửi. Bạn có thể chọn món và gửi lại.')
                             : t('Đơn đầu tiên sẽ được thu ngân xác nhận trước khi chuyển xuống bếp.')}
-                {(!token || snapshot) && approvalStatus !== 'PENDING' && !pending && <button type="button"
-                    className="btn btn-outline-primary d-block mt-2" disabled={busy || !!requestBusy}
-                    onClick={() => updateGroup('participate', {})}>{t('Yêu cầu tham gia bàn')}</button>}
+                {(!token || snapshot) && approvalStatus !== 'PENDING' && !pending && <><input className="form-control mt-2" maxLength={40} placeholder={locale==='vi'?'Tên của bạn (tùy chọn)':'Your name (optional)'} value={nickname} onChange={e=>setNickname(e.target.value)}/>
+                    <button type="button" className="btn btn-outline-primary d-block mt-2" disabled={busy || !!requestBusy}
+                    onClick={() => updateGroup('participate', {nickname})}>{t('Yêu cầu tham gia bàn')}</button></>}
                 {requestMessage && <span className="d-block">{requestMessage}</span>}
             </p>}
         {token && !visitEnded && (
@@ -421,6 +423,7 @@ export default function TableOrderPage() {
                 <ul>{order.items.map(item => <li key={item.id}>{item.quantity} × {dishName(item.menu?.name, locale) || t('Món đã xóa')}{item.note && <small className="d-block text-break">{item.note}</small>}</li>)}</ul>
             </div>)}
             {snapshot?.approval?.status === 'APPROVED' && <>
+                <TableMembers ledger={snapshot.ledger} />
                 <PayerTotals totals={snapshot.payerTotals} />
                 <dl className="border-top pt-3 mb-3">
                     <div className="d-flex justify-content-between"><dt>{t("Tổng tạm tính")}</dt><dd>{formatVnd(snapshot.bill.total)}</dd></div>
@@ -437,7 +440,7 @@ export default function TableOrderPage() {
                     })}
                 </div>
                 {snapshot.bill.due > 0 && <div hidden={snapshotError}>
-                    <TableBillSplit key={snapshot.revision} bill={snapshot.bill} lines={lines} shared={snapshot.split}
+                    <TableBillSplit key={snapshot.revision} bill={snapshot.bill} lines={lines} members={snapshot.ledger?.rows} shared={snapshot.split}
                         busy={!!requestBusy} onShare={plan => updateGroup('split', {revision:snapshot.revision, plan})} />
                 </div>}
                 {requestMessage && <p role="status" className="alert alert-info py-2 px-3 mt-3 mb-0 small">{requestMessage}</p>}

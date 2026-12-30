@@ -1,3 +1,5 @@
+import TableMembers from '../components/TableMembers';
+import { seatLabel } from '../utils/seatLabel';
 import PayerTotals from '../components/PayerTotals';
 import ShiftWarning from '../components/ShiftWarning';
 import { getCurrentUser } from '../utils/savedState';
@@ -156,6 +158,8 @@ const TableManagerPage = () => {
         socket.on('connect', fetchTables);
         socket.on('connect', loadServiceRequests);
         socket.on('table_service_requests_updated', loadServiceRequests);
+        socket.on('table_service_requests_updated', scheduleRefresh);
+        window.addEventListener('online',scheduleRefresh);
         const fallback = setInterval(() => { if (!socket.connected) void loadServiceRequests(); }, 30000);
         queueMicrotask(() => { void fetchTables(); void loadServiceRequests(); });
         for (const event of ['waitlist_updated', 'table_status_updated', 'new_order', 'force_refetch_orders', 'order_updated', 'order_status_updated']) {
@@ -168,6 +172,7 @@ const TableManagerPage = () => {
         socket.connect();
         return () => {
             clearInterval(fallback);
+            window.removeEventListener('online',scheduleRefresh);
             requestSequence.current += 1;
             socket.disconnect();
             clearTimeout(refreshTimer);
@@ -218,7 +223,7 @@ const TableManagerPage = () => {
                 return;
             }
             setVisit(current => current?.visitId === liveVisitId && !current.closed
-                ? { ...current, guestCount:data.guestCount, payerTotals:data.payerTotals, orders: data.orders } : current);
+                ? { ...current, guestCount:data.guestCount, ledger:data.ledger, payerTotals:data.payerTotals, orders: data.orders } : current);
         }).catch(() => {
             if (!signal.aborted) toast.warning(t('Không cập nhật được hóa đơn. Hãy kiểm tra lại trước khi thu tiền.'));
         });
@@ -243,6 +248,25 @@ const TableManagerPage = () => {
         }
     };
 
+    const [beneficiary,setBeneficiary]=useState(0);
+    const selectSeat=(seat)=>{
+        setBeneficiary(seat);
+        const row=visit.ledger?.rows[seat-1];
+        if(row && visit.ledger.available) setInstallment(String(row.target-row.paid));
+        else if(!seat) setInstallment('');
+    };
+    const manageMember=body=>setConfirmDialog({
+        title:locale==='vi'?'Xác nhận thay đổi':'Confirm change',
+        message:body.revoke ? (locale==='vi'?'Thu hồi quyền gọi món và xem hóa đơn?':'Revoke ordering and bill access?') :
+            '#'+body.paymentId+' · '+body.previous+' → '+body.seat+' · '+body.reason,
+        confirmLabel:locale==='vi'?'Xác nhận':'Confirm',
+        onConfirm:async()=>{
+            try{
+                await axios.post(import.meta.env.VITE_API_URL+'/api/tables/'+visit.table.id+'/visit/members',{...body,visitId:visit.visitId},config);
+                await loadVisit(visit.table);
+            }catch(e){toast.error(e.response?.data?.message||t('Thử lại'));}
+        }
+    });
     const [payer, setPayer] = useState(0);
     const [installment, setInstallment] = useState('');
     const [destination, setDestination] = useState('');
@@ -290,7 +314,7 @@ const TableManagerPage = () => {
     const loadVisit = async table => {
         const { data } = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/visit', config);
         setPaymentMethod('CASH');
-        setInstallment(''); setPayer(0);
+        setInstallment(''); setPayer(0); setBeneficiary(0);
         setDestination('');
         const history = await axios.get(import.meta.env.VITE_API_URL + '/api/tables/' + table.id + '/history', config);
         setGuests(1);
@@ -298,14 +322,14 @@ const TableManagerPage = () => {
     };
 
     const [paymentMethod, setPaymentMethod] = useState('CASH');
-    const executeSettle = async (amountToCollect) => {
+    const executeSettle = async (amountToCollect,collectionId) => {
         setSettling(true);
         try {
             const { data } = await axios.post(import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id + '/visit/checkout', {
-                visitId: visit.visitId, expectedDue: due, amount: amountToCollect, payer, paymentMethod, orderIds: visit.orders.map(order => order.id)
+                visitId: visit.visitId, expectedDue: due, amount: amountToCollect, collectionId, payer, beneficiary, version:visit.ledger?.version, paymentMethod, orderIds: visit.orders.map(order => order.id)
             }, { ...config, timeout: 12000 });
-            setVisit({ ...visit, payerTotals:data.payerTotals, orders: data.orders, closed: data.closed });
-            setInstallment(''); setPayer(0);
+            setVisit({ ...visit, ledger:data.ledger, payerTotals:data.payerTotals, orders: data.orders, closed: data.closed });
+            setInstallment(''); setPayer(0); setBeneficiary(0);
             toast.success(data.closed ? t('Đã trả bàn.') : t('Đã ghi nhận khoản thu.'));
             fetchTables();
         } catch (error) {
@@ -314,7 +338,7 @@ const TableManagerPage = () => {
                 // A lost response may follow a committed receipt. Only read back this exact visit.
                 const base = import.meta.env.VITE_API_URL + '/api/tables/' + visit.table.id;
                 const options = { ...config, timeout: 8000 };
-                setInstallment(''); setPayer(0);
+                setInstallment(''); setPayer(0); setBeneficiary(0);
                 try {
                     const { data: current } = await axios.get(base + '/visit', options);
                     const snapshot = current.visitId === visit.visitId ? current :
@@ -343,13 +367,14 @@ const TableManagerPage = () => {
         if (installment && (!Number.isSafeInteger(Number(installment)) || Number(installment) <= 0 || Number(installment) > due)) {
             return toast.warning(t('Kiểm tra số tiền thu.'));
         }
+        const collectionId=crypto.randomUUID?.();
         const amountToCollect = Number(installment) || due;
         setConfirmDialog({
             title: t('Xác nhận thanh toán'),
-            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + ' · ' + (payer ? t('Người') + ' ' + payer : t('Trả chung')) + '?',
+            message: t('Xác nhận đã nhận ') + formatVnd(amountToCollect) + ' · ' + (payer ? t('Người') + ' ' + payer : t('Trả chung')) + (payer!==beneficiary?' → '+beneficiary:'') + '?',
             confirmLabel: t('Xác nhận thu tiền'),
             variant: 'primary',
-            onConfirm: () => executeSettle(amountToCollect)
+            onConfirm: () => executeSettle(amountToCollect,collectionId)
         });
     };
 
@@ -357,7 +382,7 @@ const TableManagerPage = () => {
         const content = document.createElement('div');
         content.textContent = visit.orders.filter(order => order.orderStatus !== 'FAILED').flatMap(order => [
             t('Đơn #') + order.id + ' · ' + t(methodName(order.paymentMethod)), ...order.items.map(item => item.quantity + ' × ' + item.menu.name + ' — ' + formatVnd(item.quantity * item.price)),
-            ...order.payments.map(row => t('Đã thu ') + t(methodName(row.bankCode)) + ' · ' + formatVnd(row.amount)),
+            ...order.payments.map(row => (row.payerSeat?t('Người')+' '+row.payerSeat+' → '+row.beneficiary+' · ':'')+t('Đã thu ') + t(methodName(row.bankCode)) + ' · ' + formatVnd(row.amount)),
             ...(order.discount > 0 ? [t('Giảm giá (') + order.voucherCode + '): −' + formatVnd(order.discount)] : []), ''
         ]).concat(t('Tổng hóa đơn: ') + formatVnd(visitTotal),
             t('Đã thu: ') + formatVnd(visitTotal - due), t('Còn phải thu: ') + formatVnd(due)).join('\n');
@@ -436,8 +461,8 @@ const TableManagerPage = () => {
                 <section className="alert alert-info" aria-labelledby="qr-approval-queue">
                     <h2 id="qr-approval-queue" className="h5">{t(approvalQueue.some(row=>row.joinOnly)?'Yêu cầu QR chờ duyệt':'Đơn QR đầu tiên chờ duyệt')}</h2>
                     <p>{t("Đối chiếu với khách đang ngồi tại bàn trước khi chuyển xuống bếp.")}</p>
-                    {approvalQueue.map(request => <div className="border-top py-3" key={request.id}>
-                        <strong>{request.visit.table.name} · {request.joinOnly ? t('Yêu cầu tham gia bàn') + ' #' + request.id : formatVnd(request.totalPrice)}</strong> {t("· Đã chờ")} {minutesSince(now, request.createdAt)} {t("phút")}
+                    {approvalQueue.map(request => <div className={minutesSince(now,request.createdAt)>=5?"border-top py-3 alert alert-warning":"border-top py-3"} key={request.id}>
+                        <strong>{request.visit.table.name} {request.nickname} · {request.joinOnly ? t('Yêu cầu tham gia bàn') + ' #' + request.id : formatVnd(request.totalPrice)}</strong> {t("· Đã chờ")} {minutesSince(now, request.createdAt)} {t("phút")}
                         {request.joinOnly && <p className="my-2">{t('Đối chiếu mã yêu cầu tại bàn trước khi duyệt quyền xem hóa đơn và gọi món.')}</p>}
                         <ul className="my-2">{request.items.map(item => <li key={item.id}>{item.quantity} × {item.name}{item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}</li>)}</ul>
                         <div className="d-flex flex-wrap gap-2">
@@ -545,13 +570,14 @@ const TableManagerPage = () => {
                         <h3 className="h6">{visit.closed ? t('Hóa đơn đã chốt') : t('Đơn trong lượt phục vụ')}</h3>
                         {visit.orders.length === 0 && <p className="text-muted">{t("Bàn chưa gọi món.")}</p>}
                     </>}
+                    <TableMembers ledger={visit?.ledger} orders={visit?.orders} table={visit?.table.name} admin={isAdmin} manage={visit?.closed?null:manageMember}/>
                     <PayerTotals totals={visit?.payerTotals} />
                     {visit?.orders.map(order => <div key={order.id} className="border-bottom py-2">
                         <strong>{t("Đơn #")}{order.id} · {formatVnd(order.totalPrice)}</strong>
                         {order.orderStatus === "FAILED" && t(" · Đã hủy")}
                         {order.paymentStatus === "PAID" && t(" · Đã thanh toán")}
                         {order.payments.map((row, index) => <div key={index} className="small text-success">
-                            {t("Đã thu")} {formatVnd(row.amount)} · {t(methodName(row.bankCode))} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
+                            {row.payerSeat>0 && <span>{t("Người")} {row.payerSeat} → {row.beneficiary} · </span>}{t("Đã thu")} {formatVnd(row.amount)} · {t(methodName(row.bankCode))} · {new Date(row.createdAt).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}
                         </div>)}
                         {order.discount > 0 && <div>{t("Giảm giá")} {order.voucherCode} · {formatVnd(order.discount)}</div>}
                         <ul className="mb-0">{order.items.map(item => <li key={item.id}>{item.quantity} × {item.menu.name}{item.note && <small className={item.note.startsWith('DỊ ỨNG:') ? 'd-block text-break alert alert-danger fw-bold p-2 my-1' : 'd-block text-break fw-bold'}>{item.note.replace(/^DỊ ỨNG:/, t('DỊ ỨNG') + ':')}</small>}</li>)}</ul>
@@ -565,10 +591,14 @@ const TableManagerPage = () => {
                                 <option value="CASH">{t("Tiền mặt")}</option><option value="BANK">{t("Chuyển khoản")}</option><option value="MOMO">MoMo</option>
                             </Form.Select>
                             <Form.Label htmlFor="payerNumber">{t('Người thanh toán')}</Form.Label>
-                            <Form.Select id="payerNumber" disabled={settling} value={payer} onChange={e => setPayer(Number(e.target.value))}>
+                            <Form.Select id="payerNumber" disabled={settling} value={payer} onChange={e => {setPayer(Number(e.target.value));selectSeat(Number(e.target.value));}}>
                                 <option value="0">{t('Trả chung')}</option>
-                                {Array.from({length:20}, (_,i) => <option key={i} value={i+1}>{t('Người')} {i+1}</option>)}
+                                {visit.ledger?.rows.map(r=><option key={r.seat} value={r.seat}>{seatLabel(r,locale==='vi')}</option>)}
                             </Form.Select>
+                            {payer>0 && <><Form.Label htmlFor="beneficiary">{locale==='vi'?'Thanh toán cho':'Paying for'}</Form.Label>
+                            <Form.Select id="beneficiary" value={beneficiary} onChange={e=>selectSeat(Number(e.target.value))}>
+                                {visit.ledger?.rows.map(r=><option key={r.seat} value={r.seat}>{seatLabel(r,locale==='vi')}</option>)}
+                            </Form.Select></>}
                             <Form.Label htmlFor="amountReceived" className="mt-2">{t("Số tiền nhận lần này (VND)")}</Form.Label>
                             <Form.Control id="amountReceived" type="number" min={1} max={due} disabled={settling}
                                 placeholder={t("Để trống để thu hết")} value={installment} onChange={e => setInstallment(e.target.value)} />

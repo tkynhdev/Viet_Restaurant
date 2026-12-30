@@ -146,6 +146,9 @@ model OrderItem {
 
 // 7. Payment
 model Payment {
+  payerSeat Int?
+  beneficiary Int?
+  collectionId String? @db.VarChar(36)
   cashierId Int?
   @@index([shiftId,status,cashierId])
   shiftId Int?
@@ -211,6 +214,8 @@ model TableVisit {
 }
 
 model TableGuestApproval {
+  nickname String? @db.VarChar(40)
+  seat Int?
   customerId Int?
   customer User? @relation(fields:[customerId],references:[id],onDelete:SetNull)
   id             Int        @id @default(autoincrement())

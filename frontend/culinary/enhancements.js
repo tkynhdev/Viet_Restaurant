@@ -7,6 +7,64 @@
     if(text)node.textContent=text
     return node
   }
+  const footer=document.querySelector('[data-site-footer]')
+  const email=window.Culinary.settings.email
+  const phone=window.Culinary.pro.branches[0]
+  const contact=(url,label)=>{
+    const link=el('a','',label)
+    link.href=url
+    return link
+  }
+  for(const field of document.querySelectorAll('.footer-email,[data-setting="email"]')){
+    field.replaceChildren(contact('mailto:'+email,email))
+    if(field.classList.contains('footer-email'))field.append(el('br',''),contact('tel:'+phone.phone,phone.displayPhone))
+  }
+  if(footer && (document.querySelector('.home-salon') || location.pathname.endsWith('/lien-he.html'))){
+    const section=el('section','wrap viet-location')
+    section.id='ban-do'
+    section.setAttribute('aria-labelledby','viet-location-title')
+    const info=el('div','viet-location-info')
+    const title=el('h2','',t('Ghé Viet Restaurant','Visit Viet Restaurant'))
+    title.id='viet-location-title'
+    const actions=el('div','inline-actions')
+    const route=contact('https://www.google.com/maps/dir/?api=1&destination=HUTECH+University+Saigon+Hi-Tech+Park+Campus',t('Chỉ đường ↗','Directions ↗'))
+    route.target='_blank'
+    route.rel='noopener noreferrer'
+    route.className='button button-wine'
+    const tour=contact('/tour-360',t('Tham quan 360°','360° tour'))
+    tour.className='text-link'
+    actions.append(route,tour)
+    info.append(el('p','eyebrow',t('Địa chỉ & bản đồ','Location & map')),title,
+      el('p','',t('HUTECH Khu Công nghệ cao, TP.HCM','HUTECH Saigon Hi-Tech Park Campus, HCMC')),
+      contact('tel:'+phone.phone,phone.displayPhone),contact('mailto:'+email,email),actions)
+    const host=el('div','viet-location-map')
+    const show=()=>{
+      const frame=el('iframe','')
+      frame.src='https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3918.4206639968345!2d106.78291407469842!3d10.855574757730994!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3175276e7ea103df%3A0xb6cf10bb7d719327!2sHUTECH%20University%20-%20Saigon%20Hi-Tech%20Park%20Campus!5e0!3m2!1sen!2s!4v1715423887500!5m2!1sen!2s'
+      frame.title=t('Bản đồ HUTECH Khu Công nghệ cao','HUTECH Saigon Hi-Tech Park map')
+      frame.loading='lazy'
+      frame.referrerPolicy='no-referrer-when-downgrade'
+      frame.allowFullscreen=true
+      host.replaceChildren(frame)
+    }
+    const renderMap=()=>{
+      if(window.Culinary.storage.get('external-map',false)){show();return}
+      const button=el('button','button button-gold',t('Hiện Google Maps','Show Google Maps'))
+      button.type='button'
+      button.onclick=show
+      host.replaceChildren(button)
+    }
+    document.addEventListener('map-preference',renderMap)
+    renderMap()
+    section.append(info,host)
+    footer.before(section)
+    if(document.querySelector('.home-salon')){
+      for(const link of document.querySelectorAll('a.branch-link,a[href="chi-nhanh.html"]')){
+        if(link.matches('.branch-link') || /bản đồ|map/i.test(link.textContent))link.href='#ban-do'
+      }
+    }
+    if(location.hash==='#ban-do')section.scrollIntoView()
+  }
   const tools=document.querySelector('.nav-tools')
   const member=Boolean(localStorage.getItem('token'))
   const box=el('details','viet-account')

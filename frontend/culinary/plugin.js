@@ -13,6 +13,8 @@ function replaceBlock(source, from, until, replacement) {
 
 function adapt(name, source) {
   switch (name) {
+    case 'pro':
+      return source.replaceAll(/phone: '\+8400000000[12]', displayPhone: '[^']+'/g, "phone: '+84967877911', displayPhone: '0967.877.911'")
     case 'cart-model':
       return replaceBlock(source, '  function options(', '  function selection(',
         "  function options() { return { sizes: ['regular'], extras: [] }; }\n").replace('}).slice(0, 40);','});')
@@ -25,7 +27,8 @@ function adapt(name, source) {
     case 'language':
       return source.replace('[param, saved, settings.defaultLanguage]', "[param, localStorage.getItem('restaurant-language'), saved, 'vi']")
     case 'site':
-      return source.replace('const mainLinks =', 'links.unshift(...window.Viet.links); const mainLinks =')
+      return source.replace("tr('Cho phép nhúng bản đồ OpenStreetMap')", "t('Cho phép nhúng Google Maps và OpenStreetMap','Allow embedded Google Maps and OpenStreetMap')")
+        .replace('const mainLinks =', 'links.unshift(...window.Viet.links); const mainLinks =')
         .replace('let cart = model.read(storage);', 'let cart = window.Viet.readCart(model);')
         .replace('cart = model.normalize(next);', 'cart = model.normalize(next); window.Viet.saveCart(cart);')
         .replace("if (event.key !== settings.storageNamespace + ':cart' && event.key !== null) return;", "if (event.key !== 'cart' && event.key !== null) return;")
@@ -84,14 +87,14 @@ const enhancements=readFileSync(new URL('./enhancements.js',import.meta.url),'ut
 const translations = JSON.parse(readFileSync(new URL('../src/dishes.json',import.meta.url),'utf8'))
 
 export function compileCulinary(name,api) {
-  let html=read(name), scripts=[]
+  let html=read(name).replaceAll('bonjour@culinarydelights.example','thinhdev6604@gmail.com').replace('>Email mẫu<','>Email<'), scripts=[]
   html=html.replace(/<script\s+src="([^"]+)"\s+defer><\/script>/g,(_,src)=>{scripts.push(src.split('?')[0]);return ''})
   if(!scripts.length)return {html,js:null}
   html=html.replace('</head>','<link rel="stylesheet" href="/culinary/storefront.css"></head>')
   const path='/culinary-runtime/'+assetName(name)+'.js'
   html=html.replace('</body>','<script src="'+path+'" defer></script></body>')
   // Keep the supplied template's script order and fetch offers only on the offers page.
-  const start="(async()=>{const api="+JSON.stringify(api)+"; const get=async endpoint=>{const r=await fetch(api+endpoint,{signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API '+r.status);return r.json()}; const menu=await get('/api/menu').catch(()=>null);window.vietData={menu,api,translations:"+JSON.stringify(translations)+"};\n"
+  const start="(async()=>{if(window.restaurantSettings)window.restaurantSettings.email='thinhdev6604@gmail.com';const api="+JSON.stringify(api)+"; const get=async endpoint=>{const r=await fetch(api+endpoint,{signal:AbortSignal.timeout(7000)});if(!r.ok)throw Error('API '+r.status);return r.json()}; const menu=await get('/api/menu').catch(()=>null);window.vietData={menu,api,translations:"+JSON.stringify(translations)+"};\n"
   const js=start+scripts.map(src=>{
     const name=src.split('/').at(-1).replace('.js','')
     return (name==='cart-model'?shared+'\n;'+voucherOptions+'\n;'+bridge+'\n;':'')+adapt(name,read(src))

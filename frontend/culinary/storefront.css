@@ -60,3 +60,12 @@
 .voucher-option .voucher-eligible { color: #236143; font-weight: 650; }
 .voucher-option .voucher-ineligible { color: #76574e; }
 .voucher-option button { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+
+.viet-location{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-items:center;gap:clamp(24px,5vw,80px);padding-block:clamp(36px,6vw,88px);border-top:1px solid #d7b681;scroll-margin-top:145px}
+.viet-location-info h2{font-size:clamp(2rem,3.8vw,3.8rem);line-height:1.08;color:#481824;margin:12px 0 20px}
+.viet-location-info>a{display:block;width:fit-content;max-width:100%;overflow-wrap:anywhere;padding:8px 0}
+.viet-location-info .inline-actions{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px;align-items:center}
+.viet-location-map{display:grid;place-items:center;min-width:0;overflow:hidden;border-radius:18px;height:clamp(310px,31vw,450px);background:linear-gradient(#2c151845,#2c151890),url('/images/restaurant/dining-room.webp') center/cover}
+.viet-location-map iframe{display:block;width:100%;height:100%;border:0;background:#fff}
+.footer-email a{color:inherit;overflow-wrap:anywhere}
+@media(max-width:760px){.viet-location{grid-template-columns:1fr}.viet-location-map{height:290px}.viet-location-info>a{min-height:44px}}

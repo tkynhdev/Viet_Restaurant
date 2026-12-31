@@ -106,6 +106,8 @@ const ProfilePage = () => {
         }
     }, [navigate]);
 
+    const invalidateHistory = useCallback(() => { ++historyRequest.current; }, []);
+
     useEffect(() => {
         let active = true;
         queueMicrotask(() => { if (active) void fetchData(); });
@@ -120,16 +122,30 @@ const ProfilePage = () => {
             socket.on('order_status_updated', handleUpdate);
             socket.on('reservation_status_updated', handleUpdate);
 
+            const refresh = () => { if (active && !document.hidden) void fetchData(); };
+            socket.on('connect', refresh);
+            let ticks = 0;
+            const fallback = setInterval(() => {
+                ticks++;
+                if (!socket.connected || ticks % 2 === 0) refresh();
+            }, 15000);
+            window.addEventListener('online', refresh);
+            document.addEventListener('visibilitychange', refresh);
             socket.connect();
             return () => {
                 active = false;
-                socket.disconnect();
+                invalidateHistory();
+                clearInterval(fallback);
+                window.removeEventListener('online', refresh);
+                document.removeEventListener('visibilitychange', refresh);
+                socket.off('connect', refresh);
                 socket.off('order_status_updated', handleUpdate);
                 socket.off('reservation_status_updated', handleUpdate);
+                socket.disconnect();
             };
         }
         return () => { active = false; };
-    }, [userId, fetchData]);
+    }, [userId, fetchData, invalidateHistory]);
 
     const retryVnpay = async order => {
         setWaitingVnpay(order.id);

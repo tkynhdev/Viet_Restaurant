@@ -500,19 +500,58 @@
   function track(form) {
     document.querySelector('[data-tracking-example]')?.remove()
     const status=get('tracking-status')
+    const message=get('tracking-message')
     const input=form.elements.reference
     input.placeholder='#123'
-    onSubmit(form,get('tracking-message'),async data=>{
+    let active=null, timer
+    const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang chế biến','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
+    const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chưa thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
+    status.setAttribute('aria-live','polite')
+    function schedule(lookup) {
+      if(active!==lookup) return
+      clearTimeout(timer)
+      timer=setTimeout(()=>{if(!document.hidden) void refresh(lookup);else schedule(lookup)},5000)
+    }
+    async function refresh(lookup) {
+      if(active!==lookup || lookup.busy)return
+      clearTimeout(timer)
+      lookup.busy=true
+      try {
+        const order=await api('orders/payment-status',{orderId:lookup.orderId,paymentToken:lookup.paymentToken})
+        if(active!==lookup)return
+        const label=['#'+order.id,stage[order.orderStatus]||order.orderStatus,payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
+        if(status.textContent!==label)status.textContent=label
+        status.hidden=false
+        message.textContent=''
+      } catch(error) {
+        if(active!==lookup)return
+        if([400,401,403,404].includes(error.status)){
+          active=null
+          status.hidden=true
+          message.textContent=error.message
+          return
+        }
+        message.textContent=t('Chưa cập nhật được trạng thái. Hệ thống sẽ tự thử lại.','Unable to refresh status. Retrying automatically.')
+      } finally {
+        lookup.busy=false
+        schedule(lookup)
+      }
+    }
+    onSubmit(form,message,async data=>{
+      clearTimeout(timer)
+      active=null
       status.hidden=true
-      const orderId=Number(data.get('reference').replace('#',''))
+      const orderId=Number(data.get('reference').trim().replace(/^#/,''))
+      if(!Number.isSafeInteger(orderId)||orderId<=0)throw Error(t('Mã đơn không hợp lệ.','Invalid order reference.'))
       const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
       if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
-      const order=await api('orders/payment-status',{orderId,paymentToken})
-      const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang chế biến','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
-      const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chưa thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
-      status.textContent=['#'+order.id,stage[order.orderStatus]||order.orderStatus,payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
-      status.hidden=false
+      active={orderId,paymentToken,busy:false}
+      await refresh(active)
     })
+    const resume=()=>{if(active&&!document.hidden)void refresh(active)}
+    window.addEventListener('online',resume)
+    window.addEventListener('pageshow',resume)
+    document.addEventListener('visibilitychange',resume)
     const id=new URL(location.href).searchParams.get('ma') || (!user && sessionStorage.getItem('viet-last-guest'))
     if(id){input.value=id;form.requestSubmit()}
   }

@@ -137,6 +137,7 @@ export default function TableOrderPage() {
         if (!token || !visitId || visitEnded) return;
         const controller = new AbortController();
         let requestNumber = 0;
+        let awaitingApproval = true;
         async function refresh() {
             const request = ++requestNumber;
             try {
@@ -144,6 +145,7 @@ export default function TableOrderPage() {
                     headers: { 'X-Table-Visit-Token': token }, signal: controller.signal, timeout: 12000
                 });
                 if (request !== requestNumber || controller.signal.aborted) return;
+                awaitingApproval = data.approval?.status !== 'APPROVED';
                 setSnapshot(data);
                 setSnapshotError(false);
             } catch (error) {
@@ -169,7 +171,7 @@ export default function TableOrderPage() {
         let ticks = 0;
         const fallback = setInterval(() => {
             ticks++;
-            if (!document.hidden && (!socket.connected || ticks % 12 === 0)) void refresh();
+            if (!document.hidden && (awaitingApproval || !socket.connected || ticks % 12 === 0)) void refresh();
         }, 5000);
         return () => {
             refreshSnapshot.current = null;

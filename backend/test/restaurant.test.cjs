@@ -26,6 +26,7 @@ async function startApi(t, payos=false) {
             cwd: path.join(__dirname, '..'),
             env: {
                 ...process.env, JWT_SECRET: secret, PORT: port, DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: 'test',
+                RELEASE_SHA: 'abcd'.repeat(10),
                 PAYOS_CLIENT_ID:payos?'local':'',PAYOS_API_KEY:payos?'local':'',PAYOS_CHECKSUM_KEY:payos?'local':'', GEMINI_CHAT_API_KEY: 'local-mock-key', GEMINI_FORECAST_API_KEY: '', GEMINI_API_KEY: '', PUBLIC_API_URL:'https://qa.example.invalid',
                 VNP_URL: 'https://example.invalid/pay', VNP_RETURN_URL: 'http://localhost:5173/payment-result'
             },
@@ -65,6 +66,11 @@ async function startApi(t, payos=false) {
 
 test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000 }, async t => {
     const { api, db, port, marker, password } = await startApi(t);
+    await t.test('77: expose only the baked revision without caching',async()=>{
+        const response=await fetch('http://127.0.0.1:'+port+'/version.txt');
+        assert.equal(response.headers.get('cache-control'),'no-store');
+        assert.equal(await response.text(),'abcd'.repeat(10));
+    });
     await t.test('74: public readiness is minimal and cannot be cached',async()=>{
         const response=await fetch('http://127.0.0.1:'+port+'/readyz');
         assert.equal(response.status,200);

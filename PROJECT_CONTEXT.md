@@ -588,3 +588,10 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - Bàn và thu ngân → Xem bàn → Xem mã QR. Khách chọn số người cả bàn, món và gửi. Yêu cầu chờ tối đa 15 phút. Nhân viên vào Đơn hàng đối chiếu mã trước khi duyệt. Chỉ lúc duyệt mới mở lượt và tạo đơn. Các yêu cầu đồng thời cần duyệt riêng.
 - Khởi động API vòng lặp cục bộ cổng 5000. Trong frontend build không đặt VITE_API_URL. Trong backend chạy node scripts/qr-lan.cjs <IPv4-WiFi> với thư mục frontend/dist mặc định hoặc truyền đường dẫn build làm đối số thứ hai. Phiên này dùng %LOCALAPPDATA%/VietRestaurant/QR76. Chạy Vite localhost 5173 với VITE_QR_PUBLIC_ORIGIN=http://<IPv4-WiFi>:5174 và VITE_API_PROXY_TARGET=http://127.0.0.1:5000. Khi IP đổi cần cập nhật và hiển thị lại mã. Chỉ dùng HTTP trên mạng thử nghiệm tin cậy.
 - Chrome 5 vai trò đạt trên DB tạm với npm run test:ui76 trong backend, TEST_DATABASE_URL trỏ tới restaurant_ci riêng, QR_TEST_HOST và QR_TEST_DIST chỉ định IPv4 và thư mục build. Đã kiểm tra 8 mã, màn hình 375px, từ chối, gửi lại, tải lại, duyệt và bếp. Chưa kiểm tra điện thoại thật qua router. Chưa push hoặc deploy.
+
+## Đợt 77 — Northflank
+
+- Push vào demo-northflank. GitHub Actions chạy backend với MySQL tạm và frontend. Chỉ commit còn ở đầu nhánh và đạt cả hai job mới được chuyển nhanh sang deploy-northflank. Không sửa trực tiếp nhánh phát hành.
+- Cả hai dịch vụ theo dõi deploy-northflank. Dockerfile nhận NF_GIT_SHA lúc build. Job verify đối chiếu /version.txt ở hai host, /readyz, menu, trang chủ và trang QR cùng JS. Hai lượt liên tiếp phải đạt. Không tạo giao dịch trong CI.
+- Nếu verify lỗi, kiểm tra SHA và log của từng service. Nếu cần quay lại, kiểm tra tương thích schema trước rồi revert commit lỗi bằng commit mới trên demo-northflank và theo dõi CI. Không reset Git hoặc tự hạ migration. Không tự rollback khi chưa xác minh dữ liệu.
+- Tài khoản khách demo đã khôi phục một lần. Không đưa mật khẩu hoặc cấu hình khôi phục vào bản triển khai tiếp theo.

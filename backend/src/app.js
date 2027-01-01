@@ -101,7 +101,7 @@ const health=require('./utils/systemHealth');
 // Outside customer rate limits, access logs and business metrics.
 app.get('/readyz', health.readiness(require('./db')));
 app.get('/version.txt', (_req,res) => {
-    const sha = process.env.NF_GIT_SHA || '';
+    const sha = process.env.RELEASE_SHA || process.env.NF_DEPLOYMENT_SHA || '';
     res.set('Cache-Control','no-store').type('text/plain').send(/^[a-f0-9]{40}$/.test(sha) ? sha : 'local');
 });
 const metrics=health.createMetrics();

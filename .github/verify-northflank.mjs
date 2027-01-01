@@ -14,7 +14,7 @@ async function read(url) {
 
 async function check() {
   const versions = await Promise.all([api, web].map(async base => {
-    const value = (await read(base + '/version.txt')).trim();
+    const value = (await read(base + '/version.txt?check=' + Date.now())).trim();
     return /^[0-9a-f]{40}$/.test(value) ? value : 'unknown';
   }));
   console.log('API / Web', ...versions);

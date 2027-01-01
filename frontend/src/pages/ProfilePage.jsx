@@ -124,9 +124,10 @@ const ProfilePage = () => {
         }
     }, [navigate]);
 
+    const invalidateHistory = useCallback(() => { ++historyRequest.current; }, []);
+
     useEffect(() => {
         let active = true;
-        const requests = historyRequest;
         queueMicrotask(() => { if (active) void fetchData(); });
 
         if (userId) {
@@ -140,25 +141,32 @@ const ProfilePage = () => {
             };
             socket.on('order_status_updated', handleUpdate);
             socket.on('reservation_status_updated', handleUpdate);
-            socket.on('connect', handleUpdate);
-            window.addEventListener('online', handleUpdate);
-            document.addEventListener('visibilitychange', handleUpdate);
-            const fallback = setInterval(() => { if (!socket.connected) handleUpdate(); }, 30000);
+
+            const refresh = () => { if (active && !document.hidden) void fetchData(); };
+            socket.on('connect', refresh);
+            let ticks = 0;
+            const fallback = setInterval(() => {
+                ticks++;
+                if (!socket.connected || ticks % 2 === 0) refresh();
+            }, 15000);
+            window.addEventListener('online', refresh);
+            document.addEventListener('visibilitychange', refresh);
             socket.connect();
             return () => {
                 active = false;
-                requests.current++;
+                invalidateHistory();
                 clearTimeout(timer);
                 clearInterval(fallback);
-                window.removeEventListener('online', handleUpdate);
-                document.removeEventListener('visibilitychange', handleUpdate);
-                socket.disconnect();
+                window.removeEventListener('online', refresh);
+                document.removeEventListener('visibilitychange', refresh);
+                socket.off('connect', refresh);
                 socket.off('order_status_updated', handleUpdate);
                 socket.off('reservation_status_updated', handleUpdate);
+                socket.disconnect();
             };
         }
         return () => { active = false; };
-    }, [userId, fetchData]);
+    }, [userId, fetchData, invalidateHistory]);
 
     const retryVnpay = async order => {
         setWaitingVnpay(order.id);

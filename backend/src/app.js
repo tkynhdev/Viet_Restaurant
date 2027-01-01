@@ -159,7 +159,7 @@ app.get('/api/admin/health',(req,res,next)=>{
 },require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
     const database=await health.probe(require('./db'));
     const local=production?null:require('./routes/backupRoutes').healthSnapshot(req);
-    res.json({release:'74',checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
+    res.json({release:'76',checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);

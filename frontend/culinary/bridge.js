@@ -557,51 +557,63 @@
   function track(form) {
     document.querySelector('[data-tracking-example]')?.remove()
     const status=get('tracking-status')
+    const message=get('tracking-message')
     const input=form.elements.reference
     input.placeholder='#123'
-    const message=get('tracking-message')
-    status.setAttribute('role','status')
+    let active=null, timer
     const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang nấu','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
     const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chờ thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
-    let selected, sequence=0, finished=false
-    async function refresh(manual=false){
-      if(!selected || finished)return
-      const request=++sequence
-      const orderId=selected
+    status.setAttribute('aria-live','polite')
+    function schedule(lookup) {
+      if(active!==lookup) return
+      clearTimeout(timer)
+      timer=setTimeout(()=>{if(!document.hidden) void refresh(lookup);else schedule(lookup)},5000)
+    }
+    async function refresh(lookup) {
+      if(active!==lookup || lookup.busy)return
+      clearTimeout(timer)
+      lookup.busy=true
       try {
-        const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
-        if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
-        const order=await api('orders/payment-status',{orderId,paymentToken})
-        if(request!==sequence || order.id!==orderId)return
-        const text=['#'+order.id,stage[order.orderStatus]||order.orderStatus,order.partiallyPaid?t('Đã thu một phần','Partially paid'):payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
-        if(!manual&&!status.hidden&&status.textContent!==text)window.Culinary.toast(text)
+        const order=await api('orders/payment-status',{orderId:lookup.orderId,paymentToken:lookup.paymentToken})
+        if(active!==lookup)return
+        const label=['#'+order.id,stage[order.orderStatus]||order.orderStatus,order.partiallyPaid?t('Đã thu một phần','Partially paid'):payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
+        if(!status.hidden && status.textContent!==label)window.Culinary.toast?.(label)
         status.dataset.stage=order.orderStatus
-        if(status.textContent!==text)status.textContent=text
+        if(order.orderStatus==='FAILED'||(order.orderStatus==='COMPLETED'&&order.paymentStatus==='PAID'))active=null
+        if(status.textContent!==label)status.textContent=label
         status.hidden=false
         message.textContent=''
-        finished=order.orderStatus==='FAILED'||(order.orderStatus==='COMPLETED'&&order.paymentStatus==='PAID')
-      }catch(error){
-        if(request!==sequence)return
+      } catch(error) {
+        if(active!==lookup)return
         if([400,401,403,404].includes(error.status)){
+          active=null
           status.hidden=true
-          selected=null
+          message.textContent=error.message
+          return
         }
-        if(manual)throw error
-        message.textContent=selected?t('Chưa cập nhật được. Đang thử lại…','Update failed. Retrying…'):error.message
+        message.textContent=t('Chưa cập nhật được trạng thái. Hệ thống sẽ tự thử lại.','Unable to refresh status. Retrying automatically.')
+      } finally {
+        lookup.busy=false
+        schedule(lookup)
       }
     }
-    input.addEventListener('input',()=>{sequence++;selected=null;status.hidden=true})
     onSubmit(form,message,async data=>{
+      clearTimeout(timer)
+      active=null
       status.hidden=true
-      finished=false
-      selected=Number(data.get('reference').trim().replace(/^#/,''))
-      if(!Number.isSafeInteger(selected)||selected<=0){
-        selected=null
-        throw Error(t('Mã đơn không hợp lệ.','Invalid order number.'))
-      }
-      await refresh(true)
+      const orderId=Number(data.get('reference').trim().replace(/^#/,''))
+      if(!Number.isSafeInteger(orderId)||orderId<=0)throw Error(t('Mã đơn không hợp lệ.','Invalid order reference.'))
+      const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
+      if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
+      active={orderId,paymentToken,busy:false}
+      await refresh(active)
     })
-    liveUpdates('order_status_updated',()=>refresh(),user?30000:10000)
+    const resume=()=>{if(active&&!document.hidden)void refresh(active)}
+    input.addEventListener('input',()=>{clearTimeout(timer);active=null;status.hidden=true})
+    if(user)liveUpdates('order_status_updated',resume,30000)
+    window.addEventListener('online',resume)
+    window.addEventListener('pageshow',resume)
+    document.addEventListener('visibilitychange',resume)
     const id=new URL(location.href).searchParams.get('ma') || (!user && sessionStorage.getItem('viet-last-guest'))
     if(id){input.value=id;form.requestSubmit()}
   }

@@ -1664,7 +1664,7 @@ test('66: five-role acceptance on the rehearsal dataset', {timeout:45000}, async
     const correction={visitId,paymentId:collected.orders[0].payments[0].id,seat:2,previous:1,reason:'Wrong seat'};
     await post(base+'/visit/members',correction,CASHIER,403);
     const health = await api('admin/health',200,ADMIN);
-    assert.equal(health.release,'76');
+    assert.equal(health.release,'77');
     assert.equal(health.database.ok,true);
     const beforeCorrection=await read(phone);
     assert.deepEqual(beforeCorrection.ledger.rows.slice(0,2).map(r=>r.target-r.paid),[20000,100000]);

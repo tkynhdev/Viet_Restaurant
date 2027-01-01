@@ -100,6 +100,10 @@ app.use((req, res, next) => {
 const health=require('./utils/systemHealth');
 // Outside customer rate limits, access logs and business metrics.
 app.get('/readyz', health.readiness(require('./db')));
+app.get('/version.txt', (_req,res) => {
+    const sha = process.env.NF_GIT_SHA || '';
+    res.set('Cache-Control','no-store').type('text/plain').send(/^[a-f0-9]{40}$/.test(sha) ? sha : 'local');
+});
 const metrics=health.createMetrics();
 app.use('/api',metrics.observe);
 app.use(cors({
@@ -159,7 +163,7 @@ app.get('/api/admin/health',(req,res,next)=>{
 },require('./middleware/authMiddleware').verifyAdmin,async(req,res)=>{
     const database=await health.probe(require('./db'));
     const local=production?null:require('./routes/backupRoutes').healthSnapshot(req);
-    res.json({release:'76',checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
+    res.json({release:'77',checkedAt:new Date(),uptime:Math.floor(process.uptime()),api:metrics.snapshot(),database,local});
 });
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);

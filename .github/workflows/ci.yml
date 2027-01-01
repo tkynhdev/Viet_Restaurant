@@ -61,3 +61,45 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  promote:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/demo-northflank' && github.repository == 'tkynhdev/Viet_Restaurant'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: northflank-promotion
+    outputs:
+      current: ${{ steps.publish.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote --exit-code origin refs/heads/demo-northflank | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by $head" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/deploy-northflank"
+          echo "current=true" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: promote
+    if: needs.promote.outputs.current == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    concurrency:
+      group: northflank-smoke
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node .github/verify-northflank.mjs "$GITHUB_SHA"

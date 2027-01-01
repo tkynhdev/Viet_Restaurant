@@ -1,6 +1,6 @@
 const ORDER_STAGE = {
-    PENDING: { label: 'Chờ xác nhận', tone: 'info', icon: null },
-    CONFIRMED: { label: 'Đã xác nhận', tone: 'info', icon: null },
+    PENDING: { label: 'Chờ xác nhận', tone: 'warning', icon: null },
+    CONFIRMED: { label: 'Đã xác nhận', tone: 'success', icon: null },
     COOKING: { label: 'Đang nấu', tone: 'primary', icon: 'flame' },
     COMPLETED: { label: 'Hoàn tất', tone: 'dark', icon: 'check-double' }
 };
@@ -47,7 +47,8 @@ export function summarizeOrderStatus(order) {
     }
 
     badges.push(ORDER_STAGE[orderStatus] || { label: orderStatus || 'Đang xử lý', tone: 'dark', icon: null });
-    badges.push(PAYMENT_STAGE[paymentStatus] || PAYMENT_STAGE.UNPAID);
+    const partial = paymentStatus === 'UNPAID' && order.payments?.some(p => p.status === 'TABLE_RECEIPT' && p.amount > 0);
+    badges.push(partial ? {label:'Đã thu một phần', tone:'warning', icon:null} : PAYMENT_STAGE[paymentStatus] || PAYMENT_STAGE.UNPAID);
 
     if (hasRefundRequired) {
         badges.push({ label: 'VNPAY cần đối soát hoàn tiền', tone: 'warning', icon: null });

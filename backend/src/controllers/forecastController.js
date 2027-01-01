@@ -1,6 +1,6 @@
 const prisma = require('../db');
 const { GoogleGenerativeAI } = require("@google/generative-ai");
-const { receiptEvents } = require('../utils/receipts');
+const { forecastEvents } = require('../utils/receipts');
 const businessDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' });
 
 const Joi = require('joi');
@@ -17,6 +17,8 @@ const forecastSchema = Joi.object({
 }).required();
 
 exports.getForecast = async (req, res) => {
+    const includeDemo = req.query.includeDemo === 'true';
+    const reply = result => res.json({ ...result, includeDemo });
     let fallback;
     // 1. CHUẨN BỊ DỮ LIỆU TỪ DB (30 ngày qua)
     const midnight = new Date(businessDate.format(new Date()) + 'T00:00:00+07:00');
@@ -26,7 +28,7 @@ exports.getForecast = async (req, res) => {
     const dailyStats = {};
 
     try {
-        const receipts = await prisma.$queryRaw`SELECT * FROM (${receiptEvents(range)}) receipts`;
+        const receipts = await prisma.$queryRaw(forecastEvents(range, includeDemo));
         const dates = new Map();
         for (const receipt of receipts) {
             const date = businessDate.format(receipt.receivedAt);
@@ -53,10 +55,10 @@ exports.getForecast = async (req, res) => {
             dataString += `[${date}]: ${d.revenue}đ. ${d.count} đơn thu đủ. Top: ${top}\n`;
         });
 
-        if (!dataString) return res.json({ message: 'Chưa đủ dữ liệu bán hàng để dự báo.' });
+        if (!dataString) return reply({ message: 'Chưa đủ dữ liệu bán hàng để dự báo.' });
 
         fallback = require('../utils/localForecast')(dailyStats, businessDate.format(midnight));
-        if (!genAI) return res.json(fallback);
+        if (!genAI) return reply(fallback);
 
         // 2. CẤU HÌNH AI (Theo phong cách aiController của bạn)
         const systemInstruction = `
@@ -90,12 +92,12 @@ exports.getForecast = async (req, res) => {
 
         const result = await model.generateContent(prompt, { timeout: 25000 });
         const { value, error } = forecastSchema.validate(JSON.parse(result.response.text()), { convert: false });
-        if (error) return res.json(fallback);
-        return res.json({ ...value, source: 'gemini' });
+        if (error) return reply(fallback);
+        return reply({ ...value, source: 'gemini' });
     } catch (err) {
         console.warn('Forecast unavailable:', err.name, err.status ?? '');
-        if (fallback) return res.json(fallback);
-        if (err.status === 429) return res.json({ message: 'Đã đạt giới hạn Gemini. Vui lòng thử lại sau.' });
-        res.json({ message: 'Tạm thời chưa lấy được dự báo. Vui lòng thử lại sau.' });
+        if (fallback) return reply(fallback);
+        if (err.status === 429) return reply({ message: 'Đã đạt giới hạn Gemini. Vui lòng thử lại sau.' });
+        reply({ message: 'Tạm thời chưa lấy được dự báo. Vui lòng thử lại sau.' });
     }
 };

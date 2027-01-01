@@ -37,6 +37,13 @@ function adapt(name, source) {
         .replaceAll('images/${escape(item.photo)}','${escape(window.Viet.photo(item.photo))}')
     case 'menu':
       return source.replaceAll('images/${escape(photo)}','${escape(window.Viet.photo(photo))}')
+        .replace('const menuItems = items.filter', 'let menuItems = items.filter')
+        .replace('function select(group) {', "document.addEventListener('viet:menu',()=>{menuItems=items.filter(item=>!onPickup||item.pickup); render()}); function select(group) {")
+        .replace('function updatePrice() {', `form.dataset.liveDish=item.id;
+          function updatePrice() {
+            const unavailable=!model.food(item.id);
+            for(const button of document.querySelectorAll('button[type="submit"]')) if(button.form===form) button.disabled=unavailable;
+            if(unavailable){price.textContent=t('Hết món','Sold out'); return;}`)
         .replace('<div class="product-end">','${window.Viet.modelButton(item)}<div class="product-end">')
         .replace('<h1 id="dish-detail-title">${dishName(item)}</h1>', '$&${window.Viet.modelButton(item)}')
     case 'reservation':
@@ -77,12 +84,14 @@ const shared = readFileSync(new URL('./cart-state.js',import.meta.url),'utf8').r
   '\nwindow.VietCartState={validBookingPhone,savedBookingCode,readCart,normalizeCart,partsOf,orderNote,fromTemplate,toTemplate,uuidV4,reconcileMenu};\n'
 const voucherOptions = readFileSync(new URL('./voucher-options.js', import.meta.url), 'utf8').replace(/^export /gm, '') +
   '\nwindow.VietVoucherOptions={publicVoucherPreview,voucherTerms,voucherNotice};\n'
+const socketPath = fileURLToPath(new URL('../node_modules/socket.io-client/dist/socket.io.esm.min.js', import.meta.url))
 const bridge = readFileSync(new URL('./bridge.js',import.meta.url),'utf8')
 function serveViewer(res){
   res.setHeader('Content-Type','text/javascript; charset=utf-8')
   res.end(readFileSync(viewerPath))
 }
 const viewerPath=fileURLToPath(new URL('../node_modules/@google/model-viewer/dist/model-viewer.min.js',import.meta.url))
+const catalogSync=readFileSync(new URL('./catalog-sync.js',import.meta.url),'utf8')
 const enhancements=readFileSync(new URL('./enhancements.js',import.meta.url),'utf8')
 const translations = JSON.parse(readFileSync(new URL('../src/dishes.json',import.meta.url),'utf8'))
 
@@ -98,7 +107,7 @@ export function compileCulinary(name,api) {
   const js=start+scripts.map(src=>{
     const name=src.split('/').at(-1).replace('.js','')
     return (name==='cart-model'?shared+'\n;'+voucherOptions+'\n;'+bridge+'\n;':'')+adapt(name,read(src))
-  }).join('\n;\n')+'\n;'+enhancements+"\n})().catch(error=>{console.error('Culinary initialization',error);const p=document.createElement('p');p.setAttribute('role','alert');p.textContent='Không tải được trang. Vui lòng tải lại.';document.body.prepend(p)})"
+  }).join('\n;\n')+'\n;'+enhancements+'\n;'+catalogSync+"\n})().catch(error=>{console.error('Culinary initialization',error);const p=document.createElement('p');p.setAttribute('role','alert');p.textContent='Không tải được trang. Vui lòng tải lại.';document.body.prepend(p)})"
   return {html,js,path}
 }
 
@@ -113,6 +122,10 @@ export function culinaryPreview(api) {
       if(!enabled)return
       server.middlewares.use((req,res,next)=>{
         const url=req.url.split('?')[0]
+        if(url==='/culinary/socket.js'){
+          res.setHeader('Content-Type','text/javascript; charset=utf-8')
+          return res.end(readFileSync(socketPath))
+        }
         if(url==='/culinary/viewer.js')return serveViewer(res)
         const name=url==='/'?'index.html':url.slice(1)
         const files=readdirSync(dir).filter(n=>n.endsWith('.html'))
@@ -142,6 +155,7 @@ export function culinaryPreview(api) {
       mkdirSync(join(out,'culinary'),{recursive:true})
       copyFileSync(fileURLToPath(new URL('./account.css',import.meta.url)),join(out,'culinary','account.css'))
       mkdirSync(join(out,'culinary-runtime'),{recursive:true})
+      copyFileSync(socketPath,join(out,'culinary','socket.js'))
       copyFileSync(viewerPath,join(out,'culinary','viewer.js'))
       copyFileSync(fileURLToPath(new URL('./storefront.css',import.meta.url)),join(out,'culinary','storefront.css'))
       for(const name of readdirSync(dir).filter(n=>n.endsWith('.html'))){

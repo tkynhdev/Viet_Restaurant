@@ -19,7 +19,7 @@ async function lockTable(tx, id) {
 
 const activeVisit = (tx, tableId) => tx.tableVisit.findFirst({ where: { tableId, closedAt: null } });
 
-async function openVisit(tx, tableId, reservationId = null, guestCount = 1) {
+async function openVisit(tx, tableId, reservationId = null, guestCount = 1, fromQr = false) {
     if (!Number.isSafeInteger(guestCount) || guestCount < 1) throw new OrderError(400, 'Số khách phải là số nguyên dương.');
     const table = await tx.table.findUniqueOrThrow({where:{id:tableId}, select:{capacity:true}});
     if (guestCount > table.capacity) throw new OrderError(409, 'Số khách vượt sức chứa của bàn.');
@@ -36,7 +36,13 @@ async function openVisit(tx, tableId, reservationId = null, guestCount = 1) {
         if (reserved) throw new OrderError(409, 'Bàn có lịch trong 90 phút tới. Chọn bàn khác hoặc đón khách từ lịch đặt.');
     }
     await tx.table.update({ where: { id: tableId }, data: { status: 'OCCUPIED' } });
-    return tx.tableVisit.create({ data: { tableId, guestCount } });
+    const visit=await tx.tableVisit.create({ data: { tableId, guestCount } });
+    // Attach the other waiting devices to this visit, never auto-approve them.
+    await tx.tableGuestApproval.updateMany({
+        where:{openingTableId:tableId,visitId:null,status:'PENDING',openingUntil:{gt:new Date()}},
+        data:fromQr?{visitId:visit.id}:{status:'REJECTED'}
+    });
+    return visit;
 }
 
 async function noPendingPayos(tx, visitId) {
@@ -47,7 +53,7 @@ async function noPendingPayos(tx, visitId) {
 async function checkPendingApprovals(tx, visitId) {
     await noPendingPayos(tx, visitId);
     const pending = await tx.tableGuestApproval.findMany({
-        where: { visitId, status: 'PENDING' }, select: { items: true }
+        where: { visitId, status: 'PENDING', OR:[{openingUntil:null},{openingUntil:{gt:new Date()}}] }, select: { items: true }
     });
     if (pending.some(row => row.items.length)) throw new OrderError(409, 'Hãy duyệt hoặc từ chối đơn QR đang chờ trước khi trả, đổi hoặc gộp bàn.');
 }

@@ -42,3 +42,9 @@ test('maps booking statuses cleanly with fallback', () => {
     assert.deepEqual(summarizeBookingStatus('NO_SHOW'), { label: 'Không đến', tone: 'danger' });
     assert.deepEqual(summarizeBookingStatus('UNKNOWN'), { label: 'UNKNOWN', tone: 'dark' });
 });
+
+test('a partial table receipt does not look unpaid or settled', () => {
+    const status = summarizeOrderStatus({orderStatus:'CONFIRMED',paymentStatus:'UNPAID',
+        payments:[{status:'TABLE_RECEIPT',amount:30000}]});
+    assert.deepEqual(status.map(b=>b.label),['Đã xác nhận','Đã thu một phần']);
+});

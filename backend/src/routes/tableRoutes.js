@@ -38,8 +38,10 @@ router.post('/:id/visit/payos', verifyOperations, cashierOnly, queueLimit, visit
 router.post('/:id/visit/payos/:code/check', verifyOperations, cashierOnly, queueLimit, visits.payos.check);
 router.post('/:id/visit/payos/:code/cancel', verifyOperations, cashierOnly, queueLimit, visits.payos.cancel);
 router.post('/:id/visit/checkout', verifyOperations, cashierOnly, visits.checkout);
-router.get('/qr-approvals', verifyOperations, cashierOnly, queueLimit, visits.pendingApprovals);
-router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, cashierOnly, visits.decideApproval);
+router.get('/qr-approvals', verifyOperations, queueLimit, visits.pendingApprovals);
+router.patch('/:id/visit/qr-approvals/:approvalId', verifyOperations, visits.decideApproval);
+router.post('/:id/qr/:code/opening', guestLimit(12), optionalVerifyToken, visits.requestOpening);
+router.get('/:id/qr/:code/opening', guestLimit(240), visits.openingStatus);
 router.post('/:id/qr/:code/join', guestLimit(20), visits.join);
 router.post('/:id/qr/:code/visits/:visitId/participate', guestLimit(20), visits.participate);
 router.post('/:id/qr/:code/visits/:visitId/split', guestLimit(30), visits.shareSplit);

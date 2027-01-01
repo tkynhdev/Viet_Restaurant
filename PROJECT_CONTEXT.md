@@ -581,3 +581,10 @@ Chuẩn bị dữ liệu demo local, hai bàn trống, một món còn bán và 
 - 69D đồng bộ lịch qua socket, bổ sung làm mới sau 30 giây và khi quay lại tab.
 - 69E tìm nguyên liệu khi sửa công thức hoặc sơ chế. Mỗi trang 25 kết quả cộng các dòng đang chọn. Chỉ lấy các lô khả dụng của nhóm đó.
 - Backend 65/65 gồm kiểm tra POS cũ, cập nhật số khách từ dữ liệu cũ và đọc lại XLSX. Frontend 26/26, lint và build đạt. Chrome 5 vai trò đạt, tạo lịch mới và đón lịch mẫu, tăng giảm khách, kiểm tra giá vốn khi tìm kiếm, doanh thu 150.000, lệch ca 0, 15 điểm, còn 700 g. Đã dọn DB kiểm thử. Web và menu 5173, 5166 phản hồi 200. Không cần migration mới. Tồn 46A/B, 47, TensorFlow 531,5 kB, Docker, sao lưu ngoài máy, cloud và 4G.
+
+## Đợt 76 — QR khi bàn trống, chỉ thử local
+
+- Migration 20270101100000_qr_opening đã áp dụng trên bản sao restaurant_local75_1548. Không ghi vào restaurant_db. Giữ nguyên mã bàn.
+- Bàn và thu ngân → Xem bàn → Xem mã QR. Khách chọn số người cả bàn, món và gửi. Yêu cầu chờ tối đa 15 phút. Nhân viên vào Đơn hàng đối chiếu mã trước khi duyệt. Chỉ lúc duyệt mới mở lượt và tạo đơn. Các yêu cầu đồng thời cần duyệt riêng.
+- Khởi động API vòng lặp cục bộ cổng 5000. Trong frontend build không đặt VITE_API_URL. Trong backend chạy node scripts/qr-lan.cjs <IPv4-WiFi> với thư mục frontend/dist mặc định hoặc truyền đường dẫn build làm đối số thứ hai. Phiên này dùng %LOCALAPPDATA%/VietRestaurant/QR76. Chạy Vite localhost 5173 với VITE_QR_PUBLIC_ORIGIN=http://<IPv4-WiFi>:5174 và VITE_API_PROXY_TARGET=http://127.0.0.1:5000. Khi IP đổi cần cập nhật và hiển thị lại mã. Chỉ dùng HTTP trên mạng thử nghiệm tin cậy.
+- Chrome 5 vai trò đạt trên DB tạm với npm run test:ui76 trong backend, TEST_DATABASE_URL trỏ tới restaurant_ci riêng, QR_TEST_HOST và QR_TEST_DIST chỉ định IPv4 và thư mục build. Đã kiểm tra 8 mã, màn hình 375px, từ chối, gửi lại, tải lại, duyệt và bếp. Chưa kiểm tra điện thoại thật qua router. Chưa push hoặc deploy.

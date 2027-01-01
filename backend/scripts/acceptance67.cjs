@@ -42,7 +42,7 @@ async function main(){
             {...process.env,DEMO_67:'1',VITE_API_PROXY_TARGET:'http://127.0.0.1:5067',VITE_QR_AUTO_LAN:'false',VITE_QR_PUBLIC_ORIGIN:base},'5167');
         browser=await chromium.launch({channel:'chrome',headless:true});
         await Promise.all(Object.entries(accounts).map(async([role,account])=>{
-            const p=pages[role]=await browser.newPage({viewport:{width:role==='CUSTOMER'?390:1366,height:850}});
+            const p=pages[role]=await (await browser.newContext({viewport:{width:role==='CUSTOMER'?390:1366,height:850}})).newPage();
             p.setDefaultTimeout(11000);
             p.setDefaultNavigationTimeout(45000);
             p.on('pageerror',e=>errors.push(role+' '+e.name+': '+e.message.slice(0,80)));
@@ -56,7 +56,17 @@ async function main(){
             await p.locator(role==='CUSTOMER'?'h1':role==='CHEF'?'.kitchen-layout':'.admin-top15').first().waitFor({state:'attached'});
         }));
         console.log('5 UI logins OK');
-        await workflow(browser,accounts.ADMIN);
+        if (process.argv.includes('--opening-only')) {
+            await require('./opening76.cjs')({browser,pages,base,db,go,btn,see});
+        } else if (process.argv.includes('--sync-only')) {
+            await require('./sync75.cjs')({pages,base,go,db,accounts});
+        } else {
+            await workflow(browser,accounts.ADMIN,db);
+            if(process.argv.includes('--opening')){
+                await require('./opening76.cjs')({browser,pages,base,db,go,btn,see});
+            }
+            if (process.argv.includes('--sync')) await require('./sync75.cjs')({pages,base,go,db,accounts});
+        }
         assert.deepEqual(errors,[]);
         console.log('UI PASS');
     }catch(err){
@@ -80,7 +90,7 @@ const see=(p,text)=>p.getByText(text,{exact:typeof text==='string'}).first().wai
 const modal=p=>p.locator('.modal.show');
 let current;
 function step(p){current=Object.keys(pages).find(k=>pages[k]===p);}
-async function workflow(browser,account){
+async function workflow(browser,account,db){
     const {ADMIN:a,STAFF:s,CUSTOMER:u,CHEF:k,CASHIER:c}=pages;
     step(a);
     await go(a,'/admin/inventory');
@@ -131,17 +141,16 @@ async function workflow(browser,account){
     await u.locator('#booking-form button[type=submit]').click();
     await see(u.locator('#booking-result'),/chờ nhà hàng duyệt/);
     await u.locator('#booking-lookup button[type=submit]').click();
-    await see(u.locator('#lookup-result'),/PENDING/);
+    await see(u.locator('#lookup-result'),/Chờ duyệt/);
     step(s);
     await see(s,'Mai Anh');
     const target=s.locator('tr').filter({hasText:immediate?'Mai Anh':'Khách demo 66'});
     await click(target,'Duyệt');
     await btn(target,'Chọn bàn').waitFor();
     await see(target,/Sắp đến giờ|Quá giờ hẹn/);
-    if(immediate){
-        await u.locator('#booking-lookup button[type=submit]').click();
-        await see(u.locator('#lookup-result'),/CONFIRMED/);
-    }
+    if(!immediate) await click(s.locator('tr').filter({hasText:'Mai Anh'}),'Duyệt');
+    await see(u.locator('#lookup-result'),/Đã xác nhận/);
+    console.log('75 booking approval to customer without manual lookup OK');
     console.log('Booking created via Culinary, live booking used:',immediate);
     await click(target,'Chọn bàn');
     await s.locator('#slot-table option').nth(1).waitFor({state:'attached'});
@@ -172,6 +181,16 @@ async function workflow(browser,account){
         await click(u,'Thêm Phở bò');
         await see(u.locator('.qr-total'),/75[., ]000/);
         await click(u,'Gửi món');
+    }
+    if(process.argv.includes('--sync')){
+        const meat=await db.ingredient.findFirstOrThrow({where:{name:'Thịt bò'}});
+        await db.ingredient.update({where:{id:meat.id},data:{stock:0}});
+        await u.evaluate(()=>window.dispatchEvent(new Event('online')));
+        await btn(u,'Thêm Phở bò').waitFor({state:'hidden'});
+        await db.ingredient.update({where:{id:meat.id},data:{stock:1000}});
+        await u.evaluate(()=>window.dispatchEvent(new Event('online')));
+        await btn(u,'Thêm Phở bò').waitFor();
+        console.log('75 QR sold out and restock OK');
     }
     await order();
     await see(u,'Chờ duyệt');
@@ -243,12 +262,19 @@ async function workflow(browser,account){
     await companion.locator('#qr-panel-orders details[open]').waitFor({state:'hidden'});
     await companion.close();
     assert.equal(await k.locator('.kitchen-ticket').filter({hasText:'Phở bò'}).count(),2);
+    const liveProfile=await u.context().newPage();
+    await liveProfile.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
+    await go(liveProfile,'/profile');
+    liveProfile.setDefaultTimeout(11000);
+    await liveProfile.locator('tbody tr').filter({hasText:'Phở bò'}).nth(1).waitFor();
     for(let i=0;i<2;i++){
         await btn(k,'Bắt đầu nấu').first().click();
         await click(k,'Hoàn tất');
         await btn(k,'Hoàn tất').waitFor({state:'hidden'});
     }
     await see(k,'Chưa có đơn cần nấu');
+    await liveProfile.locator('tbody tr').filter({hasText:'Hoàn tất'}).nth(1).waitFor();
+    console.log('75 kitchen to live customer profile OK');
     step(u);
     await u.locator('#qr-tab-orders').click();
     await see(u.locator('#qr-panel-orders dd'),/150[., ]000/);
@@ -289,6 +315,7 @@ async function workflow(browser,account){
     await click(c,'Ghi nhận thu một phần');
     await click(c,'Xác nhận thu tiền');
     await see(modal(c),'Người 2');
+    await see(liveProfile.locator('tbody'),'Đã thu một phần');
     await see(u.locator('#qr-panel-orders'),'Người 2');
     await see(modal(c),/120[., ]000/);
     step(u);
@@ -300,6 +327,9 @@ async function workflow(browser,account){
     await click(c,'Xác nhận thu tiền');
     await btn(c,'In hóa đơn').waitFor();
     await see(modal(c),'Hóa đơn đã chốt');
+    await liveProfile.getByText('Hoàn tất · Đã thanh toán',{exact:true}).nth(1).waitFor();
+    await liveProfile.close();
+    console.log('75 cashier to live customer profile OK');
     assert.match(await modal(c).innerText(),/Còn phải thu\s*0/);
     await modal(c).locator('.btn-close').click();
     await btn(c,'Xem bàn').waitFor();

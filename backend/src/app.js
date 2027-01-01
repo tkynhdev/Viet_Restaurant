@@ -58,7 +58,7 @@ const limiter = rateLimit({
         if (req.method !== 'GET') return false;
         if (['/tables/service-requests', '/tables/qr-approvals'].includes(req.path)) return true;
         // Valid QR reads have a separate limit per table or visit.
-        const qr = req.path.match(/^\/tables\/(\d+)\/qr\/([a-f0-9]{64})(?:\/visits\/[^/]+\/orders)?$/);
+        const qr = req.path.match(/^\/tables\/(\d+)\/qr\/([a-f0-9]{64})(?:\/visits\/[^/]+\/orders|\/opening)?$/);
         return Boolean(qr && validTableCode(Number(qr[1]), qr[2]));
     },
     message: { message: 'Quá nhiều yêu cầu. Vui lòng thử lại sau.' },

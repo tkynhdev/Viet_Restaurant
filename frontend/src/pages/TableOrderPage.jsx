@@ -16,8 +16,16 @@ import { payableLines } from '../utils/splitBill';
 import { formatVnd } from '../utils/tableOrder';
 import { FALLBACK_FOOD_IMAGE, handleImageError } from '../utils/imageFallback';
 
+function refreshedMenu(previous, data, endpoint) {
+    if (previous?.endpoint !== endpoint || previous.visitId !== data.visitId) return previous;
+    const available = new Set(data.menu.map(item => item.id));
+    const removed = previous.menu.filter(item => !available.has(item.id))
+        .map(item => ({ ...item, soldOut: true }));
+    return { ...data, endpoint, menu: [...data.menu, ...removed] };
+}
+
 const orderLabels = {
-    PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', COOKING: 'Đang chế biến',
+    PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', COOKING: 'Đang nấu',
     COMPLETED: 'Đã hoàn tất', FAILED: 'Đã hủy'
 };
 const serviceLabels = { SERVICE: 'Gọi nhân viên', PAYMENT: 'Yêu cầu thanh toán' };
@@ -29,6 +37,9 @@ export default function TableOrderPage() {
     const endpoint = apiOrigin + '/api/tables/' + id + '/qr/' + code;
     const apiBase = new URL('/', new URL(endpoint, window.location.href));
     const [guestSession, setGuestSession] = useState(null);
+    const openingKey='qr-opening:'+endpoint;
+    const [opening,setOpening]=useState(null);
+    const [guests,setGuests]=useState('1');
     const [nickname,setNickname]=useState('');
     const [activeTab, setActiveTab] = useState('menu');
 
@@ -86,6 +97,11 @@ export default function TableOrderPage() {
         const controller = new AbortController();
         let retry;
         let waiting = true;
+        let initialized=false;
+        try {
+            const saved=JSON.parse(sessionStorage.getItem(openingKey));
+            setOpening(saved?.ticket && saved?.body ? saved : null);
+        } catch { setOpening(null); }
         let inFlight = false;
         const resume = () => {
             if (!waiting || inFlight || controller.signal.aborted) return;
@@ -96,8 +112,14 @@ export default function TableOrderPage() {
             inFlight = true;
             return axios.get(endpoint, { signal: controller.signal, timeout: 12000 }).then(({ data }) => {
                 if (controller.signal.aborted) return;
-                waiting = !data.visitId;
-                if (waiting) retry = setTimeout(resume, 5000);
+                waiting = !data.visitId && !sessionStorage.getItem(openingKey);
+                if (waiting) retry = setTimeout(resume, 8000);
+                if(initialized){
+                    if(!sending.current && !sessionStorage.getItem(openingKey))
+                        setMenu(previous=>data.visitId ? {...data,endpoint} : refreshedMenu(previous,data,endpoint));
+                    return;
+                }
+                initialized=true;
                 const draft = data.visitId && sessionStorage.getItem('table-order:' + id + ':' + data.visitId);
                 const saved = data.visitId && sessionStorage.getItem('qr-cart:' + id + ':' + data.visitId);
                 const {items,previous,uncertain}=restoreTableCart(draft,saved,data.visitId);
@@ -131,7 +153,86 @@ export default function TableOrderPage() {
             clearTimeout(retry);
             controller.abort();
         };
-    }, [endpoint, id]);
+    }, [endpoint, id, openingKey]);
+
+    useEffect(()=>{
+        if(!opening || !menu || menu.endpoint!==endpoint)return;
+        const controller=new AbortController();
+        const {signal}=controller;
+        let running=false;
+        const poll=async()=>{
+            if(running || document.hidden || !navigator.onLine)return;
+            running=true;
+            try{
+                const {data}=await axios.get(endpoint+'/opening',{signal,timeout:8000,
+                    headers:{'X-Table-Visit-Token':opening.ticket}});
+                if(signal.aborted)return;
+                if(data.status==='PENDING'){
+                    if(!opening.id){
+                        const saved={...opening,id:data.id};
+                        sessionStorage.setItem(openingKey,JSON.stringify(saved));
+                        setOpening(saved);
+                    }
+                    return;
+                }
+                const current=(await axios.get(endpoint,{signal,timeout:8000})).data;
+                if(signal.aborted)return;
+                if(data.status==='APPROVED' && data.visitId===current.visitId){
+                    const key='table-device:'+endpoint+':'+data.visitId;
+                    localStorage.setItem(key,data.token);
+                    setGuestSession({key,token:data.token});
+                    setActiveTab('orders');
+                    setMessage(t('Nhân viên đã duyệt. Bếp đã nhận đơn.'));
+                }else{
+                    setMessage(t(data.status==='EXPIRED'?'Yêu cầu đã hết hạn. Vui lòng chọn lại món.':'Yêu cầu không còn hiệu lực. Vui lòng liên hệ nhân viên.'));
+                }
+                sessionStorage.removeItem(openingKey);
+                setOpening(null);
+                setMenu({...current,endpoint});
+                setQuantities({});setNotes({});setChoices({});setCartOnly(false);
+            }catch(error){
+                if(!signal.aborted && error.response?.status===404){
+                    sessionStorage.removeItem(openingKey);
+                    setOpening(null);
+                    setMessage(t('Không tìm thấy yêu cầu. Vui lòng kiểm tra với nhân viên.'));
+                }
+            }finally{running=false;}
+        };
+        void poll();
+        const interval=setInterval(poll,4000);
+        window.addEventListener('online',poll);
+        document.addEventListener('visibilitychange',poll);
+        return ()=>{controller.abort();clearInterval(interval);window.removeEventListener('online',poll);document.removeEventListener('visibilitychange',poll);};
+    },[opening,menu,endpoint,openingKey]);
+
+    useEffect(() => {
+        if (!visitId || visitEnded || busy || pending) return;
+        const controller = new AbortController();
+        let loading = false;
+        async function refreshMenu() {
+            if (loading || document.hidden || !navigator.onLine || sending.current) return;
+            loading = true;
+            try {
+                const { data } = await axios.get(endpoint, { signal: controller.signal, timeout: 12000 });
+                if (controller.signal.aborted || sending.current) return;
+                if (data.visitId !== visitId) setVisitEnded(true);
+                else setMenu(previous => refreshedMenu(previous, data, endpoint));
+            } catch {
+                // Keep the cart and retry on the next tick. Server rechecks stock at submission.
+            } finally {
+                loading = false;
+            }
+        }
+        const timer = setInterval(refreshMenu, 60000);
+        window.addEventListener('online', refreshMenu);
+        document.addEventListener('visibilitychange', refreshMenu);
+        return () => {
+            controller.abort();
+            clearInterval(timer);
+            window.removeEventListener('online', refreshMenu);
+            document.removeEventListener('visibilitychange', refreshMenu);
+        };
+    }, [endpoint, visitId, visitEnded, busy, pending]);
 
     useEffect(() => {
         if (!token || !visitId || visitEnded) return;
@@ -158,7 +259,7 @@ export default function TableOrderPage() {
             }
         }
         refreshSnapshot.current = refresh;
-        const socket = io(apiOrigin || location.origin, { auth: { visitId, visitToken: token } });
+        const socket = io(apiOrigin || location.origin, { autoConnect: !document.querySelector('meta[name=qr-lan]'), auth: { visitId, visitToken: token } });
         window.addEventListener('online', refresh);
         socket.on('connect', refresh);
         socket.on('visit_updated', refresh);
@@ -243,6 +344,7 @@ export default function TableOrderPage() {
         return [allergy && 'DỊ ỨNG: ' + allergy, choice?.large && 'Size L', topping?.name,
             notes[item.id]?.trim()].filter(Boolean).join(' · ').length > 160;
     }
+    const soldOutSelection = !pending && menu?.menu.some(item => item.soldOut && quantities[item.id] > 0);
     const invalidNote = !pending && menu?.menu.some(item => quantities[item.id] > 0 && noteTooLong(item));
     const cartItems = (menu?.menu ?? []).filter(item => quantities[item.id] > 0)
         .map(item => ({ id: item.id, quantity: quantities[item.id], choices: choices[item.id], note: notes[item.id]?.trim() || undefined }));
@@ -256,14 +358,44 @@ export default function TableOrderPage() {
     }, [menu, endpoint, id, visitId, visitEnded, quantities, notes, choices]);
     const total = (menu?.menu ?? []).reduce((sum, item) => sum + unitPrice(item) * (quantities[item.id] || 0), 0);
 
+    async function requestOpening(){
+        if(sending.current || opening || !menu || !cartItems.length || soldOutSelection || invalidNote)return;
+        const body={guestCount:Number(guests),nickname,cartItems,expectedTotal:total};
+        const saved={ticket:uuid(),body,lines:cartItems.map(item=>menu.menu.find(m=>m.id===item.id).name+' × '+item.quantity)};
+        sending.current=true;
+        setBusy(true);
+        setMessage('');
+        try{
+            sessionStorage.setItem(openingKey,JSON.stringify(saved));
+            const accountToken=localStorage.getItem('token');
+            const {data}=await axios.post(endpoint+'/opening',body,{timeout:12000,headers:{
+                'X-Table-Visit-Token':saved.ticket,...(accountToken&&{Authorization:'Bearer '+accountToken})
+            }});
+            saved.id=data.id;
+            sessionStorage.setItem(openingKey,JSON.stringify(saved));
+            setOpening(saved);
+        }catch(error){
+            if(!error.response || error.response.status>=500){
+                setOpening(saved);
+                setMessage(t('Đang kiểm tra yêu cầu vừa gửi…'));
+            }else{
+                sessionStorage.removeItem(openingKey);
+                setMessage(t(error.response.data.message));
+                const fresh=await axios.get(endpoint,{timeout:8000}).catch(()=>null);
+                if(fresh)setMenu(previous=>fresh.data.visitId?{...fresh.data,endpoint}:refreshedMenu(previous,fresh.data,endpoint));
+            }
+        }finally{sending.current=false;setBusy(false);}
+    }
+
     async function send(event) {
         event.preventDefault();
-        if (invalidNote || requestBusy || sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
+        if(!visitId)return requestOpening();
+        if (soldOutSelection || invalidNote || requestBusy || sending.current || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && cartItems.length === 0)) return;
         sending.current = true;
         setBusy(true);
         setMessage('');
         setBottomNotice(null);
-        const body = pending || { visitId: menu.visitId, requestId: uuid(), nickname, cartItems };
+        const body = pending || { visitId: menu.visitId, requestId: uuid(), nickname, cartItems, expectedTotal: total };
         try {
             const deviceToken = await ensureDevice();
             sessionStorage.setItem(storageKey, JSON.stringify(body));
@@ -301,6 +433,17 @@ export default function TableOrderPage() {
                 setGuestSession(null);
             }
             if (error.response?.status === 409) void refreshSnapshot.current?.();
+            if (error.response?.data?.code === 'QR_PRICE_CHANGED' || [400, 409].includes(error.response?.status)) {
+                // Keep the editable cart, but never submit the revised total automatically.
+                try {
+                    const { data } = await axios.get(endpoint, { timeout: 12000 });
+                    if (data.visitId !== visitId) setVisitEnded(true);
+                    else setMenu(previous => refreshedMenu(previous, data, endpoint));
+                } catch {
+                    setBottomNotice({ type: 'error', text: t('Không thể tải thực đơn.') });
+                    return;
+                }
+            }
             setBottomNotice({
                 type: 'error',
                 text: t(error.response?.data?.message) || t('Chưa xác nhận được đơn. Chọn Gửi lại để kiểm tra.')
@@ -312,7 +455,7 @@ export default function TableOrderPage() {
     }
 
     const matchesDish = dishFilter(search);
-    const visibleItems = (menu?.menu ?? []).filter(item => cartOnly
+    const visibleItems = (menu?.menu ?? []).filter(item => item.soldOut || cartOnly
         ? quantities[item.id] > 0
         : (!category || item.category === category) && matchesDish(item.name));
     const itemCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -329,14 +472,28 @@ export default function TableOrderPage() {
                 </div>}
         </header>
         {message && !visitEnded && <p role="status" className="alert alert-info">{message}</p>}
-        {menu && !menu.visitId && <div className="alert alert-warning">
-            {t("Bàn chưa mở lượt phục vụ. Trang sẽ tự cập nhật khi nhân viên mở bàn. Bạn cũng có thể")} <button type="button" className="btn btn-link p-0" onClick={() => location.reload()}>{t("tải lại thực đơn")}</button>.
-        </div>}
+        {opening && <section className="alert alert-info" role="status">
+            <strong>{t('Chờ nhân viên duyệt mở bàn')} {opening.id && '#'+opening.id}</strong>
+            <p>{opening.body.guestCount} {t('khách')} · {formatVnd(opening.body.expectedTotal)}</p>
+            <ul>{opening.lines?.map(line=><li key={line}>{line}</li>)}</ul>
+            {t('Đối chiếu mã yêu cầu với nhân viên. Bếp chỉ nhận món sau khi duyệt.')}
+        </section>}
+        {menu && !visitId && !opening && <section className="alert alert-info">
+            <p>{t('Chọn món ngay. Nhân viên sẽ xác nhận và mở bàn trước khi chuyển món xuống bếp.')}</p>
+            <div className="d-flex gap-2 align-items-end flex-wrap">
+                <label>{t('Số khách cả bàn')}
+                    <select className="form-select" value={guests} disabled={busy} onChange={event=>setGuests(event.target.value)}>
+                        {Array.from({length:menu.table.capacity},(_,i)=><option key={i+1}>{i+1}</option>)}
+                    </select>
+                </label>
+                <input className="form-control flex-fill w-auto" aria-label={t('Tên của bạn (tùy chọn)')} placeholder={t('Tên của bạn (tùy chọn)')} maxLength={40} disabled={busy} value={nickname} onChange={e=>setNickname(e.target.value)}/>
+            </div>
+        </section>}
         {visitEnded && <p role="status" className="alert alert-warning">
             {t("Lượt phục vụ đã kết thúc. Nếu chuyển bàn, hãy quét mã QR tại bàn mới.")}
             <button type="button" className="btn btn-link" onClick={() => location.reload()}>{t("Tải lại trang")}</button>
         </p>}
-        {visitId && !visitEnded && snapshot?.approval?.status !== 'APPROVED' &&
+        {visitId && !opening && !visitEnded && snapshot?.approval?.status !== 'APPROVED' &&
             <p role="status" className="alert alert-info">
                 {snapshot?.approval?.joinOnly
                     ? approvalStatus === 'PENDING'
@@ -446,7 +603,7 @@ export default function TableOrderPage() {
                 {requestMessage && <p role="status" className="alert alert-info py-2 px-3 mt-3 mb-0 small">{requestMessage}</p>}
             </>}
         </section>}
-        {!visitEnded && <div
+        {!opening && !visitEnded && <div
             id="qr-panel-menu"
             role={token ? 'tabpanel' : undefined}
             aria-labelledby={token ? 'qr-tab-menu' : undefined}
@@ -473,20 +630,20 @@ export default function TableOrderPage() {
                         onError={handleImageError}
                     />
                 </div>
-                <div className="qr-dish-info"><h3>{dishName(item.name, locale)}</h3><div className="qr-price">{formatVnd(unitPrice(item))}</div></div>
+                <div className="qr-dish-info"><h3>{dishName(item.name, locale)}</h3><div className="qr-price">{item.soldOut ? t('Có món không tồn tại hoặc đã hết hàng.') : formatVnd(unitPrice(item))}</div></div>
                 <div className="stepper14 qr-quantity">
                     <button type="button" aria-label={t('Giảm ') + dishName(item.name, locale)}
-                        disabled={!visitId || busy || !!pending || !quantities[item.id]}
+                        disabled={busy || !!pending || !quantities[item.id]}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.max(0, old[item.id] - 1) }))}>−</button>
                     <input type="number" inputMode="numeric"
                     aria-label={t('Số lượng ') + dishName(item.name, locale)} name={'quantity-' + item.id} autoComplete="off" min="0" max="99" step="1"
-                    value={quantities[item.id] ?? 0} disabled={!visitId || visitEnded || busy || Boolean(pending)}
+                    value={quantities[item.id] ?? 0} disabled={visitEnded || busy || Boolean(pending) || item.soldOut}
                     onChange={event => setQuantities(previous => ({ ...previous, [item.id]: Number(event.target.value) }))} />
                     <button type="button" aria-label={t('Thêm ') + dishName(item.name, locale)}
-                        disabled={!visitId || busy || !!pending || quantities[item.id] >= 99}
+                        disabled={busy || item.soldOut || !!pending || quantities[item.id] >= 99}
                         onClick={() => setQuantities(old => ({ ...old, [item.id]: Math.min(99, (old[item.id] || 0) + 1) }))}>+</button>
                 </div>
-                {quantities[item.id] > 0 && <fieldset className="qr-dish-options" disabled={busy || Boolean(pending)}>
+                {quantities[item.id] > 0 && <fieldset className="qr-dish-options" disabled={busy || Boolean(pending) || item.soldOut}>
                     <legend className="visually-hidden">{dishName(item.name, locale)}</legend>
                     <div className="d-flex flex-wrap gap-3">
                         {item.options?.large > 0 && <label className="py-2">
@@ -503,7 +660,7 @@ export default function TableOrderPage() {
                     {quantities[item.id] > 1 && <small>{t('Tùy chọn áp dụng cho tất cả phần món này.')}</small>}
                     <input className="form-control w-100" type="text"
                     aria-label={t('Ghi chú ') + dishName(item.name, locale)} name={'note-' + item.id} autoComplete="off" placeholder={t("Ghi chú món, ví dụ ít cay")}
-                    maxLength={160} disabled={busy || Boolean(pending)} value={notes[item.id] ?? ''}
+                    maxLength={160} disabled={busy || Boolean(pending) || item.soldOut} value={notes[item.id] ?? ''}
                     onChange={event => {
                         const value = event.target.value;
                         setNotes(old => ({ ...old, [item.id]: value }));
@@ -563,8 +720,8 @@ export default function TableOrderPage() {
                         event.currentTarget.form.scrollIntoView();
                     }}><ShoppingBag size={20} aria-hidden="true" /><span>{cartOnly ? t('Thực đơn') : t('Giỏ (') + itemCount + ')'}</span></button>
                     <div className="qr-total" aria-live="polite"><span>{t('Tạm tính')}</span><strong>{formatVnd(total)}</strong></div>
-                    <button className="btn btn-primary" disabled={invalidNote || busy || !!requestBusy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu?.visitId || (!pending && !cartItems.length)}>
-                        {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : t('Gửi món')}
+                    <button className="btn btn-primary" disabled={soldOutSelection || invalidNote || busy || !!requestBusy || snapshot?.approval?.status === 'PENDING' || visitEnded || !menu || (!pending && !cartItems.length)}>
+                        {busy ? t('Đang gửi…') : snapshot?.approval?.status === 'PENDING' ? t('Chờ duyệt') : pending ? t('Gửi lại') : visitId ? t('Gửi món') : t('Gửi yêu cầu mở bàn')}
                     </button>
                 </div>
             </div>

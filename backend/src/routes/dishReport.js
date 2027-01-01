@@ -23,9 +23,7 @@ router.get('/',verifyAdmin,async(req,res)=>{
                     SELECT i.orderId,i.menuId,SUM(i.quantity) AS qty,SUM(i.quantity*e.demo) AS demo,MAX(e.estimated) AS estimated
                     FROM (${receiptEvents({gte,lt})}) e
                     JOIN OrderItem i ON i.orderId=e.orderId
-                    WHERE e.settled=1 AND NOT EXISTS (
-                        SELECT 1 FROM Payment p WHERE p.orderId=e.orderId AND p.status='REFUND_REQUIRED'
-                    )
+                    WHERE e.settled=1
                     GROUP BY i.orderId,i.menuId
                 ) items LEFT JOIN DishCost c ON c.orderId=items.orderId AND c.menuId=items.menuId
             ) s ON s.menuId=m.id GROUP BY m.id,m.name ORDER BY m.name`;

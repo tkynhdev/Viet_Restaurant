@@ -21,6 +21,8 @@ const dateTimeInVietnam = new Intl.DateTimeFormat('vi-VN', {
 
 const needsRefund = order => order.payments?.some(payment => payment.status === 'REFUND_REQUIRED');
 const terminal = order => ['COMPLETED', 'FAILED'].includes(order.orderStatus);
+const awaitingVnpay = order => order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID';
+const canAssign = order => !order.table && !terminal(order) && !awaitingVnpay(order);
 
 const hasReceipt = order => order.payments?.some(payment => payment.status === 'TABLE_RECEIPT');
 
@@ -28,8 +30,11 @@ const manualTransfer = order => !order.tableVisitId && ['BANK', 'MOMO'].includes
 
 function getOrderActions(order) {
     const canReceive = !order.tableVisitId && ['ADMIN','CASHIER'].includes((getCurrentUser() ?? {})?.role);
-    const awaitingPayment = order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID';
+    const awaitingPayment = awaitingVnpay(order);
     const actions = [];
+    if (!awaitingPayment && order.orderStatus === 'PENDING') {
+        actions.push({ label: t('Duyệt'), updates: { orderStatus: 'CONFIRMED' } });
+    }
     if (canReceive && !hasReceipt(order) && !awaitingPayment && order.orderStatus !== 'FAILED' && order.paymentStatus !== 'PAID') {
         actions.push({ label: t('Xác nhận đã nhận tiền'), updates: {
             paymentStatus: 'PAID', ...(order.orderStatus === 'PENDING' && { orderStatus: 'CONFIRMED' })
@@ -72,7 +77,11 @@ function OrderApprovals({ token, refresh }) {
     useEffect(() => {
         queueMicrotask(load);
         const timer = setInterval(() => { if (!document.hidden) load(); }, 15000);
-        return () => { clearInterval(timer); };
+        const socket=createAuthenticatedSocket();
+        socket.on('connect',load);
+        socket.on('table_service_requests_updated',load);
+        socket.connect();
+        return () => { clearInterval(timer); socket.disconnect(); };
     }, [load]);
     async function decide(request, approve) {
         if (busy !== null) return;
@@ -386,7 +395,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
             </Modal>
             <Container fluid className="admin-page-container">
                 {activeTab==='orders'&&<ShiftWarning/>}
-                {activeTab==='orders' && canCollect && <OrderApprovals token={token} refresh={fetchOrders} />}
+                {activeTab==='orders' && <OrderApprovals token={token} refresh={fetchOrders} />}
                 <div className="page-header">
                     <h1 className="page-title">{t("Đơn hàng và đặt bàn")}</h1>
                 </div>
@@ -399,7 +408,8 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                             <Form.Control type="date" className="w-auto" aria-label={t("Ngày tạo đơn")} value={orderDay} onChange={e => { setPage(1); setOrderDay(e.target.value); }} />
                             <Form.Select className="w-auto" aria-label={t("Lọc đơn hàng")} value={orderFilter} onChange={e => { setPage(1); setOrderFilter(e.target.value); }}>
                                 <option value="active">{t("Cần xử lý")}</option><option value="all">{t("Tất cả")}</option>
-                                <option value="PENDING">{t("Chờ xử lý")}</option><option value="COOKING">{t("Đang nấu")}</option>
+                                <option value="PENDING">{t("Chờ xác nhận")}</option><option value="CONFIRMED">{t("Đã xác nhận")}</option>
+                                <option value="COOKING">{t("Đang nấu")}</option>
                                 <option value="COMPLETED">{t("Đã chế biến")}</option><option value="FAILED">{t("Đã hủy")}</option>
                             </Form.Select>
                         </div>
@@ -459,7 +469,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                     {needsRefund(order) && <span className="status-badge badge-pending d-block mb-1">{t("Cần đối soát hoàn tiền")}</span>}
                                                     {order.paymentStatus === 'PAID' ?
                                                         <span className="status-badge badge-paid">{t("Đã thanh toán")}</span> :
-                                                        <span className="status-badge badge-unpaid">{hasReceipt(order) ? t('Đã thu một phần') : t('Chưa thanh toán')}</span>
+                                                        <span className="status-badge badge-unpaid">{hasReceipt(order) ? t('Đã thu một phần') : t('Chờ thanh toán')}</span>
                                                     }
                                                 </td>
 
@@ -469,7 +479,7 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                     {order.orderStatus === 'COMPLETED' && <span className="status-badge badge-completed">{t("Hoàn tất")}</span>}
                                                     {order.orderStatus === 'FAILED' && <span className="status-badge badge-failed">{t("Đã hủy")}</span>}
                                                     {order.orderStatus === 'CONFIRMED' && <span className="status-badge badge-paid">{t("Đã xác nhận")}</span>}
-                                                    {order.orderStatus === 'PENDING' && <span className="status-badge badge-pending">{t("Chờ xử lý")}</span>}
+                                                    {order.orderStatus === 'PENDING' && <span className="status-badge badge-pending">{t("Chờ xác nhận")}</span>}
                                                 </td>
 
                                                 {/* Cột Hành động nhanh */}
@@ -482,11 +492,11 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                                             <a className="btn btn-sm btn-outline-success" href={`/tables?table=${order.table.id}&visit=${encodeURIComponent(order.tableVisitId)}`}>
                                                                 {vi ? 'Thanh toán bàn' : 'Table checkout'}
                                                             </a>}
-                                                        {(getOrderActions(order).length > 0 || (!order.table && !terminal(order))) && (
+                                                        {(getOrderActions(order).length > 0 || canAssign(order)) && (
                                                             <Dropdown align="end">
                                                                 <Dropdown.Toggle className="btn-dropdown-toggle" size="sm" aria-label={t('Thao tác đơn ') + order.id} disabled={busy} />
                                                                 <Dropdown.Menu className="dropdown-menu-custom">
-                                                                    {!order.table && !terminal(order) && <Dropdown.Item onClick={() => openAssignModal(order)}>{t("Xếp bàn")}</Dropdown.Item>}
+                                                                    {canAssign(order) && <Dropdown.Item onClick={() => openAssignModal(order)}>{t("Xếp bàn")}</Dropdown.Item>}
                                                                     {getOrderActions(order).map(action => (
                                                                         <Dropdown.Item key={action.label} className={action.destructive ? 'text-danger' : undefined}
                                                                             onClick={() => updateStatus(order.id, action.updates)}>{action.label}</Dropdown.Item>
@@ -709,10 +719,10 @@ const OrderWorkspace = ({ orderId, showAll }) => {
                                         </div>
                                         <div className="mb-2">
                                             <strong>{t("Chế biến")}</strong>
-                                            <div>{{ PENDING: t('Chờ xử lý'), CONFIRMED: t('Đã xác nhận'), COOKING: t('Đang nấu'),
+                                            <div>{{ PENDING: t('Chờ xác nhận'), CONFIRMED: t('Đã xác nhận'), COOKING: t('Đang nấu'),
                                                 COMPLETED: t('Hoàn tất'), FAILED: t('Đã hủy') }[selectedOrder.orderStatus]}</div>
                                         </div>
-                                        {!selectedOrder.table && !terminal(selectedOrder) &&
+                                        {canAssign(selectedOrder) &&
                                             <Button className="w-100 mb-2" variant="outline-secondary" disabled={busy}
                                                 onClick={() => openAssignModal(selectedOrder)}>{t("Xếp bàn")}</Button>}
                                         {selectedActions.map(action => (

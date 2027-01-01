@@ -32,8 +32,26 @@ const paymentMethods = [
 
     useEffect(()=>{
         const controller=new AbortController();
-        axios.get(import.meta.env.VITE_API_URL + '/api/menu',{signal:controller.signal,timeout:8000}).then(({data})=>refreshCatalog(data)).catch(()=>{});
-        return ()=>controller.abort();
+        let loading=false;
+        const sync=async()=>{
+            if(loading || document.hidden || !navigator.onLine)return;
+            loading=true;
+            try{
+                const {data}=await axios.get(import.meta.env.VITE_API_URL + '/api/menu',{signal:controller.signal,timeout:8000});
+                if(!controller.signal.aborted)refreshCatalog(data);
+            }catch{ /* Retain the basket for the next sync. */ }
+            finally{loading=false;}
+        };
+        sync();
+        const timer=setInterval(sync,60000);
+        window.addEventListener('online',sync);
+        document.addEventListener('visibilitychange',sync);
+        return ()=>{
+            controller.abort();
+            clearInterval(timer);
+            window.removeEventListener('online',sync);
+            document.removeEventListener('visibilitychange',sync);
+        };
     },[refreshCatalog]);
     const [isLoading, setIsLoading] = useState(false);
     const sending = useRef(false);
@@ -92,7 +110,7 @@ const paymentMethods = [
             selectAllRef.current.indeterminate = someChecked;
         }
     }, [someChecked]);
-    const fingerprint = JSON.stringify(selectedItems.map(({ id, quantity }) => ({ id, quantity })));
+    const fingerprint = JSON.stringify(selectedItems.map(({ id, quantity, price }) => ({ id, quantity, price })));
     const [automatic,setAutomatic]=useState(null);
     const [dealRevision,refreshDeal]=useState(0);
     const autoKey=!code.trim()&&!draft&&!placedOrder&&selectedItems.length?fingerprint:null;
@@ -104,7 +122,7 @@ const paymentMethods = [
         const timer=setTimeout(async()=>{
             try{
                 const {data}=await axios.post(import.meta.env.VITE_API_URL+'/api/vouchers/best',
-                    {cartItems:JSON.parse(autoKey)},{signal:ctrl.signal,timeout:10000});
+                    {cartItems:JSON.parse(autoKey).map(({id,quantity})=>({id,quantity}))},{signal:ctrl.signal,timeout:10000});
                 if(!ctrl.signal.aborted)setAutomatic({key:autoVersion,best:data.best});
             }catch{
                 if(!ctrl.signal.aborted)setAutomatic({key:autoVersion,failed:true});
@@ -244,7 +262,7 @@ const paymentMethods = [
         const message = !current ? (result?.error || t('Đang kiểm tra thanh toán…'))
             : current.orderStatus === 'FAILED' ? t('Đơn đã hủy. Vui lòng không chuyển tiền.')
             : current.paymentStatus === 'PAID' ? t('Nhà hàng đã xác nhận thanh toán.')
-            : current.tableVisitId ? t('Vui lòng thanh toán tại quầy theo hóa đơn bàn.')
+            : current.tableVisitId && current.paymentMethod !== 'VNPAY' ? t('Vui lòng thanh toán tại quầy theo hóa đơn bàn.')
             : null;
         if (message) return <Container className="py-4 receipt14">
             <h2>{t("Đơn #")}{placedOrder.id}</h2>

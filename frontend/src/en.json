@@ -1107,5 +1107,19 @@
   "đậm vị Việt.": "distinctly Vietnamese.",
   "Dùng bữa tại nhà hàng": "Dine in",
   "Đặt món mang về": "Order takeaway",
-  "Chọn món theo khẩu vị của bạn.": "Find something to suit your taste."
+  "Chọn món theo khẩu vị của bạn.": "Find something to suit your taste.",
+  "Số khách cả bàn": "Total guests at table",
+  "Chờ nhân viên duyệt mở bàn": "Waiting for staff to open the table",
+  "Đối chiếu mã yêu cầu với nhân viên. Bếp chỉ nhận món sau khi duyệt.": "Confirm the request number with staff. Your order goes to the kitchen after approval.",
+  "Chọn món ngay. Nhân viên sẽ xác nhận và mở bàn trước khi chuyển món xuống bếp.": "Choose your dishes now. Staff will confirm and open the table before sending your order to the kitchen.",
+  "Gửi yêu cầu mở bàn": "Request table opening",
+  "Chờ mở bàn": "Waiting to open",
+  "Bàn đã mở, chờ duyệt riêng": "Table open, awaiting separate approval",
+  "Duyệt mở bàn và gửi bếp": "Open table and send to kitchen",
+  "Nhân viên đã duyệt. Bếp đã nhận đơn.": "Approved. Your order has reached the kitchen.",
+  "Yêu cầu đã hết hạn. Vui lòng chọn lại món.": "Request expired. Please select your dishes again.",
+  "Yêu cầu không còn hiệu lực. Vui lòng liên hệ nhân viên.": "Request no longer valid. Please contact staff.",
+  "Đang kiểm tra yêu cầu vừa gửi…": "Checking your request…",
+  "Không tìm thấy yêu cầu. Vui lòng kiểm tra với nhân viên.": "Request not found. Please ask staff.",
+  "Bàn đã mở. Hãy kiểm tra lại giỏ hàng.": "Table is now open. Please review your cart."
 }

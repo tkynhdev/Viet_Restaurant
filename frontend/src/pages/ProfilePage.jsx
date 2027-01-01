@@ -31,6 +31,7 @@ const ProfilePage = () => {
     const bankOrder = myOrders.find(order => order.id === bankOrderId && canShowBankTransfer(order));
     const [showMomo, setShowMomo] = useState(null);
     const historyRequest = useRef(0);
+    const lastStatuses = useRef(null);
     const [historyReady, setHistoryReady] = useState(false);
     const [historyError, setHistoryError] = useState('');
     const navigate = useNavigate();
@@ -81,10 +82,27 @@ const ProfilePage = () => {
             ]);
             if (request !== historyRequest.current) return;
             setHistoryReady(true);
+            const previous = lastStatuses.current;
+            const next = new Map();
+            for (const order of orders.data) {
+                const state = order.orderStatus + ':' + order.paymentStatus + ':' + order.payments?.length;
+                next.set(order.id, state);
+                if (previous?.has(order.id) && previous.get(order.id) !== state) {
+                    const labels = summarizeOrderStatus(order).map(b => t(b.label));
+                    toast.info(t('Đơn hàng') + ' #' + order.id + ' · ' + labels.join(' · '));
+                }
+            }
+            for (const booking of bookings.data) {
+                const key = 'booking:' + booking.id;
+                next.set(key, booking.status);
+                if (previous?.has(key) && previous.get(key) !== booking.status)
+                    toast.info(t('Đặt bàn') + ' #' + booking.id + ' · ' + t(summarizeBookingStatus(booking.status).label));
+            }
+            lastStatuses.current = next;
             setMyBookings(bookings.data);
             setMyOrders(orders.data);
             setShowMomo(previous => previous && (orders.data.find(order => order.id === previous.id &&
-                order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && order.orderStatus !== 'FAILED') || null));
+                !order.tableVisitId && order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && order.orderStatus !== 'FAILED') || null));
             setHistoryError('');
             const pending = readCheckout();
             if (pending && orders.data.some(order => order.id === pending.id &&
@@ -108,21 +126,32 @@ const ProfilePage = () => {
 
     useEffect(() => {
         let active = true;
+        const requests = historyRequest;
         queueMicrotask(() => { if (active) void fetchData(); });
 
         if (userId) {
-            const handleUpdate = () => {
-                toast.info(t('Trạng thái đơn hàng/đặt bàn của bạn đã được cập nhật!'));
-                fetchData();
-            };
-
             const socket = createAuthenticatedSocket();
+            let timer;
+            const handleUpdate = () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (active && navigator.onLine && !document.hidden) void fetchData();
+                }, 100);
+            };
             socket.on('order_status_updated', handleUpdate);
             socket.on('reservation_status_updated', handleUpdate);
-
+            socket.on('connect', handleUpdate);
+            window.addEventListener('online', handleUpdate);
+            document.addEventListener('visibilitychange', handleUpdate);
+            const fallback = setInterval(() => { if (!socket.connected) handleUpdate(); }, 30000);
             socket.connect();
             return () => {
                 active = false;
+                requests.current++;
+                clearTimeout(timer);
+                clearInterval(fallback);
+                window.removeEventListener('online', handleUpdate);
+                document.removeEventListener('visibilitychange', handleUpdate);
                 socket.disconnect();
                 socket.off('order_status_updated', handleUpdate);
                 socket.off('reservation_status_updated', handleUpdate);
@@ -298,7 +327,7 @@ const ProfilePage = () => {
                                                                             </Button>}
                                                                             {canShowBankTransfer(order) && <Button size="sm" variant="outline-primary"
                                                                                 onClick={() => setBankOrderId(order.id)}>{t("Xem mã VietQR")}</Button>}
-                                                                            {order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && <Button size="sm" variant="outline-secondary"
+                                                                            {!order.tableVisitId && order.paymentMethod === 'MOMO' && order.paymentStatus === 'UNPAID' && <Button size="sm" variant="outline-secondary"
                                                                                 onClick={() => setShowMomo(order)}>{t("Xem thông tin MoMo")}</Button>}
                                                                         </div>
                                                                     )}

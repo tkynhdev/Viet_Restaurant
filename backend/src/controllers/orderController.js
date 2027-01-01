@@ -101,10 +101,12 @@ exports.createOrder = async (req, res) => {
 
         // 1. Báo cho Admin quản lý đơn
         io.to('staff').emit('new_order', { id: newOrder.id });
+        if (userId) io.to('user_' + userId).emit('order_status_updated', { id: newOrder.id });
 
         // 2. Báo cho Admin quản lý đặt bàn (nếu có)
         if (newOrder.reservation) {
             io.to('operations').emit('new_reservation', { id: newOrder.reservation.id });
+            if (userId) io.to('user_' + userId).emit('reservation_status_updated', { id: newOrder.reservation.id });
         }
 
         return reply(newOrder, 201);
@@ -372,8 +374,8 @@ exports.updateOrderStatus = async (req, res) => {
 
         if (reservationChanged) {
             const { reservation } = updatedOrder;
-            const audience = io.to('operations');
-            if (reservation.userId) audience.to('user_' + reservation.userId);
+            let audience = io.to('operations');
+            if (reservation.userId) audience = audience.to('user_' + reservation.userId);
             audience.emit('reservation_status_updated', { id: reservation.id });
         }
 
@@ -396,6 +398,9 @@ exports.assignTableToOrder = async (req, res) => {
         const { table, oldTable, previousVisitId, order } = await prisma.$transaction(async tx => {
             const previous = await tx.order.findUnique({ where: { id } });
             if (!previous) throw new OrderError(404, 'Không tìm thấy đơn.');
+            if (previous.paymentMethod === 'VNPAY' && previous.paymentStatus !== 'PAID') {
+                throw new OrderError(409, 'Đơn đang chờ đối soát VNPAY.');
+            }
             let guestCount=req.body.guestCount;
             if (previous.reservationId) {
                 const booking = await tx.reservation.findUnique({ where: { id: previous.reservationId } });
@@ -444,6 +449,7 @@ exports.assignTableToOrder = async (req, res) => {
         }
         notifyVisit(io, previousVisitId);
         notifyVisit(io, order.tableVisitId);
+        if (order.userId) io.to('user_' + order.userId).emit('order_status_updated', { id });
         io.to('staff').emit('order_updated', { id });
         res.json({ message: "Xếp bàn thành công!", data: order });
     } catch (err) {

@@ -50,6 +50,7 @@ exports.createReservation = async (req, res) => {
         const io = req.app.get('socketio');
         io.to('operations').emit('new_reservation', { id: newBooking.id }); // Gửi sự kiện 'new_reservation'
 
+        if (userId) io.to('user_' + userId).emit('reservation_status_updated', { id: newBooking.id });
         res.status(201).json({ message: 'Đặt bàn thành công!', data: newBooking });
     } catch (err) {
         console.log(err);
@@ -190,8 +191,8 @@ exports.updateStatus = async (req, res) => {
         });
 
         const io = req.app.get('socketio');
-        const audience = io.to('operations');
-        if (reservation.userId) audience.to('user_' + reservation.userId);
+        let audience = io.to('operations');
+        if (reservation.userId) audience = audience.to('user_' + reservation.userId);
         audience.emit('reservation_status_updated', { id });
         for (const order of canceledOrders) {
             io.to('staff').emit('order_updated', { id: order.id });
@@ -231,6 +232,10 @@ exports.schedule = async (req, res) => {
             if (overlap) throw new OrderError(409, 'Bàn đã có lượt đặt trong khung giờ này.');
             let visit;
             if (arriving) {
+                if (booking.orders.some(order => order.orderStatus !== 'FAILED' &&
+                    order.paymentMethod === 'VNPAY' && order.paymentStatus !== 'PAID')) {
+                    throw new OrderError(409, 'Đơn đang chờ đối soát VNPAY.');
+                }
                 if (table.status !== 'EMPTY' || booking.orders.some(order => order.tableVisitId))
                     throw new OrderError(409, 'Bàn đang phục vụ hoặc đơn đã được xếp bàn.');
                 if (booking.date.getTime() > Date.now() + 30 * 60000) {
@@ -246,6 +251,7 @@ exports.schedule = async (req, res) => {
         const io = req.app.get('socketio');
         if (result.table) notifyTable(io, result.table);
         io.to('operations').emit('reservation_status_updated', { id });
+        if (result.booking.userId) io.to('user_' + result.booking.userId).emit('reservation_status_updated', { id });
         res.json(result.booking);
     } catch (error) {
         res.status(error.status || 500).json({ message: error.status ? error.message : 'Không thể cập nhật lịch bàn.' });

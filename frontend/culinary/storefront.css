@@ -69,3 +69,9 @@
 .viet-location-map iframe{display:block;width:100%;height:100%;border:0;background:#fff}
 .footer-email a{color:inherit;overflow-wrap:anywhere}
 @media(max-width:760px){.viet-location{grid-template-columns:1fr}.viet-location-map{height:290px}.viet-location-info>a{min-height:44px}}
+
+/* Keep the original Culinary layout, with the same state accents as the order list. */
+#tracking-status[data-stage] { border-inline-start: 3px solid #b45309; }
+#tracking-status[data-stage="CONFIRMED"], #tracking-status[data-stage="COMPLETED"] { border-inline-start-color: #166534; }
+#tracking-status[data-stage="COOKING"] { border-inline-start-color: #1e40af; }
+#tracking-status[data-stage="FAILED"] { border-inline-start-color: #991b1b; }

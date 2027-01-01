@@ -17,6 +17,6 @@ function run(cwd, ...args) {
     if(result.status !== 0) process.exit(result.status || 1);
 }
 run(backend,'node_modules/prisma/build/index.js','migrate','deploy');
-for(const [dir,script] of [[frontend,'test'],[frontend,'lint'],[frontend,'build'],[backend,'test'],[backend,'test:ui67']]){
+for(const [dir,script] of [[frontend,'test'],[frontend,'lint'],[frontend,'build'],[backend,'test'],[backend,process.argv.includes('--sync')?'test:ui75':'test:ui67']]){
     run(dir,process.env.npm_execpath,'run',script);
 }

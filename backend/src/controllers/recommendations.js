@@ -1,3 +1,4 @@
+const { eligiblePayment } = require('../utils/receipts');
 const Joi = require('joi');
 const db = require('../db');
 const {day} = require('../utils/supply');
@@ -71,7 +72,7 @@ module.exports=async function recommendations(req,res){
                 }}}}),
             db.review.groupBy({by:['menuId'],_avg:{rating:true},_count:{rating:true}}),
             ...(personal?[db.order.findMany({where:{userId:req.user.id,orderStatus:'COMPLETED',paymentStatus:'PAID',
-                payments:{none:{status:'REFUND_REQUIRED'}}},orderBy:{id:'desc'},take:30,
+                ...eligiblePayment},orderBy:{id:'desc'},take:30,
                 select:{items:{select:{menuId:true,menu:{select:{name:true}}}}}})]:[])
         ]);
         res.json({people:value.people,budget:value.budget,items:rank(menus,ratings,history||[],value)});

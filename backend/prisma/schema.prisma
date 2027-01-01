@@ -66,6 +66,7 @@ model Table {
   status String  @default("EMPTY")
   orders Order[]
   visits TableVisit[]
+  openingRequests TableGuestApproval[]
   bookings Reservation[]
 }
 
@@ -97,6 +98,7 @@ model Order {
   cookingStartedAt DateTime?
   cookingFinishedAt DateTime?
   @@index([cookingFinishedAt])
+  @@index([createdAt, id])
   stockMoves StockMove[]
   costs DishCost[]
   id            Int      @id @default(autoincrement()) 
@@ -154,6 +156,8 @@ model Payment {
   shiftId Int?
   shift CashShift? @relation(fields:[shiftId],references:[id],onDelete:Restrict)
   @@index([shiftId])
+  @@index([createdAt, status])
+  @@index([orderId, createdAt, id])
   id            Int      @id @default(autoincrement())
   orderId       Int
   amount        Float
@@ -219,8 +223,14 @@ model TableGuestApproval {
   customerId Int?
   customer User? @relation(fields:[customerId],references:[id],onDelete:SetNull)
   id             Int        @id @default(autoincrement())
-  visitId        String
-  visit          TableVisit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  visitId        String?
+  visit          TableVisit? @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  openingTableId Int?
+  openingTable   Table? @relation(fields:[openingTableId],references:[id],onDelete:SetNull)
+  openingKey     String? @unique @db.VarChar(64)
+  openingGuests  Int?
+  openingUntil   DateTime?
+  @@index([openingTableId,status,openingUntil])
   deviceId       String     @db.VarChar(36)
   requestId      String     @db.VarChar(36)
   requestHash    String     @db.VarChar(64)

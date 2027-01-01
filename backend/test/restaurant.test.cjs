@@ -181,6 +181,11 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal((await db.order.findUniqueOrThrow({ where: { id: linkedOrder.id } })).orderStatus, 'PENDING');
         await updateBooking(linkedOrder, 'COMPLETED', 409);
         await api('orders/'+linkedOrder.id,403,{method:'PUT',auth:auth.STAFF,body:{paymentStatus:'PAID'}});
+        await updateOrder(linkedOrder, { orderStatus: 'CONFIRMED' });
+        const approved = await db.order.findUniqueOrThrow({where:{id:linkedOrder.id}});
+        assert.equal(approved.orderStatus, 'CONFIRMED');
+        assert.equal(approved.paymentStatus, 'UNPAID');
+        assert.equal(approved.cookingStartedAt, null);
         await updateOrder(linkedOrder, { orderStatus: 'COOKING', paymentStatus: 'PAID' });
         await updateBooking(linkedOrder, 'REJECTED', 409);
         assert.equal((await db.order.findUniqueOrThrow({ where: { id: linkedOrder.id } })).paymentStatus, 'PAID');
@@ -195,6 +200,48 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const canceled = await db.order.findUniqueOrThrow({ where: { id: unpaidOrder.id } });
         assert.equal(canceled.orderStatus, 'FAILED');
         assert.equal(canceled.paymentStatus, 'FAILED');
+    });
+
+    await t.test('76: two opening requests, rejection, capacity, expiry and simultaneous approvals',async()=>{
+        const target=await db.table.create({data:{name:'Open76-'+marker,capacity:4}});
+        const path='tables/'+target.id;
+        const {code}=await api(path+'/qr-code',200,{auth:auth.STAFF});
+        const url=path+'/qr/'+code+'/opening';
+        const body={cartItems,expectedTotal:menu.price,guestCount:2};
+        const send=(visitToken,status=202,overrides={})=>api(url,status,{method:'POST',visitToken,body:{...body,...overrides}});
+        const decide=(id,approve,actor=auth.STAFF,status=200)=>api(path+'/visit/qr-approvals/'+id,status,{auth:actor,method:'PATCH',body:{approve}});
+        await send(randomUUID(),400,{guestCount:5});
+        await send(randomUUID(),409,{expectedTotal:1});
+        const rejected=randomUUID(),r=await send(rejected);
+        await decide(r.id,true,auth.CUSTOMER,403);
+        await decide(r.id,false);
+        assert.equal((await api(url,200,{visitToken:rejected})).status,'REJECTED');
+        const expired=await send(randomUUID());
+        await db.tableGuestApproval.update({where:{id:expired.id},data:{openingUntil:new Date(0)}});
+        await decide(expired.id,true,auth.ADMIN,409);
+        const a=randomUUID(),b=randomUUID();
+        const [one,two]=await Promise.all([send(a),send(b)]);
+        assert.equal((await send(a)).id,one.id);
+        assert.equal(await db.tableVisit.count({where:{tableId:target.id}}),0);
+        assert.equal(await db.order.count({where:{tableId:target.id}}),0);
+        const queue=await api('tables/qr-approvals',200,{auth:auth.STAFF});
+        assert.equal(queue.filter(x=>x.visit.table.id===target.id && x.opening).length,2);
+        await api(url,404,{visitToken:randomUUID()});
+        await db.menu.update({where:{id:menu.id},data:{price:menu.price+1}});
+        await decide(one.id,true,auth.STAFF,409);
+        assert.equal(await db.tableVisit.count({where:{tableId:target.id}}),0);
+        await db.menu.update({where:{id:menu.id},data:{price:menu.price}});
+        await Promise.all([decide(one.id,true),decide(two.id,true,auth.CASHIER),decide(one.id,true,auth.ADMIN)]);
+        const [x,y]=await Promise.all([a,b].map(visitToken=>api(url,200,{visitToken})));
+        assert.equal(x.status,'APPROVED');
+        assert.equal(x.visitId,y.visitId);
+        assert.notEqual(x.token,y.token);
+        assert.equal(await db.tableVisit.count({where:{tableId:target.id}}),1);
+        assert.equal(await db.order.count({where:{tableId:target.id}}),2);
+        await send(randomUUID(),409);
+        const snapshot=await api(path+'/qr/'+code+'/visits/'+x.visitId+'/orders',200,{visitToken:x.token});
+        assert.equal(snapshot.orders.length,2);
+        for(const item of snapshot.orders)await api('orders/'+item.id,200,{auth:auth.ADMIN,method:'PUT',body:{orderStatus:'FAILED',paymentStatus:'FAILED'}});
     });
 
     await t.test('cashier opens visit, guest uses QR and kitchen receives both orders', async () => {
@@ -224,6 +271,8 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         await putRecipe(['base','large','egg'].map((variant,i)=>({
             ingredientId:qrIngredient.id, amount:[100,20,10][i], variant
         })));
+        assert.equal((await api(route,409,{method:'POST',visitToken:phoneA.token,
+            body:{...body,requestId:randomUUID(),expectedTotal:1}})).code,'QR_PRICE_CHANGED');
         const waiting = await api(route, 202, { method:'POST', body, visitToken:phoneA.token });
         assert.equal(waiting.approval, 'PENDING');
         const preview=await api(ordersRoute,200,{visitToken:phoneA.token});
@@ -265,6 +314,8 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
             await api(route, 400, { method:'POST', body:customized(invalid), visitToken:phoneA.token });
         }
         const followup = customized({ large:true, topping:'egg', allergy:'Lạc' });
+        assert.equal((await api(route,409,{method:'POST',visitToken:phoneA.token,
+            body:{...followup,requestId:randomUUID(),expectedTotal:1}})).code,'QR_PRICE_CHANGED');
         const third = await api(route, 201, { method:'POST', body:followup, visitToken:phoneA.token });
         assert.equal(third.approval, 'APPROVED');
         const customOrder = await db.order.findUniqueOrThrow({ where:{ id:third.id }, include:{ items:true } });
@@ -490,7 +541,13 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         const publicOffers = await api('vouchers/public', 200);
         assert.ok(publicOffers.some(offer => offer.code === voucher.code));
         assert.ok(!publicOffers.some(offer => offer.code === privateOffer.code));
-        const order = await api('orders', 201, { method:'POST', auth:auth.CUSTOMER, body:{ voucherCode:voucher.code, paymentMethod:'VNPAY', cartItems } });
+        const order = await api('orders', 201, { method:'POST', auth:auth.CUSTOMER, body:{
+            voucherCode:voucher.code, paymentMethod:'VNPAY', cartItems,
+            bookingInfo:{ name:marker, phone:'0900000000', date:'2099-01-01T12:00:00Z', people:2 }
+        } });
+        await api('orders/'+order.id+'/assign-table',409,{method:'PUT',auth:auth.ADMIN,body:{tableId:table.id}});
+        await api('orders/'+order.id,409,{method:'PUT',auth:auth.ADMIN,body:{orderStatus:'CONFIRMED'}});
+        assert.equal((await db.reservation.findUniqueOrThrow({where:{id:order.reservationId}})).status,'PENDING');
         assert.equal(order.totalPrice,31505);
         assert.ok(!(await api('vouchers/public', 200)).some(offer => offer.code === voucher.code));
         const payment = await api('payment/create_payment_url', 200, { method:'POST', body:{ orderId:order.id }, auth:auth.CUSTOMER });
@@ -514,6 +571,7 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
         assert.equal(await db.payment.count({where:{orderId:order.id}}),0);
         assert.equal((await api('payment/vnpay_ipn'+params,200)).RspCode,'00');
         assert.equal((await api('payment/vnpay_ipn'+params,200)).RspCode,'02');
+        assert.equal((await db.reservation.findUniqueOrThrow({where:{id:order.reservationId}})).status,'CONFIRMED');
         assert.equal(await notify(amount,'24'),'02');
         assert.equal((await db.order.findUnique({where:{id:order.id}})).paymentStatus,'PAID');
         assert.equal(await db.payment.count({ where: { orderId: order.id } }),1);
@@ -540,6 +598,13 @@ test('restaurant workflow with five roles and a walk-in guest', { timeout: 90000
 
     await t.test('VNPAY records late receipts for refunds without reviving a canceled order', async () => {
         const order = await api('orders', 201, { method: 'POST', body: { cartItems, paymentMethod: 'VNPAY' }, auth: auth.CUSTOMER });
+        const scheduled = await db.reservation.create({data:{name:marker,phone:'0900000000',people:2,
+            date:new Date(Date.now()+60000),status:'CONFIRMED',orders:{connect:{id:order.id}}}});
+        const freeTable = await db.table.create({data:{name:'VNP-'+marker,capacity:4}});
+        const blocked = await api('reservations/'+scheduled.id+'/arrival',409,{
+            method:'PUT',auth:auth.ADMIN,body:{tableId:freeTable.id,minutes:90}
+        });
+        assert.match(blocked.message,/VNPAY/);
         await api('orders/' + order.id, 200, { method: 'PUT', body: { orderStatus: 'FAILED', paymentStatus: 'FAILED' }, auth: auth.ADMIN });
         const query = signedQuery({
             vnp_TmnCode: process.env.VNP_TMN_CODE, vnp_TxnRef: order.id, vnp_Amount: order.totalPrice * 100,

@@ -1,6 +1,7 @@
 // Served after the Culinary dictionaries and before the template initializes its cart.
 (() => {
-  const {menu, translations, api: apiOrigin = ''} = window.vietData
+  const {translations, api: apiOrigin = ''} = window.vietData
+  let menu=window.vietData.menu
   const shared=window.VietCartState
   const {t,lang} = window.CulinaryLanguage
   const pro = window.restaurantPro
@@ -37,7 +38,7 @@
   }
   const groupOf = i => i.category !== 'DoAn' ? 'drinks' :
     /^(Gỏi|Salad|Chả Giò)/i.test(i.name) ? 'starters' : 'mains'
-  const items = dishes.map(d=>{
+  const toItem = d=>{
     const id='viet-'+d.id
     const rating=d.ratingCount ? '★ '+Number(d.ratingAverage).toFixed(1)+' · '+d.ratingCount+t(' đánh giá',' reviews') : ''
     const original=originals.get(d.name)
@@ -54,7 +55,21 @@
       detail,ingredients:missing,allergens:missing}
     window.restaurantEnglish.foods[id]=[food.english,detail,missing,missing]
     return food
-  })
+  }
+  const items=dishes.map(toItem)
+  window.vietData.refreshCatalog = next => {
+    menu=window.vietData.menu=next
+    dishes.splice(0,dishes.length,...next.filter(row=>row.isAvailable))
+    const catalog=window.Culinary.itemById
+    const updated=dishes.map(row=>{
+      const item=toItem(row)
+      return Object.assign(catalog.get(item.id)||{},item)
+    })
+    items.splice(0,items.length,...updated)
+    catalog.clear()
+    for(const item of items)catalog.set(item.id,item)
+    pro.lunch=items.map(item=>item.id)
+  }
   window.restaurantMenu=items
   pro.bundles=[]
   pro.featuredNutrition={}
@@ -81,6 +96,7 @@
   }
   if (!items.length) {
     const notice=document.createElement('p')
+    notice.dataset.emptyCatalog=''
     notice.className='notice wrap'
     notice.textContent=menu?t('Chưa có món đang bán.','No dishes available.'):t('Không tải được thực đơn. Vui lòng tải lại.','Menu unavailable. Please reload.')
     document.querySelector('main')?.prepend(notice)
@@ -108,9 +124,10 @@
       return model.normalize(shared.toTemplate(migrated,menu))
     }
     if(!menu)return []
+    document.querySelector('[data-unavailable-cart]')?.remove()
     const unavailable=cart.filter(row=>!dishes.some(d=>d.id===row.id))
     if(unavailable.length){
-      const notice=document.createElement('p');notice.className='notice wrap';
+      const notice=document.createElement('p');notice.className='notice wrap';notice.dataset.unavailableCart=''
       const link=document.createElement('a');link.href='/cart';link.textContent=t('Kiểm tra giỏ hàng','Review cart')
       notice.append(t('Có món đã ngừng bán. ','Some items are unavailable. '),link);document.querySelector('main')?.prepend(notice)
     }
@@ -231,6 +248,7 @@
       const note=[form.elements.room.selectedOptions[0]?.textContent,data.get('note')].filter(Boolean).join(' · ')
       const response=await send('reservations',{branchId:window.Culinary.branch().id,name:data.get('name'),phone:data.get('phone'),
         people:Number(data.get('guests')),date:dateOf(data),note})
+      watched=response.data.id
       referenceInput.value=response.data.id
       syncCode()
       // Store only the latest reference, never the guest's name or telephone.
@@ -240,12 +258,25 @@
       lookupResult.textContent=''
       for(const key of ['name','phone','note']) form.elements.namedItem(key).value=''
     })
+    let lookupSequence=0, watched=Number(saved)
+    async function refreshBooking(id){
+      const request=++lookupSequence
+      const record=(await api('reservations/mine')).find(r=>r.id===id)
+      if(request!==lookupSequence || watched!==id)return
+      const states={PENDING:t('Chờ duyệt','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),REJECTED:t('Đã hủy','Cancelled'),COMPLETED:t('Đã hoàn tất','Completed'),NO_SHOW:t('Không đến','No show')}
+      lookupResult.textContent=record?'#'+id+' · '+new Date(record.date).toLocaleString(lang,{timeZone:'Asia/Ho_Chi_Minh'})+' · '+(states[record.status]||record.status):t('Không tìm thấy lịch.','No matching reservation.')
+      if(record && record.status!=='PENDING' && result.textContent.endsWith('#'+id))result.textContent=''
+    }
+    referenceInput.addEventListener('input',()=>{watched=null;lookupSequence++})
     onSubmit(lookup,lookupResult,async data=>{
       if(!user) throw Error(t('Vui lòng đăng nhập.','Please sign in.'))
-      const id=Number(data.get('reference').trim().replace(/^#/,''))
+      const id=Number(data.get('reference').trim().replace(/^#/, ''))
       if(!Number.isSafeInteger(id)||id<=0)throw Error(t('Mã đặt bàn không hợp lệ.','Invalid booking reference.'))
-      const record=(await api('reservations/mine')).find(r=>r.id===id)
-      lookupResult.textContent=record?'#'+id+' · '+new Date(record.date).toLocaleString(lang,{timeZone:'Asia/Ho_Chi_Minh'})+' · '+record.status:t('Không tìm thấy lịch.','No matching reservation.')
+      watched=id
+      await refreshBooking(id)
+    })
+    if(user)liveUpdates('reservation_status_updated',()=>{
+      if(watched)refreshBooking(watched).catch(()=>{})
     })
   }
 
@@ -282,7 +313,7 @@
   }
   function quote(lines,subtotal) {
     const items=cartItems(lines)
-    const key=JSON.stringify(items)
+    const key=JSON.stringify([items,subtotal])
     const code=get('cart-voucher').value.trim().toUpperCase()
     lookupDeal(items,key,code)
     const auto=automatic?.best
@@ -331,7 +362,6 @@
     label()
     control.append(toggle, panel)
     voucherForm.before(control)
-    const prices = new Map((menu || []).map(dish => [Number(dish.id), dish.price]))
     function draw(force = false) {
       if (panel.hidden) return
       const selection = quote()
@@ -354,6 +384,7 @@
         panel.append(msg)
         return
       }
+      const prices = new Map((menu || []).map(dish => [Number(dish.id), dish.price]))
       const items = selection.items.map(item => ({ ...item, price: prices.get(Number(item.id)) }))
       const options = offers.map(offer => ({ offer, preview: publicVoucherPreview(offer, selection.subtotal, items) }))
         .sort((a,b) => Number(b.preview.eligible) - Number(a.preview.eligible))
@@ -497,22 +528,80 @@
     })
   }
 
+  // A notification only invalidates the view. The server checks ownership on every read.
+  function liveUpdates(event, refresh, interval=30000) {
+    let socket, timer, active=true
+    const run=()=>{
+      if(!active || document.hidden || !navigator.onLine) return
+      clearTimeout(timer)
+      timer=setTimeout(refresh,100)
+    }
+    const poll=setInterval(run,interval)
+    document.addEventListener('visibilitychange',run)
+    window.addEventListener('online',run)
+    window.addEventListener('pageshow',()=>{active=true;socket?.connect();run()})
+    window.addEventListener('pagehide',e=>{
+      active=false
+      socket?.disconnect()
+      clearTimeout(timer)
+      if(!e.persisted)clearInterval(poll)
+    })
+    if(event && user) import('/culinary/socket.js').then(({io})=>{
+      if(!active)return
+      socket=io(apiOrigin||location.origin,{auth:{token:localStorage.getItem('token')}})
+      socket.on('connect',run)
+      socket.on(event,run)
+    }).catch(()=>{}) // Polling remains available without the socket bundle.
+  }
+
   function track(form) {
     document.querySelector('[data-tracking-example]')?.remove()
     const status=get('tracking-status')
     const input=form.elements.reference
     input.placeholder='#123'
-    onSubmit(form,get('tracking-message'),async data=>{
+    const message=get('tracking-message')
+    status.setAttribute('role','status')
+    const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang nấu','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
+    const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chờ thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
+    let selected, sequence=0, finished=false
+    async function refresh(manual=false){
+      if(!selected || finished)return
+      const request=++sequence
+      const orderId=selected
+      try {
+        const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
+        if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
+        const order=await api('orders/payment-status',{orderId,paymentToken})
+        if(request!==sequence || order.id!==orderId)return
+        const text=['#'+order.id,stage[order.orderStatus]||order.orderStatus,order.partiallyPaid?t('Đã thu một phần','Partially paid'):payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
+        if(!manual&&!status.hidden&&status.textContent!==text)window.Culinary.toast(text)
+        status.dataset.stage=order.orderStatus
+        if(status.textContent!==text)status.textContent=text
+        status.hidden=false
+        message.textContent=''
+        finished=order.orderStatus==='FAILED'||(order.orderStatus==='COMPLETED'&&order.paymentStatus==='PAID')
+      }catch(error){
+        if(request!==sequence)return
+        if([400,401,403,404].includes(error.status)){
+          status.hidden=true
+          selected=null
+        }
+        if(manual)throw error
+        message.textContent=selected?t('Chưa cập nhật được. Đang thử lại…','Update failed. Retrying…'):error.message
+      }
+    }
+    input.addEventListener('input',()=>{sequence++;selected=null;status.hidden=true})
+    onSubmit(form,message,async data=>{
       status.hidden=true
-      const orderId=Number(data.get('reference').replace('#',''))
-      const paymentToken=sessionStorage.getItem('viet-receipt-'+orderId)
-      if(!user && !paymentToken) throw Error(t('Đăng nhập hoặc dùng phiên thanh toán gốc để tra cứu.','Sign in or use your original payment session.'))
-      const order=await api('orders/payment-status',{orderId,paymentToken})
-      const stage={PENDING:t('Chờ xác nhận','Pending'),CONFIRMED:t('Đã xác nhận','Confirmed'),COOKING:t('Đang chế biến','Cooking'),COMPLETED:t('Hoàn tất','Completed'),FAILED:t('Đã hủy','Cancelled')}
-      const payment={PAID:t('Đã thanh toán','Paid'),UNPAID:t('Chưa thanh toán','Unpaid'),FAILED:t('Thanh toán thất bại','Payment failed')}
-      status.textContent=['#'+order.id,stage[order.orderStatus]||order.orderStatus,payment[order.paymentStatus]||order.paymentStatus,window.Culinary.money(order.totalPrice)].join(' · ')
-      status.hidden=false
+      finished=false
+      selected=Number(data.get('reference').trim().replace(/^#/,''))
+      if(!Number.isSafeInteger(selected)||selected<=0){
+        selected=null
+        throw Error(t('Mã đơn không hợp lệ.','Invalid order number.'))
+      }
+      await refresh(true)
     })
+    liveUpdates('order_status_updated',()=>refresh(),user?30000:10000)
     const id=new URL(location.href).searchParams.get('ma') || (!user && sessionStorage.getItem('viet-last-guest'))
     if(id){input.value=id;form.requestSubmit()}
   }
@@ -520,71 +609,88 @@
     const card=get('offer-code').closest('article')
     get('happy-detail').closest('article').hidden=true
     card.hidden=true
-    let coupons
-    try {
-      coupons=await api('vouchers/public')
-      if(!Array.isArray(coupons)) throw Error()
-    } catch {
-      card.before(t('Không tải được ưu đãi. Vui lòng tải lại.','Could not load offers. Please reload.'))
-      card.remove()
-      return
-    }
-    for (const v of coupons) {
-      const copy=card.cloneNode(true)
-      copy.hidden=false
-      copy.querySelector('#offer-code').textContent=v.code
-      copy.querySelector('#voucher-detail').textContent=t('Giảm ','Save ')+(v.discountType==='PERCENT'?v.discountValue+'%':window.Culinary.money(v.discountValue))+t(' cho đơn từ ',' on orders from ')+window.Culinary.money(v.minOrderValue)
-      const use=copy.querySelector('a[href*="voucher="]')
-      use.href='gio-hang.html?voucher='+encodeURIComponent(v.code)
-      const hours=v.deal?.hours
-      const note=copy.querySelector('.offer-note')
-      if(hours||v.combo){
-        copy.querySelector('h2').textContent=[v.combo?'Combo':'',hours?'Happy Hour':''].filter(Boolean).join(' · ')
-        note.textContent=hours?hours.start+' – '+hours.end+t(' hằng ngày (giờ VN)',' daily (Vietnam time)'):''
-        if(!v.availableNow)note.textContent+=t(' · Ngoài giờ',' · Outside hours')
-        use.hidden=!v.availableNow
-        if(!v.availableNow)use.style.display='none'
-      }
-      if(v.combo){
-        const detail=copy.querySelector('#voucher-detail')
-        detail.textContent+=t(' · Giảm theo bộ',' · Per set')
-        const contents=document.createElement('p')
-        contents.textContent=v.combo.map(i=>i.quantity+' × '+i.name).join(' + ')
-        detail.before(contents)
-        if(v.combo.some(i=>!dishes.some(d=>d.id===i.id))){
-          note.textContent+=t(' · Có món hết hàng',' · Item unavailable')
-          use.style.display='none'
+    const hint=document.createElement('p')
+    hint.setAttribute('role','status')
+    hint.hidden=true
+    card.before(hint)
+    let last, busy=false
+    const cards=[]
+    async function refresh(){
+      if(busy)return
+      busy=true
+      let coupons
+      try {
+        coupons=await api('vouchers/public')
+        if(!Array.isArray(coupons))throw Error()
+      } catch {
+        hint.textContent=t('Không tải được ưu đãi. Đang thử lại…','Offers unavailable. Retrying…')
+        hint.hidden=false
+        return
+      } finally { busy=false }
+      hint.hidden=Boolean(coupons.length)
+      if(!coupons.length)hint.textContent=t('Chưa có mã công khai.','No public offers.')
+      const stamp=JSON.stringify(coupons)
+      if(stamp===last)return
+      last=stamp
+      for(const el of cards.splice(0))el.remove()
+      for (const v of coupons) {
+        const copy=card.cloneNode(true)
+        copy.hidden=false
+        copy.querySelector('#offer-code').textContent=v.code
+        copy.querySelector('#voucher-detail').textContent=t('Giảm ','Save ')+(v.discountType==='PERCENT'?v.discountValue+'%':window.Culinary.money(v.discountValue))+t(' cho đơn từ ',' on orders from ')+window.Culinary.money(v.minOrderValue)
+        const use=copy.querySelector('a[href*="voucher="]')
+        use.href='gio-hang.html?voucher='+encodeURIComponent(v.code)
+        const hours=v.deal?.hours
+        const note=copy.querySelector('.offer-note')
+        if(hours||v.combo){
+          copy.querySelector('h2').textContent=[v.combo?'Combo':'',hours?'Happy Hour':''].filter(Boolean).join(' · ')
+          note.textContent=hours?hours.start+' – '+hours.end+t(' hằng ngày (giờ VN)',' daily (Vietnam time)'):''
+          if(!v.availableNow)note.textContent+=t(' · Ngoài giờ',' · Outside hours')
+          use.hidden=!v.availableNow
+          if(!v.availableNow)use.style.display='none'
         }
-        use.textContent=t('Thêm combo','Add combo')
-        use.onclick=e=>{
-          e.preventDefault()
-          if(!v.availableNow||use.dataset.added)return
-          const cart=shared.readCart(localStorage)
-          for(const line of v.combo){
-            const dish=dishes.find(d=>d.id===line.id)
-            if(!dish)return
-            const row=cart.find(i=>i.id===line.id)
-            if(row&&row.quantity+line.quantity>99)return window.Culinary.toast(t('Mỗi món tối đa 99 phần.','Maximum 99 portions per dish.'))
-            if(row){
-              row.lineParts.push({key:shared.uuidV4().replaceAll('-',''),qty:line.quantity,note:''})
-              row.quantity+=line.quantity
-              row.checked=true
-              row.note=shared.orderNote(row)
-            }else cart.push({...dish,quantity:line.quantity,checked:true})
+        if(v.combo){
+          const detail=copy.querySelector('#voucher-detail')
+          detail.textContent+=t(' · Giảm theo bộ',' · Per set')
+          const contents=document.createElement('p')
+          contents.textContent=v.combo.map(i=>i.quantity+' × '+i.name).join(' + ')
+          detail.before(contents)
+          if(v.combo.some(i=>!dishes.some(d=>d.id===i.id))){
+            note.textContent+=t(' · Có món hết hàng',' · Item unavailable')
+            use.style.display='none'
           }
-          if(cart.length>100)return window.Culinary.toast(t('Giỏ hàng tối đa 100 món.','Maximum 100 different dishes.'))
-          localStorage.setItem('cart',JSON.stringify(cart))
-          localStorage.removeItem('culinary-lines')
-          use.dataset.added='true'
-          location.assign(use.href)
+          use.textContent=t('Thêm combo','Add combo')
+          use.onclick=e=>{
+            e.preventDefault()
+            if(!v.availableNow||use.dataset.added)return
+            const cart=shared.readCart(localStorage)
+            for(const line of v.combo){
+              const dish=dishes.find(d=>d.id===line.id)
+              if(!dish)return
+              const row=cart.find(i=>i.id===line.id)
+              if(row&&row.quantity+line.quantity>99)return window.Culinary.toast(t('Mỗi món tối đa 99 phần.','Maximum 99 portions per dish.'))
+              if(row){
+                row.lineParts.push({key:shared.uuidV4().replaceAll('-',''),qty:line.quantity,note:''})
+                row.quantity+=line.quantity
+                row.checked=true
+                row.note=shared.orderNote(row)
+              }else cart.push({...dish,quantity:line.quantity,checked:true})
+            }
+            if(cart.length>100)return window.Culinary.toast(t('Giỏ hàng tối đa 100 món.','Maximum 100 different dishes.'))
+            localStorage.setItem('cart',JSON.stringify(cart))
+            localStorage.removeItem('culinary-lines')
+            use.dataset.added='true'
+            location.assign(use.href)
+          }
         }
+        copy.querySelector('[data-copy-voucher]').onclick=async()=>{await navigator.clipboard.writeText(v.code);window.Culinary.toast(t('Đã sao chép','Copied'))}
+        copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'))
+        cards.push(copy)
+        card.before(copy)
       }
-      copy.querySelector('[data-copy-voucher]').onclick=async()=>{await navigator.clipboard.writeText(v.code);window.Culinary.toast(t('Đã sao chép','Copied'))}
-      copy.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'))
-      card.before(copy)
     }
-    if(!coupons.length) card.before(t('Chưa có mã công khai.','No public offers.'))
-    card.remove()
+    liveUpdates(null,refresh,30000)
+    await refresh()
   }
   function modelButton(item){
     const dish=dishes.find(d=>'viet-'+d.id===item.id)

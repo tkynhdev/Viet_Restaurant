@@ -120,7 +120,8 @@ function RevenueDetails({ report }) {
 }
 
 const DashboardPage = () => {
-    useLocale();
+    const locale = useLocale();
+    const [includeDemo, setIncludeDemo] = useState(false);
     // --- STATE CŨ (GIỮ NGUYÊN) ---
     const [report, setReport] = useState({ totalRevenue: 0, totalOrders: 0 });
     const [topDishes, setTopDishes] = useState([]);
@@ -199,7 +200,7 @@ const DashboardPage = () => {
     const handleGetForecast = async () => {
         setLoadingAI(true);
         try {
-            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reports/forecast`, config);
+            const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/reports/forecast`, { ...config, params: { includeDemo } });
             setAiForecast(res.data);
             if (res.data.source === 'gemini') toast.success(t("AI đã phân tích xong!"));
         } catch (err) {
@@ -387,6 +388,16 @@ const DashboardPage = () => {
                             </Card.Header>
 
                             <Card.Body className="bg-light p-4">
+                                <label className="d-flex align-items-center gap-2 mb-2">
+                                    <input type="checkbox" checked={includeDemo} disabled={loadingAI}
+                                        onChange={event => { setIncludeDemo(event.target.checked); setAiForecast(null); }} />
+                                    {locale === 'vi' ? 'Tính cả đơn mẫu' : 'Include demo orders'}
+                                </label>
+                                {aiForecast && <p className="small text-secondary">
+                                    {aiForecast.includeDemo ? (locale === 'vi' ? 'Có tính đơn mẫu' : 'Demo orders included')
+                                        : (locale === 'vi' ? 'Đã loại đơn mẫu' : 'Demo orders excluded')}
+                                    {aiForecast.source === 'gemini' && ' · Gemini'}
+                                </p>}
                                 {!aiForecast ? (
                                     <p className="text-secondary m-0">{t("Dự báo doanh thu ngày mai dựa trên dữ liệu bán hàng 30 ngày gần nhất.")}</p>
                                 ) : aiForecast.message ? <Alert variant="info">{aiForecast.message}</Alert> : (

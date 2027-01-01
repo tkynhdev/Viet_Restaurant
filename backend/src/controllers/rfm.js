@@ -1,3 +1,4 @@
+const { eligiblePaymentSql } = require('../utils/receipts');
 const db=require('../db');
 const {Prisma}=require('@prisma/client');
 const Joi=require('joi');
@@ -28,7 +29,7 @@ module.exports=async function rfm(req,res){
                 JOIN customers c ON c.id=o.userId
                 LEFT JOIN Payment p ON p.orderId=o.id AND p.status IN ('1','TABLE_RECEIPT','DIRECT_RECEIPT')
                 WHERE o.userId IS NOT NULL AND o.orderStatus='COMPLETED' AND o.paymentStatus='PAID'
-                  AND NOT EXISTS (SELECT 1 FROM Payment r WHERE r.orderId=o.id AND r.status='REFUND_REQUIRED')
+                  AND ${eligiblePaymentSql}
                 GROUP BY o.id,o.userId,o.totalPrice,o.createdAt
             ), metrics AS (
                 SELECT u.id,u.username,COUNT(b.id) AS lifetime,

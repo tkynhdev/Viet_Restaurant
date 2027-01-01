@@ -1,3 +1,4 @@
+const { eligiblePaymentSql } = require('../utils/receipts');
 const router=require('express').Router();
 const { Prisma }=require('@prisma/client');
 const {verifyToken,verifyAdmin}=require('../middleware/authMiddleware');
@@ -16,8 +17,7 @@ async function summary(where,skip=0){
     const rows=await db.$queryRaw`
         SELECT u.id,u.username,COUNT(o.id) AS orders,COALESCE(SUM(o.totalPrice),0) AS spend
         FROM User u LEFT JOIN \`Order\` o ON u.id=o.userId AND o.orderStatus='COMPLETED'
-        AND o.paymentStatus='PAID' AND NOT EXISTS
-            (SELECT 1 FROM Payment p WHERE p.orderId=o.id AND p.status='REFUND_REQUIRED')
+        AND o.paymentStatus='PAID' AND ${eligiblePaymentSql}
         WHERE u.role='CUSTOMER' AND ${where}
         GROUP BY u.id,u.username ORDER BY spend DESC,u.id LIMIT 21 OFFSET ${skip}`;
     return rows.map(member);

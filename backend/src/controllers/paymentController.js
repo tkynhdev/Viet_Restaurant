@@ -27,12 +27,14 @@ exports.checkoutStatus = async (req, res) => {
         const order = await prisma.order.findUnique({
             where: { id },
             select: { id: true, userId: true, paymentStatus: true, orderStatus: true,
-                paymentMethod: true, totalPrice: true, tableVisitId: true }
+                paymentMethod: true, totalPrice: true, tableVisitId: true,
+                payments: { where:{ status:"TABLE_RECEIPT", amount:{gt:0} }, select:{id:true}, take:1 } }
         });
         if (!ownsCheckout(order, req.user, paymentToken)) {
             return res.status(404).json({ message: 'Không tìm thấy đơn hàng.' });
         }
-        const { userId: _owner, ...status } = order;
+        const { userId: _owner, payments, ...status } = order;
+        if(status.paymentStatus==='UNPAID' && payments.length) status.partiallyPaid=true;
         return res.set('Cache-Control', 'no-store').json(status);
     } catch {
         return res.status(500).json({ message: 'Chưa kiểm tra được thanh toán.' });
@@ -139,7 +141,12 @@ exports.vnpayIpn = async (req, res) => {
         const number = params.vnp_TransactionNo;
         if (success && (!/^\d{1,22}$/.test(number || '') || /^0+$/.test(number))) return ipnReply(res, '99');
 
+        // Acquire locks in the same order as reservation and order updates.
+        const linked = await prisma.order.findUnique({ where: { id }, select: { reservationId: true } });
         const result = await prisma.$transaction(async tx => {
+            if (linked?.reservationId) {
+                await tx.$queryRaw`SELECT id FROM Reservation WHERE id = ${linked.reservationId} FOR UPDATE`;
+            }
             await tx.$queryRaw`SELECT id FROM \`Order\` WHERE id = ${id} FOR UPDATE`;
             const order = await tx.order.findUnique({ where: { id } });
             const mismatch = compareOrder(order, params);
@@ -167,7 +174,10 @@ exports.vnpayIpn = async (req, res) => {
                 return { code: '99' };
             }
             if (success) await tx.payment.create({ data: recordPayment(order, params, '1') });
-            return { code: '00', order };
+            const confirmed = success && order.reservationId && await tx.reservation.updateMany({
+                where: { id: order.reservationId, status: 'PENDING' }, data: { status: 'CONFIRMED' }
+            });
+            return { code: '00', order, reservationChanged: Boolean(confirmed?.count) };
         });
 
         if (result.order) {
@@ -175,6 +185,11 @@ exports.vnpayIpn = async (req, res) => {
             io.to('staff').emit('order_updated', { id });
             notifyVisit(io, result.order.tableVisitId);
             if (result.order.userId) io.to('user_' + result.order.userId).emit('order_status_updated', { id });
+            if (result.reservationChanged) {
+                let audience = io.to('operations');
+                if (result.order.userId) audience = audience.to('user_' + result.order.userId);
+                audience.emit('reservation_status_updated', { id: result.order.reservationId });
+            }
         }
         return ipnReply(res, result.code);
     } catch (err) {

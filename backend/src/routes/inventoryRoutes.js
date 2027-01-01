@@ -1,3 +1,4 @@
+const { eligiblePayment } = require('../utils/receipts');
 const supply=require('../utils/supply');
 const recordActivity = require('../utils/recordActivity');
 const router = require('express').Router();
@@ -102,7 +103,7 @@ async function inventoryPage(req){
                 orderBy:[{expires:'asc'},{id:'asc'}],select:{ingredientId:true,unitCost:true,remaining:true,expires:true}});
         }else if(tab===2){
             result.totals=await tx.dishCost.groupBy({by:['menuId'],where:{order:{paymentStatus:'PAID',
-                orderStatus:{not:'FAILED'},payments:{none:{status:'REFUND_REQUIRED'}}}},_sum:{quantity:true,revenue:true,cost:true}});
+                orderStatus:{not:'FAILED'},...eligiblePayment}},_sum:{quantity:true,revenue:true,cost:true}});
             result.menus=await tx.menu.findMany({where:{id:{in:result.totals.map(m=>m.menuId)}},select:{id:true,name:true}});
         }else if(tab===3){
             const skip=offset(await tx.stockMove.count());
@@ -133,7 +134,7 @@ router.get('/', endpoint(async req => {
         db.menu.findMany({ select:{ id:true, name:true, price:true, recipe:true }, orderBy:{ name:'asc' } }),
         db.stockMove.findMany({ orderBy:{ id:'desc' }, take:60,skip:(movesPage-1)*60 }),
         db.dishCost.groupBy({ by:['menuId'], where:{ order:{
-            paymentStatus:'PAID', orderStatus:{ not:'FAILED' }, payments:{ none:{ status:'REFUND_REQUIRED' } }
+            paymentStatus:'PAID', orderStatus:{ not:'FAILED' }, ...eligiblePayment
         } }, _sum:{ quantity:true, revenue:true, cost:true } }),
         db.stockMove.groupBy({ by:['ingredientId','kind'], where:{ kind:{ in:['IN','WASTE'] } }, _sum:{ delta:true } }),
         db.prepBatch.findMany({orderBy:{createdAt:"desc"},take:30}),

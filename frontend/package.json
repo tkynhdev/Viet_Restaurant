@@ -18,7 +18,7 @@
     "face-api.js": "^0.22.2",
     "firebase": "^12.6.0",
     "lucide-react": "^1.93.0",
-    "pannellum": "2.5.6",
+    "pannellum": "2.5.7",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-bootstrap": "^2.10.10",
@@ -42,5 +42,13 @@
     "globals": "^16.5.0",
     "sirv": "^3.0.2",
     "vite": "^7.2.4"
+  },
+  "overrides": {
+    "@tensorflow/tfjs-core": {
+      "node-fetch": "2.7.0"
+    },
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
   }
 }

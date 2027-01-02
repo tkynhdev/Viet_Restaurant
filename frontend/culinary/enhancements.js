@@ -66,7 +66,9 @@
     if(location.hash==='#ban-do')section.scrollIntoView()
   }
   const tools=document.querySelector('.nav-tools')
-  const member=Boolean(localStorage.getItem('token'))
+  let profile=null
+  try{profile=JSON.parse(localStorage.getItem('user')||'null')}catch{ /* Corrupt local session cannot break navigation. */ }
+  const member=Boolean(localStorage.getItem('token')&&profile?.id)
   const box=el('details','viet-account')
   const icon=el('summary','')
   icon.setAttribute('aria-label',t('Tài khoản','Account'))
@@ -83,7 +85,7 @@
   if(member){
     add('/profile?tab=orders#history',t('Lịch sử đơn hàng','Order history'))
     add('/profile?tab=bookings#history',t('Lịch đặt bàn','Reservations'))
-    if(JSON.parse(localStorage.getItem('user')||'null')?.role==='CUSTOMER')
+    if(profile?.role==='CUSTOMER')
       add('/profile#membership',t('Điểm thành viên','Membership points'))
   }
   add('/theo-doi-don.html',t('Theo dõi đơn','Track order'))
@@ -171,6 +173,6 @@
   const notice=document.querySelector('#tracking-message')?.closest('section')?.querySelector('.notice')
   if(notice)notice.textContent=t('Khách vãng lai dùng lại thẻ trình duyệt đã đặt món.','Guests must use the original order tab.')
   if(['the-qua-tang.html','chi-nhanh.html','lien-he.html'].includes(location.pathname.slice(1))){
-    for(const node of document.querySelectorAll('main form,main a[href^="tel:"],main a[href^="mailto:"]'))node.hidden=true
+    for(const node of document.querySelectorAll('main form,main a[href^="tel:"],main a[href^="mailto:"],main [data-directions],main [data-load-map]'))node.hidden=true
   }
 })()

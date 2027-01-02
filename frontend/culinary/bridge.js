@@ -75,7 +75,18 @@
   pro.featuredNutrition={}
   pro.reviewDemo=[]
   pro.pairs={}
-  const demo=document.createElement('p');demo.className='viet-demo-note wrap';demo.textContent=t('Chi nhánh, địa chỉ, số liên hệ và không gian chỉ là minh họa. Đơn hàng và đặt bàn được xử lý bởi một hệ thống nhà hàng; xác nhận dị ứng trực tiếp với nhân viên.','Locations, contact details and rooms are examples. Orders and bookings use one restaurant system; confirm allergies with staff.');document.querySelector('main')?.append(demo)
+  const demo=document.querySelector('[data-viet-demo-note]')
+  if(demo)demo.textContent=t('Viet Restaurant · Đồ án cơ sở. Chi nhánh, địa chỉ, số liên hệ và không gian chỉ là minh họa. Đơn hàng và đặt bàn sử dụng hệ thống thử nghiệm; xác nhận dị ứng trực tiếp với nhân viên.','Viet Restaurant · Student project. Locations, contact details and rooms are examples. Orders and bookings use the demo system; confirm allergies with staff.')
+  const example=document.querySelector('[data-viet-example-notice]')
+  if(example){
+    example.querySelector('strong').textContent=t('Bản demo đồ án Viet Restaurant','Viet Restaurant project demo')
+    example.querySelector('p').textContent=t('Thông tin địa điểm, hình ảnh, nhân sự và dịch vụ trên trang này chỉ để minh họa. Không dùng để liên hệ hoặc đến địa chỉ thật.','Locations, photos, personnel and services on this page are illustrative, not real contact or visiting information.')
+  }
+  if(get('catalog-loading'))get('catalog-loading').querySelector('p').textContent=t('Đang tải thực đơn…','Loading menu…')
+  if(get('cart-loading'))get('cart-loading').querySelector('p').textContent=t('Đang tải giỏ hàng…','Loading cart…')
+  if(get('offers-loading'))get('offers-loading').querySelector('p').textContent=t('Đang tải ưu đãi…','Loading offers…')
+  const heroTagline=document.querySelector('[data-viet-hero-tagline]')
+  if(heroTagline)heroTagline.textContent=t('Viet Restaurant · Bản demo đồ án cơ sở','Viet Restaurant · Student project demo')
   pro.bestSellers=[] // No sales ranking is supplied by the menu endpoint.
   pro.lunch=items.map(i=>i.id)
   const plates=[...document.querySelectorAll('#plate-rack [data-dish]')]
@@ -619,6 +630,9 @@
   }
   async function offers() {
     const card=get('offer-code').closest('article')
+    const skeleton=get('offers-loading')
+    const intro=document.querySelector('.service-intro .intro-copy')
+    if(intro)intro.textContent=t('Voucher, combo và ưu đãi theo giờ cho đơn online. Điều kiện được kiểm tra khi thanh toán.','Online voucher, combo and happy-hour offers. Eligibility is checked at checkout.')
     get('happy-detail').closest('article').hidden=true
     card.hidden=true
     const hint=document.createElement('p')
@@ -638,7 +652,7 @@
         hint.textContent=t('Không tải được ưu đãi. Đang thử lại…','Offers unavailable. Retrying…')
         hint.hidden=false
         return
-      } finally { busy=false }
+      } finally { busy=false; skeleton?.remove(); card.parentElement?.setAttribute('aria-busy','false') }
       hint.hidden=Boolean(coupons.length)
       if(!coupons.length)hint.textContent=t('Chưa có mã công khai.','No public offers.')
       const stamp=JSON.stringify(coupons)

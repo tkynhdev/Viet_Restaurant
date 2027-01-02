@@ -75,3 +75,68 @@
 #tracking-status[data-stage="CONFIRMED"], #tracking-status[data-stage="COMPLETED"] { border-inline-start-color: #166534; }
 #tracking-status[data-stage="COOKING"] { border-inline-start-color: #1e40af; }
 #tracking-status[data-stage="FAILED"] { border-inline-start-color: #991b1b; }
+/* Stable pre-render geometry, lightweight loading placeholders, and touch-safe controls. */
+.inner-header:has(.basic-header) { min-height: 102px; }
+.inner-nav .site-wordmark { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.viet-brand-caption { font: 600 10px/1.1 var(--sans); letter-spacing: .08em; color: var(--gold); white-space: nowrap; }
+.inner-header .nav-tools :is(.search-toggle,.site-cart,.locale-toggle,.menu-toggle), .viet-account summary {
+  min-width: 44px; min-height: 44px;
+}
+.viet-account { min-width: 44px; }
+.header-search-close,.masthead-video-toggle { min-width: 44px; min-height: 44px; }
+body:is([data-page=thuc-don],[data-page=mang-ve],[data-page=gio-hang],[data-page=uu-dai]) main { min-height: calc(100svh - 102px); }
+.viet-loading-skeleton { grid-column: 1 / -1; min-height: 240px; padding-block: 12px; color: var(--quiet); }
+.viet-loading-skeleton > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; padding-top: 12px; }
+.viet-loading-skeleton span { display: block; aspect-ratio: .9; background: var(--control-fill); border: 1px solid var(--rule); border-radius: 8px; }
+#catalog-loading { min-height: 420px; }
+#offers-loading { min-height: 480px; }
+#cart-loading { min-height: 390px; }
+html:not([data-viet-loading]) #cart-loading { display: none; }
+html[data-viet-loading] #catalog-grid { min-height: min(70svh,600px); }
+html[data-viet-loading] #menu-categories { min-height: 44px; }
+.viet-example-notice { margin-block: 12px; padding: 12px 15px; background: var(--control-fill); border-left: 3px solid var(--deep-gold); font-size: 13px; line-height: 1.55; }
+.viet-example-notice strong { display: block; color: var(--wine); }
+.cart-copy label:has(input[type=checkbox]) { min-height:44px; display:inline-flex; align-items:center; gap:8px; cursor:pointer; }
+.cart-copy label input[type=checkbox] { width:18px; height:18px; accent-color:var(--wine); }
+@media(max-width:600px) {
+  /* Two deliberate rows retain readable branding and five non-overlapping 44px controls at 320px. */
+  .inner-header:has(.basic-header) { min-height: 136px; }
+  .inner-header .basic-header { min-height: 100px; }
+  .inner-nav,.inner-nav:has(.viet-account) {
+    grid-template-columns: minmax(0,1fr) auto; grid-template-rows:44px 44px; gap:4px 8px; padding-block:4px; min-height:100px;
+  }
+  .inner-nav .site-wordmark { grid-row:1; grid-column:1; min-width:0; width:100%; justify-content:center; }
+  .inner-nav .site-wordmark .header-logo img { width:auto; max-width:150px; max-height:29px; object-fit:contain; object-position:left center; }
+  .inner-nav .direct-nav { display:none; }
+  .inner-nav .nav-actions,.inner-nav:has(.viet-account) .nav-actions { display:contents; }
+  .inner-nav .nav-book { grid-row:1; grid-column:2; min-height:44px; padding-inline:12px; }
+  .inner-nav .nav-tools,.inner-nav:has(.viet-account) .nav-tools {
+    grid-column:1/-1; grid-row:2; width:100%; height:44px; justify-content:space-between; gap:4px;
+  }
+  .inner-nav .nav-tools > *,.inner-nav:has(.viet-account) .nav-tools > * {
+    width:44px; height:44px; min-width:44px; min-height:44px; flex:0 0 44px;
+  }
+  .inner-nav .nav-tools .viet-account summary { width:44px; height:44px; }
+  .branch-strip-inner { min-height:36px; }
+  body:is([data-page=thuc-don],[data-page=mang-ve],[data-page=gio-hang],[data-page=uu-dai]) main { min-height: calc(100svh - 136px); }
+  .cart-page .cart-quantity { grid-template-columns:44px minmax(23px,auto) 44px; }
+  .cart-page :is(.cart-quantity button,.cart-remove) { min-width:44px; min-height:44px; height:44px; }
+  .cart-page .cart-remove { flex-basis:44px; }
+  .filter-row button { min-height:44px; }
+  .viet-loading-skeleton > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .viet-loading-skeleton span:nth-child(3) { display:none; }
+}
+@media(max-width:350px) { .inner-header .branch-clock { max-width: 116px; overflow:hidden; text-overflow:ellipsis; } }
+
+/* Reserve the desktop filter and empty-cart geometry before data arrives. */
+@media (min-width: 901px) {
+  .menu-index .catalog-primary {
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+  }
+  .menu-index #menu-categories { min-height: 46px; flex-wrap: nowrap; overflow-x: auto; }
+  .menu-index #menu-categories button { flex: 0 0 auto; white-space: nowrap; }
+  .menu-index .catalog-heading { min-height: 21px; }
+  #cart-loading, .cart-page #cart-empty { min-height: 156px; }
+  #cart-loading > div { grid-template-columns: repeat(3, minmax(0,1fr)); }
+  #cart-loading span { height: 68px; aspect-ratio: auto; }
+}

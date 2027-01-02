@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import { useEffect, useState } from 'react';
 import { Alert, Button, Container, Form } from 'react-bootstrap';
 import { History, RefreshCw, Search } from 'lucide-react';
@@ -53,6 +54,7 @@ const blank={actor:'',entityId:'',action:'',from:'',to:''};
 export default function ActivityPage(){
     const vi=useLocale()==='vi';
     const pick=pair=>pair[vi?0:1];
+    const live = useLiveReports('activity');
     const [draft,setDraft]=useState(blank);
     const [params,setParams]=useState({page:1});
     const [result,setResult]=useState(null);
@@ -63,10 +65,10 @@ export default function ActivityPage(){
         const abort=new AbortController();
         axios.get(import.meta.env.VITE_API_URL+'/api/activity',{
             params,signal:abort.signal,headers:{Authorization:'Bearer '+localStorage.getItem('token')}
-        }).then(({data})=>{if(!abort.signal.aborted)setResult(data);})
+        }).then(({data})=>{if(!abort.signal.aborted){setResult(data);setFailed(false);}})
           .catch(()=>{if(!abort.signal.aborted)setFailed(true);});
         return ()=>abort.abort();
-    },[params]);
+    },[params,live]);
     const field=k=>({value:draft[k],onChange:e=>setDraft({...draft,[k]:e.target.value})});
     function format(k,v){
         if(v==null)return '—';

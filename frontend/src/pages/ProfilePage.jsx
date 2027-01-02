@@ -262,7 +262,9 @@ const ProfilePage = () => {
                                     {{ CUSTOMER: t('Khách hàng'), STAFF: t('Nhân viên'), CASHIER: t('Thu ngân'), ADMIN: t('Quản trị viên'), CHEF: t('Đầu bếp') }[user.role] || user.role}
                                 </span>
 
-                                {user.role==='CUSTOMER'&&<MemberCard/>}
+                                {user.role==='CUSTOMER'&&<MemberCard history={myOrders
+                                    .filter(o => o.orderStatus === 'COMPLETED' && o.paymentStatus === 'PAID')
+                                    .map(o => [o.id,o.totalPrice,...(o.payments || []).map(p => p.status)].join(':')).join('|')}/>}
                                 <div className="user-actions">
                                     {import.meta.env.CULINARY_LOCAL && <Button variant="outline-secondary" onClick={()=>{
                                         localStorage.removeItem('token');

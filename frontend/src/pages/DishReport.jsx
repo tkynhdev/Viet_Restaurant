@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import FileButtons from '../components/FileButtons';
 import { useEffect, useState } from 'react';
 import axios from 'axios';
@@ -16,6 +17,7 @@ export default function DishReport(){
     const [page,setPage]=useState(1);
     const pageSize=20;
     const [data,setData]=useState(null);
+    const live = useLiveReports('dishes');
     const [revision,refresh]=useState(0);
     const reload=()=>{setData(null);refresh(v=>v+1);};
     useEffect(()=>{
@@ -26,7 +28,7 @@ export default function DishReport(){
         }).then(r=>{if(!controller.signal.aborted)setData(r.data);})
           .catch(()=>{if(!controller.signal.aborted)setData(false);});
         return ()=>controller.abort();
-    },[days,revision]);
+    },[days,revision,live]);
     const rows=(data||[]).map(r=>({...r,profit:r.revenue-r.cost,margin:r.revenue?(r.revenue-r.cost)/r.revenue:null}));
     const sum=key=>rows.reduce((a,r)=>a+r[key],0);
     const tracked=sum('tracked'),sold=sum('sold');

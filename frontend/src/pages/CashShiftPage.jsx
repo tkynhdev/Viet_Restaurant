@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import {getCurrentUser} from '../utils/savedState';
 import ScrollableTable from '../components/ScrollableTable';
 import { useEffect, useState } from 'react';
@@ -36,6 +37,7 @@ export default function CashShiftPage() {
     const [busy,setBusy] = useState(true);
     const [error,setError] = useState('');
     const [modal,setModal] = useState(false);
+    const live = useLiveReports('shifts', modal);
     const [amount,setAmount] = useState('');
     const [note,setNote] = useState('');
     const active = data?.active;
@@ -55,11 +57,11 @@ export default function CashShiftPage() {
     useEffect(()=>{
         const controller = new AbortController();
         axios.get(url,{...auth(),params:filters,signal:controller.signal,timeout:12000})
-            .then(res=>{if(!controller.signal.aborted)setData(res.data);})
+            .then(res=>{if(!controller.signal.aborted){setData(res.data);setError('');}})
             .catch(err=>{if(!controller.signal.aborted)setError(err.response?.data?.message || 'Không xử lý được ca thu ngân.');})
             .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
         return ()=>controller.abort();
-    },[version,filters]);
+    },[version,filters,live]);
     async function submit(event) {
         event.preventDefault();
         if (busy) return;

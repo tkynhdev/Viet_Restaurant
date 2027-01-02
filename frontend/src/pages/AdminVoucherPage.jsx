@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import { t, useLocale } from '../locale';
 import ManagementHeader from '../components/ManagementHeader';
 import { useEffect, useState } from 'react';
@@ -76,6 +77,7 @@ export default function AdminVoucherPage() {
     const [editing, setEditing] = useState(null);
     const [busy, setBusy] = useState(false);
     const [loadError, setLoadError] = useState('');
+    const live = useLiveReports('vouchers');
     const [attempt, setAttempt] = useState(0);
     const [loading, setLoading] = useState(true);
     const [query, setQuery] = useState('');
@@ -89,11 +91,11 @@ export default function AdminVoucherPage() {
 
     useEffect(() => {
         const controller = new AbortController();
-        axios.get(endpoint, { ...auth(), timeout: 12000, signal: controller.signal }).then(({ data }) => setRows(data)).catch(err => {
+        axios.get(endpoint, { ...auth(), timeout: 12000, signal: controller.signal }).then(({ data }) => { if (!controller.signal.aborted) { setRows(data); setLoadError(''); } }).catch(err => {
             if (!axios.isCancel(err)) setLoadError(t(err.response?.data?.message) || t('Không tải được voucher.'));
         }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
         return () => controller.abort();
-    }, [attempt]);
+    }, [attempt,live]);
 
     const edit = row => setEditing({ ...row, expiryDate: dateFormat.format(new Date(row.expiryDate)).replace(' ', 'T'), usageLimit: row.usageLimit ?? '' });
     const change = (field, value) => setEditing(old => ({ ...old, [field]: value }));

@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import SupplyPanel from './SupplyPanel';
 import ScrollableTable from '../components/ScrollableTable';
 import { useEffect, useState } from 'react';
@@ -52,17 +53,18 @@ export default function InventoryPage() {
     const kinds = { PREP:tr("Xuất sơ chế","Prep input"), IN:tr('Nhập kho','Receive'), OUT:tr('Xuất khác','Other withdrawal'), WASTE:tr('Hao hụt','Waste'), SALE:tr('Đơn hàng','Order'), RETURN:tr('Hoàn kho','Return') };
     const variants = { base:tr('Cơ bản','Base'), large:tr('Thêm khi chọn cỡ lớn','Extra for large'), egg:t('Trứng'), pearls:t('Trân châu') };
     const unit = i => i.unit === 'cái' ? tr('cái','pcs') : i.unit;
+    const live = useLiveReports('inventory', !!dialog);
     const refresh = () => reload(n => n+1);
     useEffect(() => {
         const abort = new AbortController();
         const timer=setTimeout(()=>{
             axios.get(base,{headers:headers(),signal:abort.signal,params:{tab,page,q:query,low:tab===0&&low}})
-                .then(res=>{if(!abort.signal.aborted)setData(res.data);})
+                .then(res=>{if(!abort.signal.aborted){setData(res.data);setError('');}})
                 .catch(err=>{if(!abort.signal.aborted){setData(empty);setError(err.response?.data?.message||'Không tải được kho.');}})
                 .finally(()=>{if(!abort.signal.aborted)setLoading(false);});
         },query?220:0);
         return ()=>{clearTimeout(timer);abort.abort();};
-    },[revision,page,tab,query,low]);
+    },[revision,page,tab,query,low,live]);
     function changePage(value){
         setLoading(true);setError('');setPage(value);refresh();
     }

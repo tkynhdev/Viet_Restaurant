@@ -1,3 +1,4 @@
+import { useLiveReports } from '../utils/useLiveReports';
 import {useEffect,useState} from 'react';
 import {Award} from 'lucide-react';
 import axios from 'axios';
@@ -8,8 +9,9 @@ import {useLocale,t} from '../locale';
 
 const names={MEMBER:['Thành viên','Member'],SILVER:['Bạc','Silver'],GOLD:['Vàng','Gold'],DIAMOND:['Kim cương','Diamond']};
 const money=n=>n.toLocaleString('vi-VN')+' ₫';
-function useMembers(path){
+function useMembers(path, history){
     const [data,setData]=useState(null);
+    const live = useLiveReports(path === '/me' ? null : 'members');
     const [revision,refresh]=useState(0);
     const vi=useLocale()==='vi';
     useEffect(()=>{
@@ -19,7 +21,7 @@ function useMembers(path){
         }).then(r=>{if(!ctrl.signal.aborted)setData({path,value:r.data});})
           .catch(()=>{if(!ctrl.signal.aborted)setData({path,value:false});});
         return ()=>ctrl.abort();
-    },[path,revision]);
+    },[path,revision,live,history]);
     const value=data?.path===path?data.value:null;
     const feedback=value===false?<Button variant="link" onClick={()=>{setData(null);refresh(n=>n+1);}}>{vi?'Lỗi tải dữ liệu · Thử lại':'Could not load data · Retry'}</Button>:<p role="status">{t('Đang tải')}</p>;
     return {vi,value,feedback};
@@ -27,8 +29,8 @@ function useMembers(path){
 function Rules({vi}){
     return <small className="d-block my-2">{vi?'Mỗi 10.000 ₫ cộng dồn được 1 điểm. Chỉ tính đơn gắn tài khoản đã hoàn tất, thu đủ và không chờ hoàn tiền.':'Earn 1 point per cumulative 10,000 ₫ on completed, fully paid account orders without pending refunds.'}</small>;
 }
-export function MemberCard(){
-    const {vi,value:m,feedback}=useMembers('/me');
+export function MemberCard({ history }){
+    const {vi,value:m,feedback}=useMembers('/me', history);
     if(!m)return feedback;
     const at=vi?0:1;
     return <section className="mt-3 p-3 rounded-3 text-start text-white" style={{background:'#14352a'}}>

@@ -16,7 +16,7 @@
     "backup:local": "node scripts/local-backup.cjs backup",
     "backup:verify": "node scripts/local-backup.cjs verify",
     "backup:restore": "node scripts/local-backup.cjs restore",
-    "test": "node --test test/localBackup.test.cjs test/adminNotifications.test.cjs test/systemHealth.test.cjs test/detailedRecipes.test.cjs test/restaurant.test.cjs test/kitchenWait.test.cjs test/culinaryRecipes.test.cjs test/receiptRanges.test.cjs",
+    "test": "node --test test/liveReports.test.cjs test/localBackup.test.cjs test/adminNotifications.test.cjs test/systemHealth.test.cjs test/detailedRecipes.test.cjs test/restaurant.test.cjs test/kitchenWait.test.cjs test/culinaryRecipes.test.cjs test/receiptRanges.test.cjs",
     "dev": "nodemon src/app.js",
     "start": "node src/app.js"
   },

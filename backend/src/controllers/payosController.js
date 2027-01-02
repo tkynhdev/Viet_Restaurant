@@ -2,7 +2,7 @@ const { randomInt, randomUUID } = require('node:crypto');
 const prisma = require('../db');
 const { lockTable, activeVisit, checkPendingApprovals, notifyTable } = require('../utils/tableVisits');
 const { OrderError } = require('../utils/orderValidation');
-const { lockShift } = require('../utils/cashShift');
+const { lockShift, requireShift } = require('../utils/cashShift');
 const record = require('../utils/recordActivity');
 
 const keys = ['PAYOS_CLIENT_ID','PAYOS_API_KEY','PAYOS_CHECKSUM_KEY'];
@@ -56,7 +56,7 @@ exports.endpoints = ({ visitOrders, paidAmount, notifyServiceRequest }) => {
                 orders.some(o => !['FAILED','COMPLETED'].includes(o.orderStatus) || (balance(o) && o.paymentMethod === 'VNPAY')))
                 throw new OrderError(409,'Kiểm tra số tiền, trạng thái bếp và các đơn chờ đối soát.');
             const snapshot = orders.filter(balance).map(o => ({ id:o.id, amount:balance(o) }));
-            const shiftId = await lockShift(tx, req.user.id);
+            const shiftId = await requireShift(tx, req.user.id);
             const orderCode = randomInt(100000000000, 1000000000000);
             const url = new URL('/', process.env.FRONTEND_URL || 'http://localhost:5173').href;
             const expiredAt = Math.floor(Date.now()/1000) + 600;

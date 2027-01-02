@@ -28,7 +28,7 @@ export default function ShiftWarning(){
     if(!status||status==='open')return null;
     return <div role="status" className="alert alert-warning py-2">
         {status==='error'?(vi?'Chưa kiểm tra được ca.':'Shift status unavailable.'):
-            (vi?'Chưa mở ca. Khoản thu sẽ được ghi ngoài ca.':'No open shift. Receipts will be recorded outside a shift.')}
+            (vi?'Hãy mở ca trước khi thu tiền.':'Open a shift before collecting payment.')}
         {' '}<Link className="alert-link" to="/shifts" target="_blank" rel="noopener">{vi?'Xem ca thu ngân':'View shifts'}</Link>
     </div>;
 }

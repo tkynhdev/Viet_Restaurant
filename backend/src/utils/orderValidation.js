@@ -47,7 +47,7 @@ async function quoteCart(db, items, customize) {
 }
 
 const orderTransitions = {
-    PENDING: ['CONFIRMED', 'COOKING', 'FAILED'],
+    PENDING: ['CONFIRMED', 'FAILED'],
     CONFIRMED: ['COOKING', 'COMPLETED', 'FAILED'],
     COOKING: ['COMPLETED'],
     COMPLETED: [],

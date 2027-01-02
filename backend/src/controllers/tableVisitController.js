@@ -1,5 +1,5 @@
 const recordActivity = require('../utils/recordActivity');
-const { lockShift } = require('../utils/cashShift');
+const { requireShift } = require('../utils/cashShift');
 const { kitchenWait } = require('../utils/kitchenWait');
 const { soldOut, createStockOrder, requirements } = require('../utils/inventory');
 const { createHash, randomUUID } = require('node:crypto');
@@ -636,7 +636,7 @@ exports.checkout = handle(async (req, res, id) => {
         if(typeof collectionId!=='string'||!uuid.test(collectionId)) throw new OrderError(400,'Mã lần thu không hợp lệ.');
         if(orders.some(o=>o.payments.some(p=>p.collectionId===collectionId)))
             throw new OrderError(409,'Phiếu thu đã ghi nhận. Hãy tải lại hóa đơn.');
-        const shiftId = amount ? await lockShift(tx,req.user.id) : null;
+        const shiftId = amount ? await requireShift(tx,req.user.id) : null;
         let remaining = amount;
         for (const order of orders) {
             if (order.orderStatus === 'FAILED' || order.paymentStatus === 'PAID') continue;

@@ -133,7 +133,9 @@ const ProfilePage = () => {
         if (userId) {
             const socket = createAuthenticatedSocket();
             let timer;
+            let lastEvent = 0;
             const handleUpdate = () => {
+                lastEvent = Date.now();
                 clearTimeout(timer);
                 timer = setTimeout(() => {
                     if (active && navigator.onLine && !document.hidden) void fetchData();
@@ -142,12 +144,12 @@ const ProfilePage = () => {
             socket.on('order_status_updated', handleUpdate);
             socket.on('reservation_status_updated', handleUpdate);
 
-            const refresh = () => { if (active && !document.hidden) void fetchData(); };
+            const refresh = handleUpdate;
             socket.on('connect', refresh);
             let ticks = 0;
             const fallback = setInterval(() => {
                 ticks++;
-                if (!socket.connected || ticks % 2 === 0) refresh();
+                if ((!socket.connected || ticks % 2 === 0) && Date.now() - lastEvent > 5000) refresh();
             }, 15000);
             window.addEventListener('online', refresh);
             document.addEventListener('visibilitychange', refresh);

@@ -40,7 +40,7 @@ function getOrderActions(order) {
             paymentStatus: 'PAID', ...(order.orderStatus === 'PENDING' && { orderStatus: 'CONFIRMED' })
         } });
     }
-    if (!awaitingPayment && ['PENDING', 'CONFIRMED'].includes(order.orderStatus)) {
+    if (!awaitingPayment && order.orderStatus === 'CONFIRMED') {
         actions.push({ label: t('Bắt đầu nấu'), updates: { orderStatus: 'COOKING' } });
     }
     if (!awaitingPayment && ['CONFIRMED', 'COOKING'].includes(order.orderStatus)) {

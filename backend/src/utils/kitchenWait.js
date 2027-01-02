@@ -1,6 +1,6 @@
 const minute = 60000;
 const activeKitchen = {
-    orderStatus: { in: ['PENDING','CONFIRMED','COOKING'] },
+    orderStatus: { in: ['CONFIRMED','COOKING'] },
     OR: [{ paymentMethod: { not:'VNPAY' } }, { paymentStatus:'PAID' }]
 };
 

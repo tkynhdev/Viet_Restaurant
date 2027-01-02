@@ -86,6 +86,31 @@ jobs:
           fi
           git push origin "$GITHUB_SHA:refs/heads/deploy-northflank"
           echo "current=true" >> "$GITHUB_OUTPUT"
+      - name: Trigger release-restaurant
+        if: steps.publish.outputs.current == 'true'
+        env:
+          HOOK: ${{ secrets.NORTHFLANK_RELEASE_WEBHOOK }}
+        run: |
+          node --input-type=module <<'JS'
+          try {
+            const url = new URL(process.env.HOOK);
+            if (url.origin !== 'https://webhooks.northflank.com' ||
+                !url.pathname.startsWith('/workflows/') || url.username || url.password ||
+                url.search || url.hash) throw Error();
+            const result = await fetch(url, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(30000)
+            });
+            if (!result.ok) {
+              console.error('Northflank rejected release: HTTP', result.status);
+              process.exitCode = 1;
+            } else {
+              console.log('Northflank accepted release');
+            }
+          } catch {
+            console.error('Check NORTHFLANK_RELEASE_WEBHOOK and Northflank availability');
+            process.exitCode = 1;
+          }
+          JS
 
   verify:
     needs: promote

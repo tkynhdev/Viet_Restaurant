@@ -189,11 +189,13 @@ const DashboardPage = () => {
             timer = setTimeout(() => setReload(value => value + 1), 500);
         };
         socket.on('new_order', refresh);
+        socket.on('order_updated', refresh);
+        socket.io.on('reconnect', refresh);
         socket.on('table_status_updated', refresh);
         socket.on('force_refetch_orders', refresh);
         socket.on('reservation_status_updated', refresh);
         socket.connect();
-        return () => { clearTimeout(timer); socket.disconnect(); };
+        return () => { clearTimeout(timer); socket.io.off('reconnect', refresh); socket.disconnect(); };
     }, []);
 
     // --- 3. HÀM GỌI AI DỰ BÁO (MỚI) ---
